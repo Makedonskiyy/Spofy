@@ -12,6 +12,7 @@
 //!   4. Direct LAN / Global IPv6 P2P hosting, 1-click LAN discovery (`MYCB` UDP 27016), and `[::1]`
 //!      loopback testing — all speaking unified `MYCP` v3 (`160 B` fixed state + 9 packet families).
 
+mod routes;
 mod schedule;
 mod transport;
 use std::io::{Read, Write};
@@ -198,8 +199,6 @@ const LOCAL_EXITED_VEH_PROTECT_TTL: Duration = Duration::from_secs(60);
 /// Kept at `2.6 m` (strict physical overlap guard, narrower than a `3.5 m` highway lane) so adjacent-lane NPC traffic never vanishes!
 const WORLD_SYNC_CLIENT_CLEARANCE_M: f32 = 2.6;
 
-/// Seamless direct-UDP silence ceiling before transparently failing back to zero-copy `RLY_RELAY_FORWARD`.
-const DIRECT_FAILOVER_TIMEOUT_MS: u64 = 2_500;
 /// Fast initial 3-path hole-punch cadence (`250 ms` × `12` bursts = `3.0 s`), followed by gentle `5 s` re-punch.
 const PUNCH_FAST_INTERVAL_MS: u64 = 250;
 const PUNCH_FAST_MAX_BURSTS: u8 = 12;
@@ -1607,7 +1606,7 @@ struct RemotePeer {
     veh_type_icon: u8,
     // Wave 4 3-path UDP hole-punch & seamless <2.5s relay failover state
     last_direct_rx: Option<Instant>,
-    direct_rx_streak: u8,
+    route_checks: routes::Checks,
     punch_public_addr: Option<SocketAddr>,
     punch_lan_addr: Option<SocketAddr>,
     peer_nat_type: u8,
@@ -17176,7 +17175,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                             let from_expected_ctrl =
                                 expected_ctrl_addr.is_some_and(|exp| exp == src);
                             match rmsg {
-                                RelayMessage::RelayForward { room_code, target_peer_id, payload, .. } => {
+                                RelayMessage::RelayForward { room_code, target_peer_id, sender_peer_id, payload } => {
                                     if !from_expected_ctrl || room_code != rt.room_code
                                         || (target_peer_id != 0 && target_peer_id != rt.local_peer_id)
                                     {
@@ -17194,10 +17193,15 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                             name,
                                         }) = RelayMessage::decode(&payload)
                                         {
-                                            incoming_room_meta =
-                                                Some((room_code, peer_id, flags, max_players, name));
+                                            if peer_id == sender_peer_id && room_code == rt.room_code {
+                                                incoming_room_meta =
+                                                    Some((room_code, peer_id, flags, max_players, name));
+                                            }
                                         }
                                     } else if let Some(pkt) = MycpPacket::decode(&payload) {
+                                        if !routes::matches_sender(&pkt, sender_peer_id) {
+                                            continue;
+                                        }
                                         let rx_ext = extract_rx_ext(&payload);
                                         COOP_RX_PACKETS.fetch_add(1, Ordering::Relaxed);
                                         recv_mycp.push((src, true, rx_ext, pkt, arrival_ms));
@@ -17304,10 +17308,10 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                     rtt_samples.push(sample);
                                 }
                                 RelayMessage::Pong { nonce, client_ms }
-                                    if rt.relay_addr.is_some() && nonce == rt.ping_nonce
+                                    if rt.relay_addr.is_some()
                                         && direct_samples.len() < MAX_COOP_PEERS =>
                                 {
-                                    direct_samples.push((src, client_ms));
+                                    direct_samples.push((src, nonce, client_ms, arrival_ms));
                                 }
                                 RelayMessage::PeerRemoved {
                                     peer_id, banned, ..
@@ -17413,13 +17417,27 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
             send_room_meta_locked(&rt, !rt.peers.is_empty());
         }
     }
-    for (src, stamp) in direct_samples {
-        if let Some(peer) = rt.peers.iter_mut().find(|p| {
-            p.direct_verified && p.addr == src && p.pending_direct_ping == Some(stamp)
-        }) {
-            peer.pending_direct_ping = None;
-            if let Some(ms) = now_ms.checked_sub(stamp).filter(|ms| *ms < 2000) {
-                peer.rtt_ms = ms.max(1) as u16;
+    for (src, nonce, stamp, arrival) in direct_samples {
+        let periodic = nonce == rt.ping_nonce;
+        for peer in &mut rt.peers {
+            if let Some(ms) = peer.route_checks.confirm(src, nonce, stamp, arrival) {
+                if routes::prefer(peer.direct_verified.then_some(peer.rtt_ms), ms) {
+                    peer.addr = src;
+                    peer.rtt_ms = ms;
+                    peer.direct_verified = true;
+                    peer.last_direct_rx = Some(now);
+                    peer.pending_direct_ping = None;
+                }
+                break;
+            }
+            if periodic && peer.direct_verified && peer.addr == src
+                && peer.pending_direct_ping == Some(stamp)
+            {
+                peer.pending_direct_ping = None;
+                if let Some(ms) = arrival.checked_sub(stamp).filter(|ms| *ms < 2000) {
+                    peer.rtt_ms = ms.max(1) as u16;
+                }
+                break;
             }
         }
     }
@@ -17743,6 +17761,34 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         if !via_relay && rt.mode == COOP_MODE_HOST && rt.direct_banned_ips.contains(&src.ip()) {
             continue;
         }
+        if !via_relay && rt.mode == COOP_MODE_CLIENT && rt.relay_addr.is_none()
+            && expected_ctrl_addr != Some(src)
+        {
+            continue;
+        }
+        if !via_relay && rt.relay_addr.is_some() {
+            let verified = rt.peers.iter().any(|p| p.direct_verified && p.addr == src
+                && routes::matches_sender(&packet, p.peer_id));
+            if !verified {
+                let MycpPacket::State(ref state) = packet else { continue };
+                if state.room_code != rt.room_code || state.kind == PKT_BYE {
+                    continue;
+                }
+                let candidate = rt.peers.iter_mut().find(|p| p.peer_id == state.peer_id);
+                if let Some(p) = candidate {
+                    // Only test addresses observed on announced public or LAN paths.
+                    if (p.punch_public_addr.is_some_and(|a| a.ip() == src.ip())
+                        || p.punch_lan_addr == Some(src))
+                        && let Some(nonce) = p.route_checks.begin(src, now_ms)
+                    {
+                        let ping = RelayMessage::Ping { nonce, client_ms: now_ms }.encode();
+                        let _ = send_udp_locked(&rt, &ping, src);
+                    }
+                }
+                // The initial roster and all gameplay stay on relay until a round trip succeeds.
+                continue;
+            }
+        }
         match packet {
             MycpPacket::State(pkt) => {
                 if pkt.peer_id == 0 || pkt.peer_id == rt.local_peer_id {
@@ -18060,18 +18106,11 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     let mut readopted_veh_bind: Option<(u32, u64, u64)> = None;
                     let peer = &mut rt.peers[peer_idx];
                     if !via_relay {
-                        if peer.addr != src {
-                            peer.rtt_ms = 0;
-                            peer.pending_direct_ping = None;
-                        }
-                        peer.addr = src;
-                        peer.last_direct_rx = Some(now);
-                        peer.direct_rx_streak = peer.direct_rx_streak.saturating_add(1);
-                        // Promote relay peers to direct 0-ms P2P once 2 valid direct packets arrive
-                        // (or immediately in direct-P2P mode without a relay).
-                        if !has_relay || peer.direct_rx_streak >= 2 {
+                        if !has_relay {
+                            peer.addr = src;
                             peer.direct_verified = true;
                         }
+                        peer.last_direct_rx = Some(now);
                     }
                     peer.last_rx = now;
                     // `PKT_HELLO` probes (NAT hole-punch / PeerIntro) always have `flags == 0`:
@@ -18629,7 +18668,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         last_veh_radio_hash: None,
                         veh_type_icon: VEH_TYPE_ICON_CAR,
                         last_direct_rx: (!via_relay).then_some(now),
-                        direct_rx_streak: u8::from(!via_relay),
+                        route_checks: routes::Checks::default(),
                         punch_public_addr: punch_meta
                             .as_ref()
                             .map(|m| m.public_addr)
@@ -21491,18 +21530,19 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         let mut scheduled_punches: Vec<SocketAddr> = Vec::new();
         for peer in &mut rt.peers {
             if peer.direct_verified {
+                let timeout = routes::timeout_ms(peer.rtt_ms, peer.net_jitter.jitter_ms(), peer.observed_tx_ms);
                 let stale_direct = peer.last_direct_rx.is_none_or(|t| {
-                    now.duration_since(t) >= Duration::from_millis(DIRECT_FAILOVER_TIMEOUT_MS)
+                    now.duration_since(t) >= Duration::from_millis(timeout)
                 });
                 if stale_direct {
                     peer.direct_verified = false;
                     peer.rtt_ms = 0;
                     peer.pending_direct_ping = None;
-                    peer.direct_rx_streak = 0;
+                    peer.route_checks = routes::Checks::default();
                     peer.punch_burst_count = 0;
                     peer.last_punch_tx_ms = now_ms;
                     tracing::info!(
-                        "[COOP] Direct UDP quiet >2.5s for {} — seamlessly failed back to relay",
+                        "[COOP] Direct UDP quiet for {timeout} ms for {} — using relay",
                         peer.name
                     );
                 }
@@ -30403,7 +30443,7 @@ mod tests {
             last_veh_radio_hash: None,
             veh_type_icon: VEH_TYPE_ICON_CAR,
             last_direct_rx: None,
-            direct_rx_streak: 2,
+            route_checks: routes::Checks::default(),
             punch_public_addr: None,
             punch_lan_addr: None,
             peer_nat_type: NAT_UNKNOWN,
