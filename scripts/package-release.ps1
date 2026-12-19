@@ -585,6 +585,7 @@ anytime in-game under: Settings -> Show Item Preview PNGs.
 }
 
 Copy-Item -LiteralPath "$RepoRoot\LICENSE"             -Destination "$stage\LICENSE" -Force
+Copy-Item -LiteralPath "$RepoRoot\assets\fonts\Inter-OFL.txt" -Destination "$stage\Inter-OFL.txt" -Force
 Copy-Item -LiteralPath "$RepoRoot\README.md"           -Destination "$stage\README.md" -Force
 Copy-Item -LiteralPath "$RepoRoot\CHANGELOG.md"        -Destination "$stage\CHANGELOG.md" -Force
 
@@ -690,6 +691,7 @@ if ($shouldPackageOnline) {
         Copy-Item -LiteralPath "$RepoRoot\scripts\Update-Menyoo-Online.cmd" -Destination "$onlineStage\Update-Menyoo-Online.cmd" -Force
     }
     Copy-Item -LiteralPath "$RepoRoot\LICENSE" -Destination "$onlineStage\LICENSE" -Force
+    Copy-Item -LiteralPath "$RepoRoot\assets\fonts\Inter-OFL.txt" -Destination "$onlineStage\Inter-OFL.txt" -Force
 
     @"
 MENYOO ONLINE ($Version) - Standalone Server Browser & Dedicated Server

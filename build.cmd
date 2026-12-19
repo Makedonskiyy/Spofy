@@ -11,6 +11,8 @@ if not exist dist\preview mkdir dist\preview
 if not exist dist\trainer mkdir dist\trainer
 copy /y target\release\menyoo-preview.exe dist\preview\ >nul || goto failed
 copy /y target\release\dxgi.dll dist\trainer\ >nul || goto failed
+copy /y assets\fonts\Inter-OFL.txt dist\trainer\ >nul || goto failed
+copy /y assets\fonts\Inter-OFL.txt dist\preview\ >nul || goto failed
 echo Built dist\preview\menyoo-preview.exe and dist\trainer\dxgi.dll
 if /i not "%~1"=="--no-pause" pause
 exit /b 0

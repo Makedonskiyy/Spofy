@@ -255,6 +255,7 @@ fn face_chain(style: MenuFont, bold: bool) -> Vec<FaceChoice> {
             fc("Segoe Script", normal, 1, 1.0),
         ],
         MenuFont::PlayerName => vec![
+            fc("Inter Semi Bold", semibold, 0, 1.0),
             fc("Inter SemiBold", semibold, 0, 1.0),
             fc("Inter", semibold, 0, 1.0),
             fc("Segoe UI Semibold", semibold, 0, 1.0),
@@ -990,6 +991,7 @@ struct CachedGlyphRun {
 /// Reusable Win32 GDI anti-aliased text rasterizer into a black scratch DIB,
 /// backed by bounded LRU caches so unchanged menu strings require zero GDI syscalls.
 struct TextRasterizer {
+    inter: windows::Win32::Foundation::HANDLE,
     hdc: HDC,
     hbmp: HBITMAP,
     old_bmp: HGDIOBJ,
@@ -1033,6 +1035,9 @@ impl Drop for TextRasterizer {
                     self.gdi_live_handles
                         .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
                 }
+            }
+            if !self.inter.is_invalid() {
+                let _ = windows::Win32::Graphics::Gdi::RemoveFontMemResourceEx(self.inter);
             }
             if !self.hdc.is_invalid() {
                 if !self.old_bmp.is_invalid() {
@@ -1089,7 +1094,20 @@ impl TextRasterizer {
         };
         #[cfg(test)]
         let initial_handles = isize::from(!hdc.is_invalid()) + isize::from(!hbmp.is_invalid());
+        // GDI copies the embedded font into this process only. No font installation required.
+        static INTER: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.otf");
+        let mut count = 0u32;
+        // SAFETY: INTER lives for the process lifetime and count is writable for this call.
+        let inter = unsafe {
+            windows::Win32::Graphics::Gdi::AddFontMemResourceEx(
+                INTER.as_ptr().cast(), INTER.len() as u32, None, &raw mut count,
+            )
+        };
+        if inter.is_invalid() || count == 0 {
+            tracing::warn!("Unable to register embedded Inter Semi Bold");
+        }
         Self {
+            inter,
             hdc,
             hbmp,
             old_bmp,
@@ -8386,7 +8404,9 @@ impl MenyooRenderer {
             let name = tag.label.trim();
             let fallback = if name.is_empty() { Some(crate::i18n::tr("Player")) } else { None };
             let name = fallback.as_deref().unwrap_or(name);
-            let fixed = PAD * 2 + DOT + GAP * 2 + dw;
+            let stars = i32::from(tag.wanted_level.min(6));
+            let extra = if stars > 0 { 8 + stars * 15 - 2 } else { 0 };
+            let fixed = PAD * 2 + DOT + GAP * 2 + dw + extra;
             let name = fit_text_ellipsis(&mut self.text, name, FONT, SIZE, true, cw / 4 - fixed);
             let (nw, nh) = self.text.measure(&name, FONT, SIZE, true);
             let width = fixed + nw;
@@ -8413,18 +8433,39 @@ impl MenyooRenderer {
             } else {
                 Rgba::new(49, 195, 30, 255)
             };
+            let hurt = !tag.is_dead && (1..100).contains(&tag.health_pct);
+            let mid = y + HEIGHT / 2 - if hurt { 2 } else { 0 };
             self.canvas.fill_circle(
-                (x + PAD + DOT / 2) as f32, (y + HEIGHT / 2) as f32, DOT as f32 / 2.0, status,
+                (x + PAD + DOT / 2) as f32, mid as f32, DOT as f32 / 2.0, status,
             );
             let left = x + PAD + DOT + GAP;
             self.text.draw(
-                &mut self.canvas, &name, left, y + (HEIGHT - nh) / 2,
+                &mut self.canvas, &name, left, mid - nh / 2,
                 FONT, SIZE, true, Rgba::new(255, 255, 255, 255), None,
             );
             self.text.draw_volatile(
-                &mut self.canvas, &distance, left + nw + GAP, y + (HEIGHT - dh) / 2,
+                &mut self.canvas, &distance, left + nw + GAP, mid - dh / 2,
                 FONT, SIZE, true, Rgba::new(255, 255, 255, 128), None,
             );
+            for i in 0..stars {
+                let cx = (left + nw + GAP + dw + 8 + 15 * i) as f32 + 6.5;
+                let cy = mid as f32;
+                let point = |k: i32| {
+                    let a = k as f32 * std::f32::consts::PI / 5.0;
+                    let r = if k % 2 == 0 { 6.5 } else { 3.1 };
+                    (cx + r * a.sin(), cy - r * a.cos())
+                };
+                for k in 0..10 {
+                    self.canvas.fill_triangle((cx, cy), point(k), point(k + 1), Rgba::new(255, 209, 94, 255));
+                }
+            }
+            if hurt {
+                let track = width - PAD * 2;
+                let fill = ((track * i32::from(tag.health_pct) + 50) / 100).max(3);
+                let color = if tag.health_pct <= 25 { Rgba::new(255, 99, 91, 255) } else { status };
+                self.canvas.fill_rounded_rect(x + PAD, y + 32, track, 3, 1.5, Rgba::new(255, 255, 255, 48));
+                self.canvas.fill_rounded_rect(x + PAD, y + 32, fill, 3, 1.5, color);
+            }
             self.canvas.commit_dirty_region();
         }
         drawn_keys
@@ -11994,6 +12035,10 @@ mod tests {
     #[test]
     fn font_chain_detects_installed_faces_and_falls_back() {
         let mut text = TextRasterizer::new();
+        assert!(!text.inter.is_invalid(), "embedded Inter failed to register");
+        let hud = text.font(MenuFont::PlayerName, 20, true, true);
+        assert!(["Inter Semi Bold", "Inter SemiBold", "Inter"].iter().any(|face| text.face_matches(hud, face)));
+        assert!(text.face_supports_cyrillic(hud));
         let present = create_gdi_font("Segoe UI", 20, FW_NORMAL.0 as i32, 0);
         let missing = create_gdi_font("Menyoo No Such Face 123", 20, FW_NORMAL.0 as i32, 0);
         assert!(text.face_matches(present, "Segoe UI"));
@@ -12854,7 +12899,7 @@ mod tests {
         let mut renderer = MenyooRenderer::new();
         let state = MenyooState::new();
 
-        // Role and health changes must not alter the nameplate.
+        // Damage reveals a health track. Seat changes do not affect the nameplate.
         let render_tag_snap = |r: &mut MenyooRenderer, tag: super::super::coop::CoopNametag| -> ([usize; 4], Vec<u32>) {
             r.canvas.clear();
             r.canvas.dirty_rect = None;
@@ -12896,7 +12941,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(drv_full, drv_low);
+        assert_ne!(drv_full, drv_low);
 
         let (_, psg_snap) = render_tag_snap(
             &mut renderer,
@@ -12912,6 +12957,15 @@ mod tests {
             },
         );
         assert_eq!(drv_full, psg_snap);
+        let (_, wanted) = render_tag_snap(
+            &mut renderer,
+            super::super::coop::CoopNametag {
+                label: "Alex".into(), distance_m: 28.0, screen_x: 960.0, screen_y: 420.0,
+                health_pct: 100, wanted_level: 3, ..Default::default()
+            },
+        );
+        assert!(wanted.len() > drv_full.len());
+        assert!(wanted.contains(&pack_premul(255, 209, 94, 255)));
 
         let (_, downed_snap) = render_tag_snap(
             &mut renderer,
