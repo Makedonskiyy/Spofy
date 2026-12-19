@@ -7,6 +7,7 @@
 //! and "NATIVE DIRECTX 12 FOR GTA" visual styling.
 
 mod online;
+mod online_menu;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -4642,6 +4643,7 @@ pub struct MenyooRenderer {
     icons: IconPackCache,
     custom_header: CustomHeaderBannerCache,
     modern_card_cache: Option<CachedModernCard>,
+    panel_cache: online_menu::PanelCache,
     prev_dirty_rect: Option<[usize; 4]>,
     last_upload_rect: Option<[usize; 4]>,
     prev_dirty_rects: Vec<[usize; 4]>,
@@ -4661,6 +4663,7 @@ impl MenyooRenderer {
             icons: IconPackCache::default(),
             custom_header: CustomHeaderBannerCache::default(),
             modern_card_cache: None,
+            panel_cache: Default::default(),
             prev_dirty_rect: None,
             last_upload_rect: None,
             prev_dirty_rects: Vec::with_capacity(MAX_DIRTY_RECTS),
@@ -4687,6 +4690,7 @@ impl MenyooRenderer {
             return false;
         }
         self.text.set_dpi_scale(self.canvas.dpi_scale);
+        self.panel_cache = Default::default();
         self.modern_card_cache = None;
         self.prev_dirty_rect = None;
         self.last_upload_rect = None;
@@ -4730,6 +4734,13 @@ impl MenyooRenderer {
         {
             self.modern_card_cache = None;
         }
+        let now = Instant::now();
+        let phase = now.duration_since(state.start_time).as_secs_f32();
+        if state.online_open() {
+            self.draw_online_menu(state, &state.panel_items(), phase);
+            return;
+        }
+        self.panel_cache = Default::default();
         let prev_rect = self.prev_dirty_rect;
         if !self.prev_dirty_rects.is_empty() {
             self.canvas.clear_rects(&self.prev_dirty_rects);
@@ -4737,8 +4748,6 @@ impl MenyooRenderer {
             self.canvas.clear_rect(r);
         }
         self.canvas.reset_dirty();
-        let now = Instant::now();
-        let phase = now.duration_since(state.start_time).as_secs_f32();
         let cw = self.canvas.logical_w() as i32;
 
         // Note: Vision Hax & Color Grading run as a true fullscreen HLSL pixel shader
@@ -5019,6 +5028,10 @@ impl MenyooRenderer {
             self.canvas.commit_dirty_region();
         }
 
+        self.finish_frame(prev_rect);
+    }
+
+    fn finish_frame(&mut self, prev_rect: Option<[usize; 4]>) {
         self.canvas.commit_dirty_region();
         let curr_rect = self.canvas.dirty_rect;
         self.last_upload_rect = union_rects(prev_rect, curr_rect);

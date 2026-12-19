@@ -457,7 +457,7 @@ fn sync_capture_flags(state: &MenyooState) {
     CLOSED_TICK_NEEDED.store(state_needs_closed_menu_tick(state), Ordering::Release);
     gpu::sync_overlay_present_opts(
         state.cfg.crisp_4k_mode,
-        state.cfg.aspect_safe_ui,
+        state.overlay_aspect_safe(),
         state.cfg.hdr_ui_nits,
     );
     plugins::sync_last_spawned_veh_hash(state.last_spawned_veh_hash64);
@@ -2092,7 +2092,9 @@ impl PressTimer {
         if select && !self.prev_select {
             state.nav_select(via_controller);
         }
-        if back && !self.prev_back {
+        if (back && !self.prev_back)
+            || (shortcuts.esc_drop && !self.prev_esc_drop && state.online_open())
+        {
             state.nav_back(via_controller);
         }
 
@@ -5446,6 +5448,14 @@ fn poll_keyboard_now() {
     if rt.state.text_prompt.is_some() {
         sync_capture_flags(&rt.state);
         PREV_CTRL_F.store(key_down(0x11) && key_down(0x46), Ordering::Relaxed);
+        if rt.state.online_open() {
+            poll_menu_pointer(&mut rt.state, hwnd);
+            if rt.state.text_prompt.is_none() {
+                PREV_TEXT_PROMPT_OPEN.store(false, Ordering::Relaxed);
+                sync_capture_flags(&rt.state);
+                return;
+            }
+        }
         let mut prev = PREV_KEYS.lock().unwrap_or_else(|e| e.into_inner());
         let mut synth_chars = Vec::new();
         drain_synthetic_text_chars(&mut synth_chars);
@@ -5669,12 +5679,18 @@ fn poll_keyboard_now() {
         );
     }
 
-    // Classic Menyoo Mouse Support (`Menu::bit_mouse`) while menu is open.
+    poll_menu_pointer(state, hwnd);
+    sync_capture_flags(state);
+}
+
+// Online dialogs use the same swapchain/DPI mapping as normal menu rows.
+fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
     if state.is_open && state.cfg.mouse_support {
         let lmb = key_down(0x01);
         let rmb = key_down(0x02);
-        let left_click = lmb && !PREV_LMB.swap(lmb, Ordering::Relaxed);
-        let right_click = rmb && !PREV_RMB.swap(rmb, Ordering::Relaxed);
+        // Update the latch on release too, including while a modal owns keyboard input.
+        let left_click = !PREV_LMB.swap(lmb, Ordering::Relaxed) && lmb;
+        let right_click = !PREV_RMB.swap(rmb, Ordering::Relaxed) && rmb;
         let wheel = PENDING_WHEEL.swap(0, Ordering::Relaxed);
 
         // Prefer the registered DX12 swapchain HWND when valid so multi-monitor / mixed-DPI
@@ -5709,7 +5725,7 @@ fn poll_keyboard_now() {
                     pt.y,
                     cw,
                     ch,
-                    state.cfg.aspect_safe_ui,
+                    state.overlay_aspect_safe(),
                 )
             })
             .flatten()
@@ -5720,7 +5736,9 @@ fn poll_keyboard_now() {
                 PREV_MOUSE_CX.store(cx, Ordering::Relaxed);
                 PREV_MOUSE_CY.store(cy, Ordering::Relaxed);
             }
-            if mouse_hover_should_dispatch(prev_cx, prev_cy, cx, cy, left_click, right_click, wheel) {
+            if mouse_hover_should_dispatch(prev_cx, prev_cy, cx, cy, left_click, right_click, wheel)
+                || (state.online_open() && state.panel.pointer.is_none() && !state.using_controller)
+            {
                 PREV_MOUSE_CX.store(cx, Ordering::Relaxed);
                 PREV_MOUSE_CY.store(cy, Ordering::Relaxed);
                 state.handle_mouse(cx, cy, left_click, right_click, wheel);
@@ -5735,7 +5753,6 @@ fn poll_keyboard_now() {
         PREV_MOUSE_CX.store(i32::MIN, Ordering::Relaxed);
         PREV_MOUSE_CY.store(i32::MIN, Ordering::Relaxed);
     }
-    sync_capture_flags(state);
 }
 
 // ---------------------------------------------------------------------------
@@ -7330,7 +7347,7 @@ pub fn record_present_overlay(
         sc_w,
         sc_h,
         rt.state.cfg.ui_render_res_mode,
-        rt.state.cfg.aspect_safe_ui,
+        rt.state.overlay_aspect_safe(),
     );
     let canvas_resized = rt.renderer.set_surface_dims(target_w, target_h, logical_w);
     let need_gpu_upload = canvas_resized || gpu::surface_needs_upload_sized(device, target_w, target_h);

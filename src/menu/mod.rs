@@ -9,6 +9,7 @@ mod camera;
 #[cfg(feature = "coop")]
 mod coop;
 mod main;
+pub(crate) mod online_panel;
 mod player;
 mod settings;
 mod spooner;
@@ -1633,7 +1634,7 @@ impl FontTarget {
 }
 
 /// Visual kind rendered on the right side of a menu option row.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub enum ItemRight {
     None,
     SubmenuArrow,
@@ -4322,6 +4323,7 @@ pub struct MenyooState {
     pub coop_lan_last_poll: Option<Instant>,
     /// Active peer selected inside `SubmenuId::CoopPlayers` compact action drawer (`None` = list view).
     pub coop_selected_peer_id: Option<u32>,
+    pub(crate) panel: online_panel::Panel,
     // v4.1.1 UX Overhaul (`#1435`): Inline clickable folder drawers (zero extra SubmenuIds!) + Lock Wanted/Cash
     pub veh_spawner_folder: Option<u8>,
     pub veh_spawner_folder_saved_op: usize,
@@ -5010,6 +5012,7 @@ impl MenyooState {
             coop_lan_hosts: Vec::new(),
             coop_lan_last_poll: None,
             coop_selected_peer_id: None,
+            panel: Default::default(),
             veh_spawner_folder: None,
             veh_spawner_folder_saved_op: 0,
             veh_spawn_settings_open: false,
@@ -6694,6 +6697,9 @@ impl MenyooState {
     }
 
     pub fn open_text_prompt(&mut self, kind: TextPromptKind) {
+        self.panel.reveal = false;
+        self.panel.hover_controls = false;
+        self.pending_confirm = None;
         let (title, hint, initial) = match kind {
             TextPromptKind::VehicleSearch => (
                 "Search Vehicle Spawner",
@@ -9266,6 +9272,10 @@ impl MenyooState {
         if !self.is_open || !self.cfg.mouse_support {
             return;
         }
+        if self.online_open() {
+            self.panel_mouse((cx, cy), left_click, right_click, wheel_delta);
+            return;
+        }
         if wheel_delta > 0 {
             self.nav_up(false);
         } else if wheel_delta < 0 {
@@ -9789,6 +9799,9 @@ impl MenyooState {
             if !self.is_open {
                 self.open_menu();
             }
+            if !self.online_open() {
+                self.enter_sub(SubmenuId::CoopOnline);
+            }
             self.open_text_prompt(TextPromptKind::CoopJoinPassword);
             self.push_toast(
                 "Online Co-Op",
@@ -10191,6 +10204,7 @@ impl MenyooState {
     }
 
     pub fn open_menu(&mut self) {
+        self.panel = Default::default();
         self.is_open = true;
         self.pending_confirm = None;
         if self.cfg.remember_last_menu {
@@ -10423,6 +10437,7 @@ impl MenyooState {
         sound::play(MenuSound::NavUpDown);
         self.dirty = true;
         self.record_browsed_option(&items);
+        self.panel_scroll(&items);
         self.sync_ghost_vehicle_preview();
     }
 
@@ -10473,6 +10488,7 @@ impl MenyooState {
         sound::play(MenuSound::NavUpDown);
         self.dirty = true;
         self.record_browsed_option(&items);
+        self.panel_scroll(&items);
         self.sync_ghost_vehicle_preview();
     }
 
@@ -10537,6 +10553,7 @@ impl MenyooState {
         sound::play(MenuSound::NavUpDown);
         self.dirty = true;
         self.record_browsed_option(&items);
+        self.panel_scroll(&items);
         self.sync_ghost_vehicle_preview();
     }
 
@@ -10760,6 +10777,7 @@ impl MenyooState {
             self.coop_selected_peer_id = None;
             self.current_sub = prev_sub;
             self.current_op = prev_op;
+            self.panel.first = 0;
             if prev_sub == SubmenuId::CoopOnline {
                 self.coop_clipboard_hint = crate::coop::peek_clipboard_join_hint();
                 self.coop_clipboard_last_poll = Some(Instant::now());
@@ -10798,12 +10816,19 @@ impl MenyooState {
             return;
         }
         let action = item.action;
+        self.panel.hover_controls = false;
         if matches!(action, Action::None) {
             self.pending_confirm = None;
             sound::play(MenuSound::Error);
             return;
         }
-        if requires_two_step_confirm(action) {
+        // A live roster can change while a moderation dialog is open.
+        if self.online_open() && self.pending_confirm.is_some_and(|(armed, _)| armed != action) {
+            self.pending_confirm = None;
+            self.dirty = true;
+            return;
+        }
+        if requires_two_step_confirm(action) || (self.online_open() && online_panel::destructive(action)) {
             let confirmed = matches!(
                 self.pending_confirm,
                 Some((pending_act, armed_at))
@@ -10861,6 +10886,7 @@ impl MenyooState {
     }
 
     fn enter_sub(&mut self, next: SubmenuId) {
+        self.panel.first = 0;
         self.pending_confirm = None;
         self.fav_grab_idx = None;
         self.fav_reorder_mode = false;

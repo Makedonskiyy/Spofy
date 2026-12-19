@@ -16,6 +16,109 @@ fn connection_progress(items: &mut Vec<MenuItem>) {
 }
 
 impl MenyooState {
+    pub(super) fn quick_setting(&self, action: Action) -> MenuItem {
+        match action {
+            Action::OpenTextPrompt(TextPromptKind::CoopPlayerName) => MenuItem::option(
+                "Display Name", action,
+                "Set your Co-Op display name (up to 24 chars, saved to menyooConfig.ini)!", true,
+            ).with_tag(truncate_menu_label(&self.cfg.coop_player_name, 18)),
+            Action::CoopToggleLobbyPublic => MenuItem::toggle(
+                "Public Lobby", self.cfg.coop_lobby_public, action,
+                "Lists your hosted session in Public & LAN Lobbies for 1-click joins.", true,
+            ),
+            Action::OpenTextPrompt(TextPromptKind::CoopLobbyName) => MenuItem::option(
+                &format!("Lobby Name ({})", truncate_menu_label(&self.cfg.coop_lobby_name, 20)),
+                action, "Set a custom lobby name (up to 24 chars) shown in the Browser!", true,
+            ),
+            Action::OpenTextPrompt(TextPromptKind::CoopRoomPassword) => MenuItem::option(
+                "Room Password / Static Code", action,
+                "Reusable static room code & password (up to 24 chars; blank clears; hidden on HUD).", true,
+            ).with_tag(crate::coop::room_password_masked_tag()),
+            _ => unreachable!("only Online quick settings are supported"),
+        }
+    }
+
+    pub(crate) fn online_player_actions(
+        row: &crate::coop::CoopScoreboardRow, host: bool, story: bool,
+    ) -> Vec<MenuItem> {
+        let mut items = Vec::with_capacity(8);
+        let short_name = truncate_menu_label(&row.name, 20);
+        let is_partner = story
+            && crate::coop::is_designated_story_partner(row.peer_id);
+        let role_prefix = if row.is_host {
+            "HOST · "
+        } else if is_partner && row.is_local {
+            "YOU · PARTNER · "
+        } else if is_partner {
+            "PARTNER · "
+        } else if row.is_local {
+            "YOU · "
+        } else {
+            ""
+        };
+        items.push(MenuItem::sep(&format!("---{short_name}---")));
+        items.push(MenuItem::tag(
+            "Player Status",
+            format!("{role_prefix}K:{} D:{} · {}ms", row.kills, row.deaths, row.rtt_ms),
+            "Live K/D score, ping & role for this connected player.",
+            true,
+        ));
+        if !row.is_local {
+            if host && story {
+                if is_partner {
+                    items.push(MenuItem::tag(
+                        "Story Partner",
+                        "Active".into(),
+                        "This player is assigned as the active Story Partner for mission scripts.",
+                        true,
+                    ));
+                } else {
+                    items.push(MenuItem::option(
+                        "Set as Story Partner",
+                        Action::CoopSetStoryPartner(row.peer_id),
+                        "Assigns this player as the designated Story Partner in 3P/4P lobbies.",
+                        true,
+                    ));
+                }
+            }
+            items.push(MenuItem::option(
+                &format!("Teleport to {}", truncate_menu_label(&row.name, 20)),
+                Action::CoopTeleportToSpecificPeer(row.peer_id),
+                "Warps beside this friend! Walk up & press F / Y / Triangle to ride!",
+                true,
+            ));
+            if row.in_vehicle {
+                items.push(MenuItem::option(
+                    &format!("Board {}'s Vehicle", truncate_menu_label(&row.name, 16)),
+                    Action::CoopBoardFriendsCar(row.peer_id),
+                    "Warps into an open passenger seat in this friend's vehicle.",
+                    true,
+                ));
+            }
+            if host {
+                items.push(MenuItem::option(
+                    &format!("Kick {}", truncate_menu_label(&row.name, 24)),
+                    Action::CoopKickPeer(row.peer_id),
+                    "Host moderation: immediately removes this player from your session.",
+                    true,
+                ));
+                items.push(MenuItem::option(
+                    &format!("Ban (IP) {}", truncate_menu_label(&row.name, 20)),
+                    Action::CoopBanPeer(row.peer_id),
+                    "Host moderation: kicks and blocks this player from rejoining.",
+                    true,
+                ));
+            }
+        }
+        items.push(MenuItem::option(
+            "Back to Players List",
+            Action::CoopClosePlayerDrawer,
+            "Returns to the connected players list (or press Back).",
+            true,
+        ));
+        items
+    }
+
     pub(super) fn build_coop_items(&self, sub: SubmenuId, _proxy: bool, _has_trainer: bool) -> Option<Vec<MenuItem>> {
         let mut items = Vec::with_capacity(24);
         match sub {
@@ -299,83 +402,9 @@ impl MenyooState {
                 if let Some(sel_id) = self.coop_selected_peer_id
                     && let Some(row) = sb.iter().find(|r| r.peer_id == sel_id)
                 {
-                    let short_name = truncate_menu_label(&row.name, 20);
-                    let is_partner = crate::coop::is_story_coop_mode()
-                        && crate::coop::is_designated_story_partner(row.peer_id);
-                    let role_prefix = if row.is_host {
-                        "HOST · "
-                    } else if is_partner && row.is_local {
-                        "YOU · PARTNER · "
-                    } else if is_partner {
-                        "PARTNER · "
-                    } else if row.is_local {
-                        "YOU · "
-                    } else {
-                        ""
-                    };
-                    items.push(MenuItem::sep(&format!("---{short_name}---")));
-                    items.push(MenuItem::tag(
-                        "Player Status",
-                        format!("{role_prefix}K:{} D:{} · {}ms", row.kills, row.deaths, row.rtt_ms),
-                        "Live K/D score, ping & role for this connected player.",
-                        true,
+                    return Some(Self::online_player_actions(
+                        row, st.mode == crate::coop::COOP_MODE_HOST, crate::coop::is_story_coop_mode(),
                     ));
-                    if !row.is_local {
-                        if st.mode == crate::coop::COOP_MODE_HOST
-                            && crate::coop::is_story_coop_mode()
-                        {
-                            if is_partner {
-                                items.push(MenuItem::tag(
-                                    "Story Partner",
-                                    "Active".into(),
-                                    "This player is assigned as the active Story Partner for mission scripts.",
-                                    true,
-                                ));
-                            } else {
-                                items.push(MenuItem::option(
-                                    "Set as Story Partner",
-                                    Action::CoopSetStoryPartner(row.peer_id),
-                                    "Assigns this player as the designated Story Partner in 3P/4P lobbies.",
-                                    true,
-                                ));
-                            }
-                        }
-                        items.push(MenuItem::option(
-                            &format!("Teleport to {}", truncate_menu_label(&row.name, 20)),
-                            Action::CoopTeleportToSpecificPeer(row.peer_id),
-                            "Warps beside this friend! Walk up & press F / Y / Triangle to ride!",
-                            true,
-                        ));
-                        if row.in_vehicle {
-                            items.push(MenuItem::option(
-                                &format!("Board {}'s Vehicle", truncate_menu_label(&row.name, 16)),
-                                Action::CoopBoardFriendsCar(row.peer_id),
-                                "Warps into an open passenger seat in this friend's vehicle.",
-                                true,
-                            ));
-                        }
-                        if st.mode == crate::coop::COOP_MODE_HOST {
-                            items.push(MenuItem::option(
-                                &format!("Kick {}", truncate_menu_label(&row.name, 24)),
-                                Action::CoopKickPeer(row.peer_id),
-                                "Host moderation: immediately removes this player from your session.",
-                                true,
-                            ));
-                            items.push(MenuItem::option(
-                                &format!("Ban (IP) {}", truncate_menu_label(&row.name, 20)),
-                                Action::CoopBanPeer(row.peer_id),
-                                "Host moderation: kicks and blocks this player from rejoining.",
-                                true,
-                            ));
-                        }
-                    }
-                    items.push(MenuItem::option(
-                        "Back to Players List",
-                        Action::CoopClosePlayerDrawer,
-                        "Returns to the connected players list (or press Back).",
-                        true,
-                    ));
-                    return Some(items);
                 }
 
                 items.push(MenuItem::sep("---Quick Travel---"));
@@ -505,15 +534,7 @@ impl MenyooState {
                 let (locked_by_host, _host_sync, host_empty) =
                     crate::coop::coop_world_policy_status();
                 items.push(MenuItem::sep("---Session Settings---"));
-                items.push(
-                    MenuItem::option(
-                        "Display Name",
-                        Action::OpenTextPrompt(TextPromptKind::CoopPlayerName),
-                        "Set your Co-Op display name (up to 24 chars, saved to menyooConfig.ini)!",
-                        true,
-                    )
-                    .with_tag(truncate_menu_label(&self.cfg.coop_player_name, 18)),
-                );
+                items.push(self.quick_setting(Action::OpenTextPrompt(TextPromptKind::CoopPlayerName)));
                 items.push(
                     MenuItem::option(
                         "Player UID",
@@ -532,31 +553,9 @@ impl MenyooState {
                     "Copies your persistent Player UID to clipboard without displaying it on screen.",
                     true,
                 ));
-                items.push(MenuItem::toggle(
-                    "Public Lobby",
-                    self.cfg.coop_lobby_public,
-                    Action::CoopToggleLobbyPublic,
-                    "Lists your hosted session in Public & LAN Lobbies for 1-click joins.",
-                    true,
-                ));
-                items.push(MenuItem::option(
-                    &format!(
-                        "Lobby Name ({})",
-                        truncate_menu_label(&self.cfg.coop_lobby_name, 20)
-                    ),
-                    Action::OpenTextPrompt(TextPromptKind::CoopLobbyName),
-                    "Set a custom lobby name (up to 24 chars) shown in the Browser!",
-                    true,
-                ));
-                items.push(
-                    MenuItem::option(
-                        "Room Password / Static Code",
-                        Action::OpenTextPrompt(TextPromptKind::CoopRoomPassword),
-                        "Reusable static room code & password (up to 24 chars; blank clears; hidden on HUD).",
-                        true,
-                    )
-                    .with_tag(crate::coop::room_password_masked_tag()),
-                );
+                items.push(self.quick_setting(Action::CoopToggleLobbyPublic));
+                items.push(self.quick_setting(Action::OpenTextPrompt(TextPromptKind::CoopLobbyName)));
+                items.push(self.quick_setting(Action::OpenTextPrompt(TextPromptKind::CoopRoomPassword)));
                 items.push(MenuItem::slider(
                     "Max Players",
                     format!("{} Players", self.cfg.coop_lobby_max_players.clamp(2, 16)),
