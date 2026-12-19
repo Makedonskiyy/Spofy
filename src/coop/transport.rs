@@ -1,0 +1,217 @@
+//! Session-owned UDP worker. The game tick owns all protocol and entity state.
+use super::{MAX_UDP_PAYLOAD, coop_now_ms, send_socket};
+use menyoo_mp_proto::{COOP_MAGIC, PKT_STATE, PKT_WORLD_SYNC, RELAY_MAGIC, RLY_RELAY_FORWARD};
+use std::collections::VecDeque;
+use std::io;
+use std::net::{SocketAddr, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Lane {
+    World,
+    Motion,
+    Control,
+}
+
+fn lane(bytes: &[u8]) -> Lane {
+    let payload = if bytes.starts_with(&RELAY_MAGIC) && bytes.get(5) == Some(&RLY_RELAY_FORWARD) {
+        bytes.get(24..).unwrap_or_default()
+    } else {
+        bytes
+    };
+    if payload.starts_with(&COOP_MAGIC) {
+        match payload.get(5).copied() {
+            Some(PKT_WORLD_SYNC) => return Lane::World,
+            Some(PKT_STATE) => return Lane::Motion,
+            _ => {}
+        }
+    }
+    Lane::Control
+}
+
+struct Frame {
+    addr: SocketAddr,
+    at: u64,
+    data: Box<[u8]>,
+    lane: Lane,
+}
+
+// Preserve receive order (including HELLO before state and BYE after it).
+// Under pressure reclaim old ambient snapshots before gameplay or control.
+#[derive(Default)]
+struct Queue(VecDeque<Frame>);
+
+impl Queue {
+    fn push(&mut self, data: &[u8], addr: SocketAddr, at: u64, limit: usize) -> bool {
+        let priority = lane(data);
+        if self.0.len() >= limit {
+            let victim = [Lane::World, Lane::Motion]
+                .into_iter()
+                .filter(|kind| *kind <= priority)
+                .find_map(|kind| self.0.iter().position(|f| f.lane == kind));
+            let Some(index) = victim else { return false };
+            self.0.remove(index);
+        }
+        self.0.push_back(Frame {
+            data: data.into(),
+            addr,
+            at,
+            lane: priority,
+        });
+        true
+    }
+}
+
+#[derive(Default)]
+struct Shared {
+    input: Mutex<Queue>,
+    motion: Mutex<Queue>,
+    world: Mutex<Queue>,
+    stop: AtomicBool,
+}
+
+pub(super) struct Transport {
+    shared: Arc<Shared>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Transport {
+    pub(super) fn start(main: &UdpSocket, v4: Option<&UdpSocket>) -> io::Result<Self> {
+        let main = main.try_clone()?;
+        let v4 = v4.map(UdpSocket::try_clone).transpose()?;
+        main.set_nonblocking(true)?;
+        if let Some(sock) = &v4 {
+            sock.set_nonblocking(true)?;
+        }
+        let shared = Arc::new(Shared::default());
+        let io = shared.clone();
+        let worker = thread::Builder::new()
+            .name("menyoo-udp".into())
+            .spawn(move || {
+                let mut buf = [0u8; MAX_UDP_PAYLOAD + 64];
+                while !io.stop.load(Ordering::Acquire) {
+                    let mut busy = false;
+                    for socket in std::iter::once(&main).chain(v4.iter()) {
+                        for _ in 0..64 {
+                            match socket.recv_from(&mut buf) {
+                                Ok((n, addr)) if n >= 8 => {
+                                    let at = coop_now_ms();
+                                    if let Ok(mut q) = io.input.lock() {
+                                        q.push(&buf[..n], addr, at, 512);
+                                    }
+                                    busy = true;
+                                }
+                                Ok(_) => {}
+                                Err(_) => break,
+                            }
+                        }
+                    }
+                    // Weighted service keeps ambient traffic progressing under motion load.
+                    for (queue, budget, ttl) in [(&io.motion, 32, 120), (&io.world, 8, 320)] {
+                        for _ in 0..budget {
+                            let Some(f) = queue.lock().ok().and_then(|mut q| q.0.pop_front())
+                            else {
+                                break;
+                            };
+                            if coop_now_ms().saturating_sub(f.at) <= ttl {
+                                send_socket(Some(&main), v4.as_ref(), &f.data, f.addr);
+                            }
+                            busy = true;
+                        }
+                    }
+                    if !busy {
+                        thread::park_timeout(Duration::from_millis(1));
+                    }
+                }
+            })?;
+        Ok(Self {
+            shared,
+            worker: Some(worker),
+        })
+    }
+
+    pub(super) fn recv(&self, out: &mut [u8]) -> io::Result<(usize, SocketAddr, u64)> {
+        let frame = self
+            .shared
+            .input
+            .try_lock()
+            .ok()
+            .and_then(|mut q| q.0.pop_front())
+            .ok_or(io::ErrorKind::WouldBlock)?;
+        out[..frame.data.len()].copy_from_slice(&frame.data);
+        Ok((frame.data.len(), frame.addr, frame.at))
+    }
+
+    pub(super) fn enqueue(&self, data: &[u8], addr: SocketAddr) -> Option<bool> {
+        let queue = match lane(data) {
+            Lane::Control => return None, // session control and events bypass both data queues
+            Lane::Motion => &self.shared.motion,
+            Lane::World => &self.shared.world,
+        };
+        let mut q = queue.try_lock().ok()?;
+        let accepted = q.push(data, addr, coop_now_ms(), 128);
+        drop(q);
+        self.worker.as_ref()?.thread().unpark();
+        Some(accepted)
+    }
+}
+
+impl Drop for Transport {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            worker.thread().unpark();
+            let _ = worker.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn congestion_keeps_control_and_new_motion() {
+        let a = "127.0.0.1:1234".parse().unwrap();
+        let mut q = Queue::default();
+        for (i, p) in [b"MYCP\x03\x01", b"MYCP\x03\x05", b"MYCP\x03\x02"]
+            .iter()
+            .enumerate()
+        {
+            assert!(q.push(*p, a, i as u64, 2));
+        }
+        assert_eq!(q.0[0].at, 0);
+        assert_eq!(q.0[1].at, 2);
+        assert!(!q.push(b"MYCP\x03\x05", a, 3, 2));
+    }
+
+    #[test]
+    fn loopback_io_survives_a_paused_game_tick_and_releases_port() {
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = sock.local_addr().unwrap();
+        let other = UdpSocket::bind("127.0.0.1:0").unwrap();
+        other
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let worker = Transport::start(&sock, None).unwrap();
+        other.send_to(b"MYCP\x03\x02hi", addr).unwrap();
+        let mut buf = [0; 128];
+        for _ in 0..200 {
+            if worker.recv(&mut buf).is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(&buf[..8], b"MYCP\x03\x02hi");
+        assert_eq!(
+            worker.enqueue(&buf[..8], other.local_addr().unwrap()),
+            Some(true)
+        );
+        assert_eq!(other.recv(&mut buf).unwrap(), 8);
+        drop(worker);
+        drop(sock);
+        UdpSocket::bind(addr).unwrap();
+    }
+}
