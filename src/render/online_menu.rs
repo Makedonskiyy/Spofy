@@ -1111,48 +1111,45 @@ impl MenyooRenderer {
         }
     }
 
+    pub(crate) fn online_frame(&self) -> bool {
+        self.panel_cache.active()
+    }
+
+    /// Between page updates only restore the old patch and draw the new pointer.
+    /// No item building, font checks, layout, hashing, or full texture upload.
+    pub(crate) fn update_online_pointer(&mut self, s: &MenyooState) -> bool {
+        let cw = self.canvas.logical_w() as i32;
+        let pointer = s.panel.pointer.filter(|&(x, y)| {
+            !s.panel.native_cursor && s.cfg.mouse_support && !s.using_controller
+                && (0..cw).contains(&x) && (0..1080).contains(&y)
+        });
+        if !self.panel_cache.update_pointer(&mut self.canvas, pointer) {
+            return false;
+        }
+        self.record_pointer_rects();
+        true
+    }
+
+    fn record_pointer_rects(&mut self) {
+        self.last_upload_rect = self.canvas.dirty_rect;
+        self.last_upload_rects.clear();
+        self.last_upload_rects.extend_from_slice(&self.canvas.dirty_rects);
+    }
+
     pub(super) fn draw_online_menu(&mut self, s: &MenyooState, items: &[MenuItem], phase: f32) {
         self.draw_online_view(s, items, phase, &crate::coop::hud_snapshot());
     }
 
-    fn draw_online_view(
-        &mut self,
-        s: &MenyooState,
-        items: &[MenuItem],
-        phase: f32,
-        hud: &crate::coop::CoopHudSnapshot,
+    fn panel_header(
+        &mut self, s: &MenyooState, g: &Layout, c: &Copybook, page: usize,
+        pointer: Option<(i32, i32)>, hud: &crate::coop::CoopHudSnapshot,
     ) {
-        let cw = self.canvas.logical_w() as i32;
-        let g = Layout::new(cw);
-        let c = copybook(&s.cfg.language);
-        let page = page_idx(s.current_sub);
-        let mouse = s
-            .panel
-            .pointer
-            .filter(|_| s.cfg.mouse_support && !s.using_controller);
-        let modal = s.text_prompt.is_some() || s.pending_confirm.is_some();
-        let mouse = mouse.filter(|&(x, y)| x >= 0 && y >= 0 && x < cw && y < 1080);
-        let pointer = if modal { None } else { mouse };
-        let quick = if page == 0 {
-            s.online_quick_items()
-        } else {
-            Vec::new()
-        };
-        let key = cache::surface_key(s, items, &quick, &g, mouse, hud, phase);
-        if self.panel_cache.reuse(&mut self.canvas, key, mouse) {
-            // Preserve the full footprint for the first frame after closing Online.
-            self.last_upload_rect = self.canvas.dirty_rect;
-            self.last_upload_rects.clear();
-            self.last_upload_rects
-                .extend_from_slice(&self.canvas.dirty_rects);
-            return;
-        }
         // Cover every physical pixel, even at non-integer DPI where the mapped
         // right edge may otherwise be a pixel short on unusual aspect ratios.
         self.canvas.pixels.fill(pack_premul(BG.r, BG.g, BG.b, 255));
         self.canvas
             .mark_dirty_phys(0, 0, self.canvas.phys_w as i32, self.canvas.phys_h as i32);
-        self.panel_rail(s, &g, &c, page, pointer);
+        self.panel_rail(s, g, c, page, pointer);
         self.panel_close(g.close, pointer.is_some_and(|p| g.close.hit(p)));
         self.canvas.fill_rounded_gradient(
             g.list,
@@ -1194,9 +1191,14 @@ impl MenyooRenderer {
         let tx = g.list + g.width - 26 - tw;
         self.canvas.fill_circle((tx - 17) as f32, 109., 5., dot);
         self.panel_text(&status, tx, 109, 220, 18, false, SUB);
-        let sel = resolve_effective_op(items, s.current_op);
-        let rows = g.rows(items, sel, s.panel.first);
-        for &(i, r) in &rows {
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn panel_list(
+        &mut self, s: &MenyooState, items: &[MenuItem], rows: &[(usize, Rect)],
+        sel: usize, g: &Layout, c: &Copybook, page: usize, active: bool,
+    ) {
+        for &(i, r) in rows {
             if page == 2
                 && s.coop_selected_peer_id.is_some()
                 && items[i].is_break
@@ -1214,7 +1216,7 @@ impl MenyooRenderer {
                 );
                 continue;
             }
-            if page == 0 && hud.active && items[i].is_break && i == 0 {
+            if page == 0 && active && items[i].is_break && i == 0 {
                 self.panel_text(
                     &crate::i18n::to_ui_uppercase(c.tabs[4]),
                     r.0,
@@ -1244,7 +1246,7 @@ impl MenyooRenderer {
                     SUB,
                 );
             }
-            self.panel_row(s, &items[i], r, i == sel, &c, page)
+            self.panel_row(s, &items[i], r, i == sel, c, page)
         }
         if rows.len() < items.len() && !rows.is_empty() {
             let x = g.list + g.width + 16;
@@ -1253,9 +1255,77 @@ impl MenyooRenderer {
             self.panel_fill(Rect(x, 196, 4, 770), 2., RAIL);
             self.panel_fill(Rect(x, top, 4, h), 2., SUB);
         }
+    }
+
+    fn draw_online_view(
+        &mut self,
+        s: &MenyooState,
+        items: &[MenuItem],
+        phase: f32,
+        hud: &crate::coop::CoopHudSnapshot,
+    ) {
+        let cw = self.canvas.logical_w() as i32;
+        let g = Layout::new(cw);
+        let c = copybook(&s.cfg.language);
+        let page = page_idx(s.current_sub);
+        let mouse = s
+            .panel
+            .pointer
+            .filter(|_| s.cfg.mouse_support && !s.using_controller);
+        let modal = s.text_prompt.is_some() || s.pending_confirm.is_some();
+        let mouse = mouse.filter(|&(x, y)| x >= 0 && y >= 0 && x < cw && y < 1080);
+        let pointer = if modal { None } else { mouse };
+        let quick = if page == 0 {
+            s.online_quick_items()
+        } else {
+            Vec::new()
+        };
+        let key = cache::surface_key(s, items, &quick, &g, mouse, hud, phase);
+        let software = mouse.filter(|_| !s.panel.native_cursor);
+        let sel = resolve_effective_op(items, s.current_op);
+        let same_page = self.panel_cache.key == Some(key);
+        let old = self.panel_cache.selection;
+        if same_page && old.is_some_and(|(op, _)| op == sel) {
+            self.panel_cache.reuse(&mut self.canvas, key, software);
+            // Keep the full page footprint for the first frame after closing.
+            self.record_pointer_rects();
+            return;
+        }
+        let rows = g.rows(items, sel, s.panel.first);
+        let first = rows.first().map_or(0, |row| row.0);
+        let previous = old.map_or(sel, |(op, _)| op);
+        // Only selection changed: keep the header, tabs, other rows and quick controls.
+        // Never patch through a modal or an independently hovered help target.
+        let partial = same_page && !modal && previous != sel
+            && old.is_some_and(|(_, start)| start == first)
+            && pointer.is_none_or(|p| Rect(g.list, 196, g.width, 774).hit(p))
+            && [previous, sel].iter().all(|op| rows.iter().any(|(i, _)| i == op && !items[*i].is_break));
+        self.panel_cache.selection = Some((sel, first));
+        if !partial {
+            self.panel_cache.key = None;
+        }
+        // Restore the old cursor before touching the pixels beneath it.
+        self.panel_cache.reuse(&mut self.canvas, key, None);
+        if partial {
+            for &(i, r) in &rows {
+                if i == previous || i == sel {
+                    self.canvas.fill_rect(r.0 - 2, r.1 - 2, r.2 + 4, r.3 + 4, BG);
+                    self.panel_row(s, &items[i], r, i == sel, &c, page);
+                    self.canvas.commit_dirty_region();
+                }
+            }
+            let top = if page == 0 { 465 } else { 90 };
+            self.canvas.fill_rect(g.info - 4, top, g.detail_width + 8, 970 - top, BG);
+            self.canvas.commit_dirty_region();
+            self.canvas.fill_rect(g.list - 4, 973, g.info + g.detail_width - g.list + 8, 107, BG);
+            self.canvas.commit_dirty_region();
+        } else {
+            self.panel_header(s, &g, &c, page, pointer, hud);
+            self.panel_list(s, items, &rows, sel, &g, &c, page, hud.active);
+        }
         let current = items.get(sel);
         let mut help = current;
-        if page == 0 {
+        if page == 0 && !partial {
             self.panel_text(
                 &crate::i18n::to_ui_uppercase(&tr("Session Options")),
                 g.info,
@@ -1279,6 +1349,7 @@ impl MenyooRenderer {
             self.panel_guide(s, &g, &c, it);
         }
 
+        self.canvas.commit_dirty_region();
         let footer_w = g.info + g.detail_width - g.list;
         self.canvas.fill_rect(g.list, 975, footer_w, 1, LINE);
         if s.cfg.show_instructional && !modal {
@@ -1314,6 +1385,7 @@ impl MenyooRenderer {
             SUB,
         );
 
+        self.canvas.commit_dirty_region();
         if let Some(t) = s
             .toasts
             .iter()
@@ -1360,7 +1432,13 @@ impl MenyooRenderer {
         if modal {
             self.panel_modal(s, current, &c, &g, mouse, phase);
         }
-        self.panel_cache.draw_cursor(&mut self.canvas, mouse);
-        self.finish_frame(self.prev_dirty_rect);
+        self.canvas.commit_dirty_region();
+        self.panel_cache.draw_cursor(&mut self.canvas, software);
+        if partial {
+            self.canvas.commit_dirty_region();
+            self.record_pointer_rects();
+        } else {
+            self.finish_frame(self.prev_dirty_rect);
+        }
     }
 }

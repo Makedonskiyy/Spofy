@@ -339,6 +339,7 @@ pub(crate) fn respond(choice: &Choice, yes: bool) -> bool {
     } else if choice.incoming() {
         rt.handoff = None;
         INVITED.store(false, Ordering::Release);
+        crate::diagnostics::event("seat.declined");
         send(&mut rt, choice.pending.h, Step::Abort, now);
     }
     true
@@ -353,6 +354,7 @@ pub(crate) fn request(id: u32, token: u64) {
 
 fn request_locked(rt: &mut CoopRuntime, id: u32, token: u64, now: u64) {
     if available(rt, id, now) != Some(token) {
+        crate::diagnostics::event("seat.stale");
         notify("Запрос устарел", "Offer no longer available");
         return;
     }
@@ -361,10 +363,12 @@ fn request_locked(rt: &mut CoopRuntime, id: u32, token: u64, now: u64) {
         p.phase = Phase::Accepted;
         p.expires = now + COMMIT_MS;
         rt.handoff = Some(p);
+        crate::diagnostics::event("seat.accepted");
         send(rt, p.h, Step::Accept, now);
         notify("Ожидаем передачу управления", "Waiting for control");
     } else if let Some(p) = offer(rt, id, NEXT_TOKEN.fetch_add(1, Ordering::Relaxed), now) {
         rt.handoff = Some(p);
+        crate::diagnostics::event("seat.offered");
         send(rt, p.h, Step::Offer, now);
         notify(
             "Предложение отправлено на 15 секунд",
@@ -434,7 +438,8 @@ pub(super) fn receive(rt: &mut CoopRuntime, h: Ticket, step: Step, now: u64) {
             if step == Step::Done {
                 notify("Управление передано", "Control transferred");
             } else {
-                notify("Обмен отменён", "Seat swap cancelled");
+                crate::diagnostics::event(if now >= p.expires { "seat.expired" } else { "seat.changed" });
+        notify("Обмен отменён", "Seat swap cancelled");
             }
         }
     } else if step == Step::Offer
@@ -543,12 +548,14 @@ pub(crate) fn drive(vehicle: u64, swap: impl FnOnce(u64, i8, bool) -> bool) {
         bind(&mut rt, p, driving, now);
     }
     if !ok || p.phase == Phase::Restore {
+        crate::diagnostics::event(if ok { "seat.restored" } else { "seat.swap_failed" });
         send(&mut rt, h, Step::Abort, now);
         notify(
             "Обмен отменён. Проверьте места",
             "Seat swap cancelled. Check your seats",
         );
     } else if driving {
+        crate::diagnostics::event("seat.done");
         send(&mut rt, h, Step::Done, now);
         notify("Управление у вас", "You have control");
     } else {
@@ -557,6 +564,7 @@ pub(crate) fn drive(vehicle: u64, swap: impl FnOnce(u64, i8, bool) -> bool) {
             expires: now + COMMIT_MS,
             ..p
         });
+        crate::diagnostics::event("seat.granted");
         send(&mut rt, h, Step::Grant, now);
     }
 }

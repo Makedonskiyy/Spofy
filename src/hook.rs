@@ -13025,6 +13025,7 @@ extern "system" fn menyoo_main_tick_trampoline() {
     }
     if has_coop {
         let pt0 = prof.then(Instant::now);
+        let _coop_time = crate::diagnostics::COOP_US.time();
         step_coop_main_tick(base, &rvas, tick);
         if let Some(t0) = pt0 {
             record_loop_profile_us(PROF_COOP_TICK, t0.elapsed().as_micros() as u64);
@@ -13033,12 +13034,13 @@ extern "system" fn menyoo_main_tick_trampoline() {
     maybe_dump_script_char_physique_on_first_live_tick(base, &rvas, tick);
     
     let total_elapsed = t_tick_start.elapsed();
+    crate::diagnostics::TRAINER_US.add(total_elapsed.as_micros() as u64);
     let total_ms = total_elapsed.as_millis();
     if prof {
         let total_us = total_elapsed.as_micros() as u64;
         record_loop_profile_us(PROF_MAIN_TICK_TOTAL, total_us);
         if total_us > 4_000 {
-            tracing::warn!(
+            crate::diagnostics::report_warning!("trainer.tick_spike",
                 tick,
                 total_us,
                 batch_len,
@@ -13049,7 +13051,7 @@ extern "system" fn menyoo_main_tick_trampoline() {
         }
     }
     if total_ms > 250 {
-        tracing::warn!(
+        crate::diagnostics::report_warning!("trainer.tick_over_250ms",
             tick,
             total_ms,
             batch_len,
@@ -63723,7 +63725,7 @@ fn apply_save_full_current_outfit(base: u64, rvas: &RvaTable) {
             );
         }
         Err(err) => {
-            tracing::warn!(name = %outfit.name, dir = %stuff_dir.display(), %err, "save_outfit failed");
+            crate::diagnostics::report_warning!("save.outfit_failed", name = %outfit.name, dir = %stuff_dir.display(), %err, "save_outfit failed");
             append_save_path_diag_log(
                 &stuff_dir,
                 &format!(
@@ -70048,7 +70050,7 @@ fn trigger_exit_replay_sandbox(base: u64, rvas: &RvaTable) -> bool {
         ));
         return ret != 0 || m_state == 3;
     }
-    tracing::warn!(
+    crate::diagnostics::report_warning!("mission.missing_rvas",
         method = "none",
         m_state = 0u32,
         "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX unavailable (missing GameMode RVAs)"
@@ -70481,7 +70483,7 @@ fn invoke_direct_mission_replay(
             &mut ret1,
             1,
         ) {
-            tracing::warn!(
+            crate::diagnostics::report_warning!("mission.resolve_failed",
                 exc = format_args!("{exc:#x}"),
                 addr = format_args!("{addr:#x}"),
                 cand_hash = format_args!("{cand_hash:#x}"),
@@ -70529,7 +70531,7 @@ fn invoke_direct_mission_replay(
         std::ptr::null_mut(),
         0,
     ) {
-        tracing::warn!(
+        crate::diagnostics::report_warning!("mission.replay_failed",
             exc = format_args!("{exc:#x}"),
             addr = format_args!("{addr:#x}"),
             resolved_hash = format_args!("{resolved_hash:#x}"),
@@ -75908,7 +75910,7 @@ fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
             );
         }
         Err(err) => {
-            tracing::warn!(name = %preset.name, dir = %stuff_dir.display(), %err, "save_custom_vehicle failed");
+            crate::diagnostics::report_warning!("save.vehicle_failed", name = %preset.name, dir = %stuff_dir.display(), %err, "save_custom_vehicle failed");
             append_save_path_diag_log(
                 &stuff_dir,
                 &format!(
@@ -92396,7 +92398,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 );
             }
             Err(reason) => {
-                tracing::warn!("[coop] Blocked unsafe summon from {host_name}: {reason}");
+                crate::diagnostics::report_warning!("net.summon_blocked", "[coop] Blocked unsafe summon from {host_name}: {reason}");
                 push_coop_toast(
                     "Online Co-Op".to_owned(),
                     format!("Blocked unsafe summon from {host_name} ({reason})"),

@@ -539,7 +539,7 @@ fn compile_hlsl_src(src: &str, entry: PCSTR, target: PCSTR) -> Option<ID3DBlob> 
                     String::from_utf8_lossy(bytes).into_owned()
                 })
                 .unwrap_or_else(|| "unknown D3DCompile error".into());
-            tracing::warn!(error = %msg, "Menyoo d3d12_quad HLSL compile failed");
+            crate::diagnostics::report_warning!("gpu.shader_compilation_failed", error = %msg, "Menyoo d3d12_quad HLSL compile failed");
             None
         }
     }
@@ -1265,7 +1265,7 @@ pub fn record_postfx_on_backbuffer(
                 scratch_guard.len() - 1
             }
             (Err(e), _) => {
-                tracing::warn!(error = %e, "Menyoo Vision Hax scratch copy creation failed");
+                crate::diagnostics::report_warning!("gpu.scratch_creation_failed", error = %e, "Menyoo Vision Hax scratch copy creation failed");
                 return false;
             }
             _ => return false,

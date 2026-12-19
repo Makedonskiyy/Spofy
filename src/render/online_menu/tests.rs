@@ -172,6 +172,105 @@ fn online_confirm_rechecks_action_after_live_change() {
 }
 
 #[test]
+fn selection_patch_matches_complete_redraw_at_native_and_scaled_dpi() {
+    let _guard = crate::TEST_INPUT_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = state(tmp.path());
+    let _ = crate::coop::leave_lobby();
+    let mut r = MenyooRenderer::new();
+    for (w, h, lw) in [(1920, 1080, 1920), (3440, 1440, 2580), (3840, 2160, 1920)] {
+        r.set_surface_dims(w, h, lw);
+        for sub in [PAGES[0], PAGES[4], PAGES[6]] {
+            s.current_sub = sub;
+            s.cfg.language = if sub == PAGES[4] { "ru-RU" } else { "en-US" }.into();
+            let items = s.panel_items();
+            let rows = Layout::new(lw as i32).rows(&items, 0, 0);
+            let mut rows = rows.into_iter().filter(|(i, _)| !items[*i].is_break);
+            let (i, a) = rows.next().unwrap();
+            let (j, b) = rows.next().unwrap();
+            s.current_op = i;
+            s.panel.pointer = Some((a.0 + 13, a.cy()));
+            r.render(&s);
+            s.current_op = j;
+            s.panel.pointer = Some((b.0 + 13, b.cy()));
+            r.render(&s);
+            let area: usize = r
+                .last_upload_rects()
+                .iter()
+                .map(|[l, t, r, b]| (r - l) * (b - t))
+                .sum();
+            println!("{w}x{h} {sub:?} selection upload {area} / {}", w * h);
+            assert!(area > 0 && area < w * h / 2);
+            let patched = r.canvas.pixels.clone();
+            r.panel_cache = Default::default();
+            r.render(&s);
+            if let Some(at) = patched
+                .iter()
+                .zip(&r.canvas.pixels)
+                .position(|(a, b)| a != b)
+            {
+                panic!(
+                    "{sub:?} stale pixel at ({}, {}) for {w}x{h}",
+                    at % w,
+                    at / w
+                );
+            }
+        }
+    }
+    r.set_surface_dims(1920, 1080, 1920);
+}
+
+#[test]
+fn pointer_motion_is_not_limited_by_page_cadence() {
+    let _guard = crate::TEST_INPUT_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = state(tmp.path());
+    let mut r = MenyooRenderer::new();
+    s.panel.pointer = Some((500, 35));
+    r.render(&s);
+    s.dirty = false;
+    s.panel.interactive = false;
+    // At 40 base FPS a page timer of 30 ms used to skip every second pointer update.
+    for i in 1..=40 {
+        s.handle_mouse(500 + i * 2, 35, false, false, 0);
+        assert!(!crate::online_redraw(
+            false,
+            s.panel.interactive,
+            25,
+            s.dirty
+        ));
+        assert!(r.update_online_pointer(&s));
+        let area: usize = r
+            .last_upload_rects()
+            .iter()
+            .map(|[l, t, r, b]| (r - l) * (b - t))
+            .sum();
+        assert!(area > 0 && area < 2000);
+    }
+    s.panel.native_cursor = true;
+    assert!(r.update_online_pointer(&s)); // erase last software pointer
+    let clean = r.canvas.pixels.clone();
+    s.handle_mouse(750, 35, false, false, 0);
+    assert!(!r.update_online_pointer(&s));
+    r.panel_cache = Default::default();
+    r.render(&s);
+    assert!(r.canvas.pixels == clean);
+    let g = Layout::new(1920);
+    s.handle_mouse(g.tab(2).0 + 8, g.tab(2).cy(), false, false, 0);
+    assert!(s.dirty && s.panel.interactive);
+    assert!(crate::online_redraw(false, s.panel.interactive, 1, s.dirty));
+    s.dirty = false;
+    s.panel.interactive = false;
+    s.handle_mouse(g.tab(2).0 + 15, g.tab(2).cy(), false, false, 0);
+    assert!(!s.dirty && !s.panel.interactive);
+    assert!(crate::online_redraw(false, false, 125, false));
+}
+
+#[test]
 fn cursor_patches_match_fresh_frames_and_idle_skips_upload() {
     let _guard = crate::TEST_INPUT_LOCK
         .lock()

@@ -135,11 +135,13 @@ impl MenyooState {
         match sub {
             SubmenuId::CoopOnline => {
                 let st = crate::coop::status();
-                let ts = crate::coop::transport_summary();
-                let tier_badge = if !st.transport_tier_badge.is_empty() {
-                    st.transport_tier_badge.as_str()
+                // The normal status snapshot already contains the transport badge.
+                let fallback;
+                let tier_badge = if st.transport_tier_badge.is_empty() {
+                    fallback = crate::coop::transport_summary().link_badge;
+                    fallback.as_str()
                 } else {
-                    ts.link_badge.as_str()
+                    st.transport_tier_badge.as_str()
                 };
                 let net_suffix = if let Some(ms) = st.rtt_ms
                     && !tier_badge.ends_with("ms")

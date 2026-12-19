@@ -24,6 +24,7 @@ pub mod coop;
 #[path = "coop_stub.rs"]
 pub mod coop;
 pub mod d3d12_quad;
+pub mod diagnostics;
 pub mod gpu;
 pub mod hook;
 pub mod host_bridge;
@@ -45,13 +46,14 @@ use std::sync::atomic::{
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct3D12::{ID3D12Device, ID3D12GraphicsCommandList, ID3D12Resource};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowThreadProcessId, IsWindow,
+    CURSOR_SHOWING, CURSORINFO, GetClientRect, GetCursorInfo, GetCursorPos, GetForegroundWindow,
+    GetWindowThreadProcessId, IsWindow,
 };
 
 use menu::{BRIDGE, MenyooState};
@@ -432,8 +434,19 @@ fn full_menu_input_block() -> bool {
     config::block_all_game_input_while_open() && !DRIVER_RESPONSE_ACTIVE.load(Ordering::Acquire)
 }
 
+static MENU_POINTER_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Read by the window thread without acquiring the menu lock.
+pub fn wants_menu_pointer() -> bool {
+    MENU_POINTER_ACTIVE.load(Ordering::Relaxed) && is_open()
+}
+
 #[inline]
 fn sync_capture_flags(state: &MenyooState) {
+    MENU_POINTER_ACTIVE.store(
+        state.is_open && state.cfg.mouse_support && !state.using_controller && !state.driver_focused(),
+        Ordering::Relaxed,
+    );
     let prompt_active = state.text_prompt.is_some();
     let rebind_active = state.pending_rebind.is_some();
     let pad_combo_rebind = state.pending_rebind == Some(menu::REBIND_SLOT_PAD_OPEN_COMBO);
@@ -2287,6 +2300,7 @@ static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
 fn runtime() -> &'static Mutex<Runtime> {
     RUNTIME.get_or_init(|| {
         let mut state = MenyooState::new();
+        diagnostics::start(&state.stuff_dir);
         let ctrl_on = env_controller_support_override().unwrap_or(state.cfg.controller_support);
         config::set_controller_support_enabled(ctrl_on);
         config::set_controller_passthrough_while_open(state.cfg.controller_passthrough_while_open);
@@ -4776,7 +4790,10 @@ fn ensure_input_thread() {
             .name("menyoo-dx12-input".into())
             .spawn(|| {
                 loop {
-                    poll_keyboard_now();
+                    {
+                        let _timer = diagnostics::POLL_US.time();
+                        poll_keyboard_now();
+                    }
                     let sleep_ms = input_poll_sleep_ms_with_pad(
                         BRIDGE.menu_open.load(Ordering::Relaxed),
                         full_keyboard_capture_active(),
@@ -5754,11 +5771,20 @@ fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
                 hwnd
             }
         };
-        let mut pt = POINT::default();
+        let online = state.online_open();
+        let mut cursor = CURSORINFO {
+            cbSize: std::mem::size_of::<CURSORINFO>() as u32,
+            ..Default::default()
+        };
+        // Query visibility and position together. Don't touch the game's ShowCursor counter.
+        let have_cursor = online && unsafe { GetCursorInfo(&mut cursor).is_ok() };
+        state.panel.native_cursor = have_cursor && cursor.flags == CURSOR_SHOWING
+            && !cursor.hCursor.0.is_null();
+        let mut pt = cursor.ptScreenPos;
         let mut rc = RECT::default();
         // SAFETY: querying cursor + client rect of our own foreground / swapchain window.
         let ok = unsafe {
-            GetCursorPos(&mut pt).is_ok()
+            (have_cursor || GetCursorPos(&mut pt).is_ok())
                 && ScreenToClient(target_hwnd, &mut pt).as_bool()
                 && GetClientRect(target_hwnd, &mut rc).is_ok()
         };
@@ -5783,7 +5809,7 @@ fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
                 PREV_MOUSE_CY.store(cy, Ordering::Relaxed);
             }
             if mouse_hover_should_dispatch(prev_cx, prev_cy, cx, cy, left_click, right_click, wheel)
-                || (state.online_open() && state.panel.pointer.is_none() && !state.using_controller)
+                || (online && !state.using_controller && state.panel.pointer != Some((cx, cy)))
             {
                 PREV_MOUSE_CX.store(cx, Ordering::Relaxed);
                 PREV_MOUSE_CY.store(cy, Ordering::Relaxed);
@@ -5791,6 +5817,9 @@ fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
             }
         } else if wheel != 0 || right_click {
             state.handle_mouse(-1, -1, false, right_click, wheel);
+        } else if online && state.panel.pointer.take().is_some() {
+            state.dirty = true;
+            state.panel.interactive = true;
         }
     } else {
         PENDING_WHEEL.store(0, Ordering::Relaxed);
@@ -5878,7 +5907,7 @@ pub fn set_title_image_base_result(base: usize) -> Result<(), &'static str> {
                 }
             }
             set_title_attach_state(ATTACH_STATE_HOOK_BLOCKED, Some(&detail));
-            tracing::warn!(reason = %detail, "Menyoo main-thread cheat hook not installed");
+            crate::diagnostics::report_warning!("trainer.hook_not_installed", reason = %detail, "Menyoo main-thread cheat hook not installed");
         }
     }
     res
@@ -7117,6 +7146,7 @@ pub fn live_postfx_params() -> Option<PostFxParams> {
 #[inline]
 pub fn note_present_frame() {
     if enabled() {
+        diagnostics::present();
         ensure_input_thread();
         if !HOST_NOTES_PRESENT.load(Ordering::Relaxed) {
             HOST_NOTES_PRESENT.store(true, Ordering::Relaxed);
@@ -7320,6 +7350,11 @@ pub fn has_overlay_to_draw() -> bool {
 /// 1–2 ms VSync jitter on 30 FPS / 60 FPS displays never phase-beats into 15–20 Hz drops!).
 const OVERLAY_REDRAW_INTERVAL_MS: u64 = 30;
 
+#[inline]
+fn online_redraw(upload: bool, input: bool, elapsed_ms: u64, dirty: bool) -> bool {
+    upload || input || elapsed_ms >= 125 || (dirty && elapsed_ms >= OVERLAY_REDRAW_INTERVAL_MS)
+}
+
 /// Pure redraw cadence gate for `record_present_overlay`:
 /// - Always rasterizes immediately on fresh/recreated `GpuSurface` (`need_gpu_upload`) or when
 ///   external HUD/Co-Op overlays just turned off and need one transparent clear (`need_ext_clear`).
@@ -7363,7 +7398,27 @@ pub fn record_present_overlay(
         BRIDGE.frame_count.fetch_add(1, Ordering::Relaxed);
     }
 
-    let mut rt = runtime().lock().unwrap_or_else(|e| e.into_inner());
+    let _overlay_time = diagnostics::OVERLAY_US.time();
+    static LAST_MENU_DRAW: AtomicU64 = AtomicU64::new(0);
+    let menu = runtime();
+    let mut rt = match menu.try_lock() {
+        Ok(rt) => rt,
+        Err(std::sync::TryLockError::Poisoned(err)) => err.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            // Input may be opening a catalog or saving a configuration. Composite
+            // a recent texture instead of stalling the host's swapchain on that I/O.
+            let last = LAST_MENU_DRAW.load(Ordering::Relaxed);
+            if last != 0 && monotonic_ms().saturating_sub(last) < 120
+                && is_open() && !gpu::composited_png_pending()
+                && let Some(drawn) = gpu::reuse_menu_texture(device, list, back)
+            {
+                diagnostics::MENU_REUSED.add(1);
+                return drawn;
+            }
+            let _wait = diagnostics::MENU_WAIT_US.time();
+            menu.lock().unwrap_or_else(|e| e.into_inner())
+        }
+    };
     let now = Instant::now();
     for (title, body) in hook::drain_coop_toasts() {
         let subtitle = hook_toast_subtitle_for_title(&title);
@@ -7411,28 +7466,51 @@ pub fn record_present_overlay(
     let canvas_resized = rt.renderer.set_surface_dims(target_w, target_h, logical_w);
     let need_gpu_upload = canvas_resized || gpu::surface_needs_upload_sized(device, target_w, target_h);
     let elapsed_ms = now.duration_since(rt.last_render).as_millis() as u64;
-    let should_render = should_rasterize_overlay(
-        need_gpu_upload,
-        need_ext_clear,
-        elapsed_ms,
-        rt.state.dirty,
-        plugins::has_plugin_draw_cmds(),
-        coop::nametags_need_redraw,
-    );
+    let online = rt.state.online_open();
+    let switch_page = online != rt.renderer.online_frame();
+    if online && rt.state.panel.native_cursor && rt.state.cfg.mouse_support && !rt.state.using_controller {
+        diagnostics::NATIVE_POINTER.add(1);
+    }
+    // Never consume pending HUD updates behind the opaque Online page. Its live
+    // values refresh at 8 Hz, distinct from immediate input and pointer motion.
+    let should_render = switch_page || if online {
+        online_redraw(need_gpu_upload, rt.state.panel.interactive, elapsed_ms, rt.state.dirty)
+    } else {
+        should_rasterize_overlay(
+            need_gpu_upload,
+            need_ext_clear,
+            elapsed_ms,
+            rt.state.dirty,
+            plugins::has_plugin_draw_cmds(),
+            coop::nametags_need_redraw,
+        )
+    };
     if should_render {
         rt.state.dirty = false;
+        let _page_time = diagnostics::PAGE_US.time();
+        rt.state.panel.interactive = false;
         rt.last_render = now;
         PREV_PLUGIN_DRAWS.store(has_ext_draws, Ordering::Relaxed);
         let Runtime { state, renderer, .. } = &mut *rt;
         renderer.render(state);
+        // Live roster, grouping or paging can change under a stationary mouse.
+        // Invalidate only the hit-test hint, never a click or actual selection.
+        if online && renderer.last_upload_rects() == [[0, 0, target_w, target_h]] {
+            state.panel.hovered_row = None;
+        }
     }
-    let dirty_pixels = should_render.then_some(rt.renderer.canvas.pixels.as_slice());
+    let pointer_updated = !should_render && online && {
+        let Runtime { state, renderer, .. } = &mut *rt;
+        renderer.update_online_pointer(state)
+    };
+    let dirty_pixels = (should_render || pointer_updated).then_some(rt.renderer.canvas.pixels.as_slice());
     let dirty_rects = if need_gpu_upload {
         None
     } else {
         Some(rt.renderer.last_upload_rects())
     };
-    gpu::record_overlay_rects_sized(
+    let _submit_time = diagnostics::PRESENT_CPU_US.time();
+    let drawn = gpu::record_overlay_rects_sized(
         device,
         list,
         back,
@@ -7441,7 +7519,9 @@ pub fn record_present_overlay(
         (target_w, target_h),
         dirty_pixels,
         dirty_rects,
-    )
+    );
+    LAST_MENU_DRAW.store(if drawn && rt.state.is_open { monotonic_ms() } else { 0 }, Ordering::Relaxed);
+    drawn
 }
 
 /// Cached optional real DirectX 12 3D gameplay backdrop PNG (`frame-3655.png` / `backdrop.png`)

@@ -1,4 +1,4 @@
-//! Session-oorker. The game tick oorotocol and entity state.
+//! Session UDP worker. The game tick owns protocol and entity state.
 use super::{MAX_UDP_PAYLOAD, coop_now_ms, send_socket};
 use menyoo_mp_proto::{COOP_MAGIC, PKT_STATE, PKT_WORLD_SYNC, RELAY_MAGIC, RLY_RELAY_FORWARD};
 use std::collections::VecDeque;
@@ -48,6 +48,7 @@ impl Queue {
     fn push(&mut self, data: &[u8], addr: SocketAddr, at: u64, limit: usize) -> bool {
         let priority = lane(data);
         if self.0.len() >= limit {
+            crate::diagnostics::QUEUE_DROP.add(1);
             let victim = [Lane::World, Lane::Motion]
                 .into_iter()
                 .filter(|kind| *kind <= priority)
@@ -103,7 +104,12 @@ impl Transport {
                                     busy = true;
                                 }
                                 Ok(_) => {}
-                                Err(_) => break,
+                                Err(err) => {
+                                    if err.kind() != io::ErrorKind::WouldBlock {
+                                        crate::diagnostics::RX_ERR.add(1);
+                                    }
+                                    break;
+                                }
                             }
                         }
                     }
@@ -116,6 +122,8 @@ impl Transport {
                             };
                             if coop_now_ms().saturating_sub(f.at) <= ttl {
                                 send_socket(Some(&main), v4.as_ref(), &f.data, f.addr);
+                            } else {
+                                crate::diagnostics::EXPIRED.add(1);
                             }
                             busy = true;
                         }

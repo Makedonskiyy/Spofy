@@ -96,6 +96,20 @@ impl Layout {
     pub fn row(&self, y: i32) -> Rect {
         Rect(self.list, y, self.width, 68)
     }
+    // Only the hovered control changes appearance. List selection is tracked separately.
+    fn hover(&self, point: Option<(i32, i32)>, modal: bool, home: bool) -> Option<Rect> {
+        let p = point?;
+        if modal {
+            return [self.cancel, self.submit, self.eye, self.dismiss]
+                .into_iter()
+                .find(|r| r.hit(p));
+        }
+        [self.close, self.back, self.profile]
+            .into_iter()
+            .chain((0..PAGES.len()).map(|i| self.tab(i)))
+            .chain((0..if home { QUICK.len() } else { 0 }).map(|i| self.quick(i)))
+            .find(|r| r.hit(p))
+    }
     pub fn adjust(&self, x: i32) -> i32 {
         if x >= self.list + self.width - 59 {
             1
@@ -154,6 +168,9 @@ pub struct Panel {
     pub reveal: bool,
     pub pointer: Option<(i32, i32)>,
     pub hover_controls: bool,
+    pub native_cursor: bool,
+    pub interactive: bool,
+    pub(crate) hovered_row: Option<(SubmenuId, usize, usize, Rect)>,
 }
 pub fn destructive(action: Action) -> bool {
     matches!(
@@ -200,6 +217,8 @@ impl MenyooState {
             return;
         }
         self.panel.hover_controls = false;
+        self.panel.hovered_row = None;
+        self.panel.interactive = true;
         let rows = Layout::new(crate::render::active_logical_canvas_w() as i32).rows(
             items,
             resolve_effective_op(items, self.current_op),
@@ -272,13 +291,25 @@ impl MenyooState {
 
     pub(super) fn panel_mouse(&mut self, point: (i32, i32), click: bool, back: bool, wheel: i32) {
         let g = Layout::new(crate::render::active_logical_canvas_w() as i32);
+        let modal = self.text_prompt.is_some() || self.pending_confirm.is_some();
+        let home = self.current_sub == SubmenuId::CoopOnline;
+        let before = g.hover(self.panel.pointer, modal, home);
+        let after = g.hover(Some(point), modal, home);
         let moved = self.panel.pointer != Some(point);
+        // Keep motion independent from page refresh, even on a hidden OS cursor.
+        let changed = click
+            || back
+            || wheel != 0
+            || self.using_controller
+            || before != after
+            || (moved && !self.panel.hover_controls && after.is_some());
+        self.dirty |= changed;
+        self.panel.interactive |= changed;
         self.panel.pointer = Some(point);
         if moved {
             self.panel.hover_controls = true;
         }
         self.using_controller = false;
-        self.dirty |= moved || click;
         if back {
             self.nav_back(false);
             return;
@@ -347,18 +378,40 @@ impl MenyooState {
         if (!moved && !click) || !Rect(g.list, 196, g.width, 774).hit(point) {
             return;
         }
+        // A click always resolves the current action again, including live player lists.
+        if !self.dirty
+            && !click
+            && self
+                .panel
+                .hovered_row
+                .is_some_and(|(sub, op, first, rect)| {
+                    sub == self.current_sub
+                        && op == self.current_op
+                        && first == self.panel.first
+                        && rect.0 == g.list
+                        && rect.2 == g.width
+                        && rect.hit(point)
+                })
+        {
+            return;
+        }
         let items = self.panel_items();
         let rows = g.rows(
             &items,
             resolve_effective_op(&items, self.current_op),
             self.panel.first,
         );
-        if let Some((i, _)) = rows
+        if let Some((i, hit)) = rows
             .iter()
             .find(|(i, r)| !items[*i].is_break && r.hit(point))
         {
+            if self.current_op != *i || self.panel.first != rows[0].0 {
+                self.dirty = true;
+                self.panel.interactive = true;
+            }
             self.panel.first = rows[0].0;
             self.current_op = *i;
+            self.panel.hovered_row = Some((self.current_sub, *i, self.panel.first, *hit));
             if click && !matches!(items[*i].action, Action::None) {
                 let adjust = g.adjust(point.0);
                 if adjust != 0

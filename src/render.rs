@@ -1118,7 +1118,7 @@ impl TextRasterizer {
                 )
             };
             if handle.is_invalid() || count == 0 {
-                tracing::warn!("Unable to register an embedded Inter face");
+                crate::diagnostics::report_warning!("font.inter_failed", "Unable to register an embedded Inter face");
             }
             handle
         });
@@ -2108,7 +2108,11 @@ fn push_coalesced_dirty_rect(rects: &mut Vec<[usize; 4]>, mut r: [usize; 4]) {
         merged = false;
         let mut i = 0;
         while i < rects.len() {
-            if rects_merge_close(rects[i], r, 16) {
+            // A tall guide next to a wide footer must not become one giant L-shaped upload.
+            let combined = rect_area(rects[i]).saturating_add(rect_area(r));
+            if rects_merge_close(rects[i], r, 16)
+                && rect_area(rect_union_pair(rects[i], r)) <= combined.saturating_add(combined / 4)
+            {
                 r = rect_union_pair(rects.swap_remove(i), r);
                 merged = true;
             } else {

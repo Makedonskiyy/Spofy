@@ -5308,7 +5308,10 @@ impl MenyooState {
         BRIDGE.awaiting_rebind.store(self.pending_rebind.is_some(), Ordering::Relaxed);
         BRIDGE.text_prompt_active.store(self.text_prompt.is_some(), Ordering::Release);
         self.sync_spooner_live_cam_flag();
-        BRIDGE.proxy_log_enabled.store(self.cfg.proxy_log_enabled, Ordering::Relaxed);
+        let was_logging = BRIDGE.proxy_log_enabled.swap(self.cfg.proxy_log_enabled, Ordering::Relaxed);
+        if self.cfg.proxy_log_enabled && !was_logging {
+            crate::diagnostics::start(&self.stuff_dir);
+        }
         BRIDGE
             .display_telemetry
             .store(self.cfg.display_telemetry, Ordering::Relaxed);
@@ -9307,6 +9310,12 @@ impl MenyooState {
             return;
         }
 
+        // The horizontal panel bounds don't depend on the row count or banner.
+        // Skip catalog construction while the pointer is over the game.
+        let bounds = crate::render::menu_panel_metrics(&self.cfg, 0);
+        if !self.search_btn_hovered && (cx < bounds.menu_x || cx >= bounds.menu_x + bounds.menu_w) {
+            return;
+        }
         let items = self.build_items();
         let total = items.len();
         let vis_rows = total.min(MENU_MAXOP);
@@ -10072,7 +10081,7 @@ impl MenyooState {
             self.dirty = true;
         }
         // Header Search Button hover, click-ripple & welcome glint animations (0 extra redraws once settled!).
-        if self.is_open {
+        if self.is_open && !self.online_open() {
             let dt_s = self
                 .last_ui_anim_tick
                 .map(|prev| now.saturating_duration_since(prev).as_secs_f32().clamp(0.0, 0.05))
@@ -10117,7 +10126,9 @@ impl MenyooState {
             && now.duration_since(self.last_auto_save) >= Duration::from_secs(30)
         {
             self.last_auto_save = now;
-            let _ = self.cfg.save(&self.stuff_dir);
+            if self.cfg.save(&self.stuff_dir).is_err() {
+                crate::diagnostics::event("config.autosave_failed");
+            }
         }
     }
 
@@ -10231,6 +10242,7 @@ impl MenyooState {
     pub fn open_menu(&mut self) {
         #[cfg(feature = "coop")]
         { self.driver_prompt = None; }
+        crate::diagnostics::event("menu.open");
         self.panel = Default::default();
         self.is_open = true;
         self.pending_confirm = None;
@@ -10251,6 +10263,7 @@ impl MenyooState {
             self.current_sub = SubmenuId::MainMenu;
             self.current_op = 0;
         }
+        crate::diagnostics::page(self.current_sub);
         self.clamp_selection(true);
         let now = Instant::now();
         self.search_btn_hovered = false;
@@ -10286,6 +10299,7 @@ impl MenyooState {
         }
         self.coop_selected_peer_id = None;
         self.coop_clipboard_last_poll = None;
+        crate::diagnostics::event("menu.close");
         self.looc_sub = self.current_sub;
         self.looc_op = self.current_op;
         self.looc_stack = self.stack.clone();
@@ -10808,6 +10822,7 @@ impl MenyooState {
             }
             self.coop_selected_peer_id = None;
             self.current_sub = prev_sub;
+            crate::diagnostics::page(prev_sub);
             self.current_op = prev_op;
             self.panel.first = 0;
             if prev_sub == SubmenuId::CoopOnline {
@@ -10918,6 +10933,7 @@ impl MenyooState {
     }
 
     fn enter_sub(&mut self, next: SubmenuId) {
+        crate::diagnostics::page(next);
         self.panel.first = 0;
         self.pending_confirm = None;
         self.fav_grab_idx = None;

@@ -6383,7 +6383,7 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
     let slot = ctx.frame_idx % NUM_ALLOCS;
     // NEVER call `CommandAllocator::Reset()` if the previous submission in this ring slot is still
     // in flight (timeout) or the D3D12 device was removed — skip drawing this frame cleanly instead!
-    if !ctx.wait_for(ctx.alloc_fence[slot]) {
+    if !menyoo_dx12::diagnostics::wait_for_allocator(|| ctx.wait_for(ctx.alloc_fence[slot])) {
         return skip_composite;
     }
 
@@ -6601,6 +6601,7 @@ unsafe extern "system" fn hooked_present(
     // Frame-gen presenter thread presenting the INNER real swapchain while a DIFFERENT non-worker
     // thread is actively compositing our outer swapchain: hand straight through.
     if is_fg_worker && fg_worker_present_should_passthrough(true) {
+        menyoo_dx12::diagnostics::note_fg_pass();
         return unsafe { orig(this, sync_interval, flags) };
     }
     if !was_in
@@ -6675,6 +6676,7 @@ unsafe extern "system" fn hooked_present1(
     let was_in = IN_PRESENT.with(|c| c.get());
     let is_fg_worker = !was_in && !is_non_presenting && current_thread_is_fg_worker();
     if is_fg_worker && fg_worker_present_should_passthrough(true) {
+        menyoo_dx12::diagnostics::note_fg_pass();
         return unsafe { orig(this, sync_interval, flags, present_params) };
     }
     if !was_in
@@ -7041,6 +7043,21 @@ unsafe extern "system" fn proxy_wndproc(
     const WM_DEADCHAR: u32 = 0x0103;
     const WM_SYSDEADCHAR: u32 = 0x0107;
     const WM_UNICHAR: u32 = 0x0109;
+
+    // Prefer the shared OS pointer on client-area motion. Neither capture the
+    // mouse nor change its visibility counter. The host owns it again on close.
+    use windows_sys::Win32::UI::WindowsAndMessaging::{HTCLIENT, WM_SETCURSOR};
+    if msg == WM_SETCURSOR && (lparam & 0xffff) == HTCLIENT as isize && wparam == hwnd as usize
+        && menyoo_dx12::wants_menu_pointer()
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IDC_ARROW, LoadCursorW, SetCursor};
+        static ARROW: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let arrow = *ARROW.get_or_init(|| unsafe { LoadCursorW(std::ptr::null_mut(), IDC_ARROW) as usize });
+        if arrow != 0 {
+            unsafe { SetCursor(arrow as _) };
+            return 1;
+        }
+    }
 
     // Clean up our `ORIG_WNDPROCS` entry when the HWND is destroyed so reused HWND values
     // never dispatch to a stale WndProc and long sessions never leak map entries.

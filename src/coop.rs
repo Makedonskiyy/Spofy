@@ -2512,7 +2512,30 @@ fn set_conn_status(status: impl Into<String>) {
     }
 }
 
+// Never log the body: even local failures can include a private invite or an IP.
+fn connection_error_kind(text: &str) -> &'static str {
+    let lower = text.to_lowercase();
+    for (id, patterns) in [
+        ("net.dns", &["dns", "resolve", "lookup address"][..]),
+        ("net.auth", &["password", "unauthorized", "парол"]),
+        ("net.timeout", &["timeout", "timed out", "no reply", "не ответ", "тайм-аут"]),
+        ("net.bind", &["bind", "port in use"]),
+        ("net.full", &["roomfull", "room full", "room is full", "server full"]),
+        ("net.room_missing", &["not found", "roomnotfound", "не найден"]),
+        ("net.relay", &["relay", "реле"]),
+    ] {
+        if patterns.iter().any(|needle| lower.contains(needle)) {
+            return id;
+        }
+    }
+    "net.connection_error"
+}
+
+#[track_caller]
 fn set_conn_error(err: Option<String>) {
+    if let Some(message) = &err {
+        crate::diagnostics::event(connection_error_kind(message));
+    }
     if let Ok(mut g) = COOP_LAST_CONN_ERROR.lock() {
         *g = err;
     }
@@ -4993,7 +5016,7 @@ fn parse_relay_directory(raw: &str) -> Option<Vec<(RelayRegion, String)>> {
 pub fn load_region_relays_file(path: &Path) -> usize {
     let Ok(raw) = std::fs::read_to_string(path) else { return 0 };
     let Some(entries) = parse_relay_directory(&raw) else {
-        tracing::warn!("[COOP] Invalid relays.json, directory unchanged");
+        crate::diagnostics::report_warning!("net.relays_invalid", "[COOP] Invalid relays.json, directory unchanged");
         return 0;
     };
     let count = entries.iter().filter(|(_, ep)| !ep.is_empty()).count();
@@ -7100,6 +7123,25 @@ fn build_status_from_rt(rt: &CoopRuntime) -> CoopStatus {
     }
 }
 
+/// Runs on the log writer. Never acquire the session lock, or copy peer names and invites.
+pub(crate) fn append_diagnostics(line: &mut String) {
+    use std::fmt::Write as _;
+    if !is_active() && !is_connecting() && !is_fetching_public_rooms() {
+        return;
+    }
+    let _ = write!(line, " net_mode={} connecting={} peers={} tx={} rx={} interp_ms={}",
+        COOP_MODE.load(Ordering::Relaxed), is_connecting(), COOP_PEER_COUNT.load(Ordering::Relaxed),
+        COOP_TX_PACKETS.load(Ordering::Relaxed), COOP_RX_PACKETS.load(Ordering::Relaxed),
+        COOP_ADAPTIVE_INTERP_MS.load(Ordering::Relaxed));
+    if is_active() && let Ok(cache) = COOP_STATUS_CACHE.try_lock()
+        && let Some(s) = cache.as_ref()
+    {
+        // This badge is constructed exclusively from static route names and a numeric RTT.
+        let _ = write!(line, " route={:?} rtt_ms={:?} jitter_ms={:?} loss_pct={:.2}",
+            s.transport_tier_badge, s.rtt_ms, s.jitter_ms, s.packet_loss_pct);
+    }
+}
+
 fn refresh_status_cache_from_rt(rt: &CoopRuntime) {
     if let Ok(mut cache) = COOP_STATUS_CACHE.try_lock() {
         *cache = Some(build_status_from_rt(rt));
@@ -7170,6 +7212,14 @@ fn send_udp_locked(rt: &CoopRuntime, bytes: &[u8], dst: SocketAddr) -> bool {
 }
 
 fn send_socket(main: Option<&UdpSocket>, paired: Option<&UdpSocket>, bytes: &[u8], dst: SocketAddr) -> bool {
+    let sent = send_datagram(main, paired, bytes, dst);
+    if !sent {
+        crate::diagnostics::TX_ERR.add(1);
+    }
+    sent
+}
+
+fn send_datagram(main: Option<&UdpSocket>, paired: Option<&UdpSocket>, bytes: &[u8], dst: SocketAddr) -> bool {
     match dst {
         SocketAddr::V4(v4) => {
             if let Some(s4) = paired {
@@ -12400,7 +12450,7 @@ fn reset_runtime_session_fields(rt: &mut CoopRuntime) {
     rt.transport = None;
     rt.transport = rt.socket.as_ref().and_then(|sock| {
         transport::Transport::start(sock, rt.ipv4_socket.as_ref())
-            .map_err(|e| tracing::warn!("[COOP] UDP worker unavailable, using inline I/O: {e}"))
+            .map_err(|e| crate::diagnostics::report_warning!("net.worker_start_failed", "[COOP] UDP worker unavailable, using inline I/O: {e}"))
             .ok()
     });
     rt.peers.clear();
@@ -13173,6 +13223,7 @@ fn host_online_room(player: &str) -> Result<String, String> {
     if relay_region() != RelayRegion::Auto || explicit_custom_relay_addr().is_some() {
         return create_room("", player);
     }
+    crate::diagnostics::event("net.probe_regions");
     room_progress("Measuring regional UDP RTT", "Проверка UDP по регионам");
     let mut last = String::new();
     let mut n = 0;
@@ -13204,6 +13255,7 @@ pub fn start_host_session_smart_async(player_name: String) -> bool {
     if COOP_CONNECTING.swap(true, Ordering::AcqRel) {
         return false;
     }
+    crate::diagnostics::event("net.host_requested");
     set_conn_status("Starting session...".to_owned());
     std::thread::spawn(move || {
         match host_online_room(&player_name) {
@@ -13241,6 +13293,7 @@ pub fn start_join_smart_async(input: String, player_name: String) -> bool {
     if COOP_CONNECTING.swap(true, Ordering::AcqRel) {
         return false;
     }
+    crate::diagnostics::event("net.join_requested");
     std::thread::spawn(move || {
         let trimmed = input.trim();
         let (parsed_addr, parsed_code, inline_pw) = parse_coop_join_input(trimmed);
@@ -13449,6 +13502,7 @@ pub fn start_local_relay_and_create_room(player_name: &str) -> Result<(String, S
 }
 
 fn format_room_error(code: RoomErrorCode, raw_msg: &str) -> String {
+    crate::diagnostics::value("net.relay_error_code", code as u64);
     match code {
         RoomErrorCode::RoomNotFound => {
             "Room not found / expired — check 6-char code & host".to_owned()
@@ -13487,6 +13541,7 @@ fn register_room(
     } else {
         relay_addr.trim().to_owned()
     };
+    crate::diagnostics::event("net.resolve_host_relay");
     room_progress("Resolving relay", "Поиск адреса узла");
     set_conn_error(None);
     let (norm_relay, candidates) = match resolve_relay_socket_addrs(&eff_relay) {
@@ -13624,6 +13679,7 @@ fn register_room(
         }
         if last_retry.elapsed() >= Duration::from_millis(250) {
             attempt += 1;
+            crate::diagnostics::value("net.create_attempt", attempt as u64);
             room_progress(&format!("UDP {primary_sa} try {attempt}"), &format!("UDP {primary_sa} попытка {attempt}"));
             send_create(sock4.as_ref(), sock6.as_ref(), primary_sa);
             if alt_probed {
@@ -13786,6 +13842,7 @@ fn register_room(
     COOP_MODE.store(COOP_MODE_HOST, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    crate::diagnostics::event("net.session_active");
     if let Some(ks) = keepalive_sock {
         spawn_relay_keepalive_thread(ks, resolved, room_code, local_id);
     }
@@ -13912,6 +13969,7 @@ fn join_room_by_code_with_secret(
     } else {
         configured_relay_addr()
     };
+    crate::diagnostics::event("net.resolve_join_relay");
     room_progress("Resolving room relay", "Поиск узла комнаты");
     set_conn_error(None);
     let regional_lookup = !explicit_relay_given
@@ -14160,6 +14218,7 @@ fn join_room_by_code_with_secret(
         if last_retry.elapsed() >= Duration::from_millis(250) {
             attempt += 1;
             let count = 1 + if fanout_sent { fanout_relays.len() } else { 0 };
+            crate::diagnostics::value("net.lookup_attempt", attempt as u64);
             room_progress(
                 &format!("Room lookup: {count} nodes, try {attempt}"),
                 &format!("Поиск: узлов {count}, попытка {attempt}"),
@@ -14355,6 +14414,7 @@ fn join_room_by_code_with_secret(
     COOP_MODE.store(COOP_MODE_CLIENT, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    crate::diagnostics::event("net.session_active");
     if let Some(ks) = keepalive_sock {
         spawn_relay_keepalive_thread(ks, resolved, room_code, local_id);
     }
@@ -14503,6 +14563,7 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
     COOP_MODE.store(COOP_MODE_HOST, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    crate::diagnostics::event("net.session_active");
     tracing::info!("[COOP] Direct P2P Host listening on {bind_display} (peer_id={local_id:#x})");
     Ok((bind_display, actual_port))
 }
@@ -14593,6 +14654,7 @@ pub fn join_lobby(peer_addr: &str, player_name: &str) -> Result<String, String> 
     COOP_MODE.store(COOP_MODE_CLIENT, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    crate::diagnostics::event("net.session_active");
     tracing::info!("[COOP] Direct P2P Client joining {remote_str} (peer_id={local_id:#x})");
     Ok(remote_str)
 }
@@ -14822,6 +14884,7 @@ pub fn join_dedicated_server(
     COOP_MODE.store(COOP_MODE_CLIENT, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    crate::diagnostics::event("net.session_active");
     tracing::info!("[COOP] Connected to Dedicated Server {remote_str} (peer_id={local_id:#x})");
     Ok(remote_str)
 }
@@ -15232,12 +15295,12 @@ pub fn try_consume_auto_join_default_async() -> bool {
         Ok(Some(req)) => start_auto_join_request_async(req),
         Ok(None) => false,
         Err((e, true)) => {
-            tracing::warn!("[COOP] Transient auto_join.json parse error (retrying next tick): {e}");
+            crate::diagnostics::report_warning!("net.auto_join_retry", "[COOP] Transient auto_join.json parse error (retrying next tick): {e}");
             COOP_AUTO_JOIN_PENDING.store(true, Ordering::Release);
             false
         }
         Err((e, false)) => {
-            tracing::warn!("[COOP] Invalid auto_join.json discarded after retry: {e}");
+            crate::diagnostics::report_warning!("net.auto_join_invalid", "[COOP] Invalid auto_join.json discarded after retry: {e}");
             false
         }
     }
@@ -15267,6 +15330,9 @@ pub fn server_rpc_rx_count() -> u64 {
 /// embedded relay server, closes all sockets, and returns spawned remote entity pointers for despawn.
 pub fn leave_lobby() -> Vec<u64> {
     stop_loopback_test_peer();
+    if is_active() {
+        crate::diagnostics::event("net.leave");
+    }
     COOP_ACTIVE.store(false, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_IS_DEDICATED.store(false, Ordering::Release);
@@ -16725,6 +16791,7 @@ fn teardown_runtime_for_disconnect_locked(
     actions: &mut CoopTickActions,
     toast_body: &str,
 ) -> Option<RelayServerHandle> {
+    crate::diagnostics::event("net.disconnect");
     COOP_ACTIVE.store(false, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_IS_DEDICATED.store(false, Ordering::Release);
@@ -17032,7 +17099,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     }
     let now = Instant::now();
     let now_ms = coop_now_ms();
+    let _network = crate::diagnostics::NETWORK_US.time();
     let Ok(mut rt) = COOP_RUNTIME.try_lock() else {
+        crate::diagnostics::NET_BUSY.add(1);
         return actions;
     };
     if rt.mode == COOP_MODE_OFF {
@@ -17419,7 +17488,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         }
     }
     if let Some(reason) = dedicated_disconnect_reason {
-        tracing::warn!("[COOP] Dedicated server rejected/disconnected client: {reason}");
+        crate::diagnostics::report_warning!("net.dedicated_rejected", "[COOP] Dedicated server rejected/disconnected client: {reason}");
         let embedded = teardown_runtime_for_disconnect_locked(&mut rt, &mut actions, &reason);
         drop(rt);
         if let Some(handle) = embedded {
@@ -17623,9 +17692,10 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     }
     // Handle relay errors cleanly without EVER spamming chat/logs (`RoomNotFound`/`Kicked`/`Banned` auto-disconnect!).
     for (_err_src, code, msg) in relay_errors {
+        crate::diagnostics::value("net.relay_error_code", code as u64);
         match code {
             RoomErrorCode::RoomNotFound => {
-                tracing::warn!(
+                crate::diagnostics::report_warning!("net.room_missing",
                     "[COOP] Relay reported RoomNotFound ({msg}) — auto-disconnecting cleanly"
                 );
                 let embedded = teardown_runtime_for_disconnect_locked(
@@ -17645,7 +17715,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 } else {
                     "You were kicked from this lobby by the host."
                 };
-                tracing::warn!("[COOP] Relay reported {code:?} ({msg}) — disconnecting cleanly");
+                crate::diagnostics::report_warning!("net.kick_or_ban", "[COOP] Relay reported {code:?} ({msg}) — disconnecting cleanly");
                 let embedded =
                     teardown_runtime_for_disconnect_locked(&mut rt, &mut actions, notice);
                 drop(rt);
@@ -17662,7 +17732,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         if rt.relay_rejoin_attempts < 3 {
                             rt.relay_rejoin_attempts += 1;
                             rt.last_relay_rejoin_ms = now_ms;
-                            tracing::warn!(
+                            crate::diagnostics::report_warning!("net.rejoin",
                                 "[COOP] Relay reported NotInRoom — auto re-registering ({}/3)",
                                 rt.relay_rejoin_attempts
                             );
@@ -17688,7 +17758,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                             };
                             let _ = send_udp_locked(&rt, &rejoin, r_addr);
                         } else {
-                            tracing::warn!(
+                            crate::diagnostics::report_warning!("net.rejoin_failed",
                                 "[COOP] Relay NotInRoom persisted after 3 retries — auto-disconnecting"
                             );
                             let embedded = teardown_runtime_for_disconnect_locked(
@@ -17711,7 +17781,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 if !suppressed {
                     rt.last_relay_err_code = Some(other_code);
                     rt.last_relay_err_ms = now_ms;
-                    tracing::warn!("[COOP] Relay error ({other_code:?}): {msg}");
+                    crate::diagnostics::report_warning!("net.relay_error", "[COOP] Relay error ({other_code:?}): {msg}");
                     push_chat_locked(&mut rt, "Relay".to_owned(), msg);
                 }
             }
@@ -18810,7 +18880,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                             && (rt.last_summon_rx_ms == 0
                                 || now_ms.saturating_sub(rt.last_summon_rx_ms) >= 3_000);
                         if !authorized_and_valid {
-                            tracing::warn!(
+                            crate::diagnostics::report_warning!("net.summon_rejected",
                                 "[COOP] Ignored unauthorized/invalid/throttled SummonAll from peer={:#x} (host={:#x})",
                                 evt.peer_id,
                                 rt.host_peer_id
@@ -22243,6 +22313,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         || rt.story.local_cutscene_active
         || COOP_LOCAL_CUTSCENE_ACTIVE.load(Ordering::Relaxed);
     COOP_CUTSCENE_PAUSED.store(actions.cutscene_paused, Ordering::Relaxed);
+    if prev_count != rt.peers.len() {
+        crate::diagnostics::value("net.peers", rt.peers.len() as u64);
+    }
     if prev_count != rt.peers.len() || now_ms.saturating_sub(rt.last_status_cache_ms) >= 200 {
         rt.last_status_cache_ms = now_ms;
         refresh_status_cache_from_rt(&rt);
@@ -22288,6 +22361,14 @@ fn motion_delay_ms(direct: bool, buffered: usize, interval: f32, jitter: f32, ba
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_codes_do_not_contain_endpoints_or_invites() {
+        assert_eq!(connection_error_kind("DNS failed: private.example:7788"), "net.dns");
+        assert_eq!(connection_error_kind("Unauthorized K7M-9P2:private"), "net.auth");
+        assert_eq!(connection_error_kind("Тайм-аут 10.1.1.1:7788"), "net.timeout");
+        assert_eq!(connection_error_kind("other detail"), "net.connection_error");
+    }
 
     // Wait for delivery, not for an assumed Windows thread wakeup interval.
     fn wait_for_datagrams(count: usize) {

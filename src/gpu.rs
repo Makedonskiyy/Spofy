@@ -322,7 +322,7 @@ fn save_inflight_png(snap: &InflightSnap) {
     };
     let min_row_bytes = w.saturating_mul(bpp);
     if w == 0 || h == 0 || min_row_bytes == 0 || pitch < min_row_bytes {
-        tracing::warn!(w, h, pitch, "Menyoo composited PNG skipped degenerate footprint");
+        crate::diagnostics::report_warning!("gpu.invalid_footprint", w, h, pitch, "Menyoo composited PNG skipped degenerate footprint");
         return;
     }
     let Some(total_bytes) = pitch.checked_mul(h) else {
@@ -332,7 +332,7 @@ fn save_inflight_png(snap: &InflightSnap) {
     // SAFETY: `ready_at_frame` waited >=4 presents (or caller drained GPU via `wait_idle`) so the GPU copy is retired.
     unsafe {
         if snap.buffer.Map(0, None, Some(&mut data)).is_err() {
-            tracing::warn!(path = %snap.path.display(), "Menyoo composited PNG Map failed");
+            crate::diagnostics::report_warning!("gpu.map_failed", path = %snap.path.display(), "Menyoo composited PNG Map failed");
             return;
         }
         let rows = std::slice::from_raw_parts(data.cast::<u8>(), total_bytes);
@@ -418,7 +418,7 @@ fn save_inflight_png(snap: &InflightSnap) {
                     dst_h as u32,
                     &rgba,
                 ) {
-                    tracing::warn!(error = %e, path = %snap.path.display(), "Menyoo live preview PNG write failed");
+                    crate::diagnostics::report_warning!("gpu.preview_write_failed", error = %e, path = %snap.path.display(), "Menyoo live preview PNG write failed");
                 } else {
                     PREVIEW_CACHE_STALE.store(true, Ordering::Release);
                 }
@@ -473,7 +473,7 @@ fn save_inflight_png(snap: &InflightSnap) {
                     }
                 }
                 other => {
-                    tracing::warn!(format = other.0, "Menyoo composited PNG unsupported format");
+                    crate::diagnostics::report_warning!("gpu.bad_format", format = other.0, "Menyoo composited PNG unsupported format");
                     snap.buffer.Unmap(0, None);
                     return;
                 }
@@ -495,7 +495,7 @@ fn save_inflight_png(snap: &InflightSnap) {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Err(e) = std::fs::write(&snap.path, png) {
-            tracing::warn!(error = %e, path = %snap.path.display(), "Menyoo composited PNG write failed");
+            crate::diagnostics::report_warning!("gpu.snapshot_failed", error = %e, path = %snap.path.display(), "Menyoo composited PNG write failed");
         }
     }
 }
@@ -709,6 +709,24 @@ pub(crate) fn surface_needs_upload_sized(device: &ID3D12Device, tex_w: usize, te
 pub(crate) fn surface_needs_upload(device: &ID3D12Device) -> bool {
     let dev_ptr = windows::core::Interface::as_raw(device) as usize;
     dev_ptr == 0 || SURFACE_READY_DEV.load(Ordering::Acquire) != dev_ptr
+}
+
+/// Reuse an initialized texture during menu lock contention without allocating,
+/// replacing or uploading a surface. Never wait here or use another device's SRV.
+pub(crate) fn reuse_menu_texture(
+    device: &ID3D12Device,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+) -> Option<bool> {
+    let guard = SURFACE.try_lock().ok()?;
+    let surface = guard.as_ref()?;
+    if !surface.initialized || surface.device_ptr != windows::core::Interface::as_raw(device) as usize {
+        return None;
+    }
+    Some(crate::d3d12_quad::record_fullscreen_quad_with_opts(
+        device, list, back, &surface.texture, DXGI_FORMAT_B8G8R8A8_TYPELESS,
+        current_overlay_present_opts(),
+    ))
 }
 
 /// One 512B-offset / 256B-pitch aligned sub-rectangle packed into the current ring upload buffer
@@ -1071,7 +1089,7 @@ pub(crate) fn record_overlay_rects_sized(
             Err(e) => {
                 static ONCE: std::sync::Once = std::sync::Once::new();
                 ONCE.call_once(|| {
-                    tracing::warn!(error = %e, tex_w, tex_h, "Menyoo GPU overlay surface creation failed");
+                    crate::diagnostics::report_warning!("gpu.surface_creation_failed", error = %e, tex_w, tex_h, "Menyoo GPU overlay surface creation failed");
                 });
                 return false;
             }
@@ -1086,6 +1104,11 @@ pub(crate) fn record_overlay_rects_sized(
     {
         let planned = plan_multi_rect_uploads(dirty_rects, s.initialized, s.tex_w, s.tex_h);
         if !planned.is_empty() {
+            let pixels_written: usize = planned.iter().map(|u| u.w * u.h).sum();
+            crate::diagnostics::UPLOAD_KIB.add(pixels_written.div_ceil(256) as u64);
+            if pixels_written >= s.tex_w * s.tex_h {
+                crate::diagnostics::FULL_UPLOAD.add(1);
+            }
             let ring_slot = s.frame_idx % UPLOAD_RING;
             let mapped = s.mapped[ring_slot];
             let src_stride = s.tex_w * 4;

@@ -5,7 +5,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 #[derive(Default)]
 pub(in crate::render) struct PanelCache {
-    key: Option<u64>,
+    pub(super) key: Option<u64>,
+    pub(super) selection: Option<(usize, usize)>,
     mouse: Option<(i32, i32)>,
     rect: Option<[usize; 4]>,
     under: Vec<u32>,
@@ -23,7 +24,7 @@ pub(super) fn surface_key(
     let mut h = DefaultHasher::new();
     (
         page_idx(s.current_sub),
-        s.current_op,
+        // Active row and visible window are compared separately for partial repaint.
         s.panel.first,
         s.coop_selected_peer_id,
         s.using_controller,
@@ -103,10 +104,26 @@ pub(super) fn surface_key(
 }
 
 impl PanelCache {
+    pub(in crate::render) fn active(&self) -> bool {
+        self.key.is_some()
+    }
+
     #[cfg(test)]
     pub(super) fn scratch_bytes(&self) -> usize {
         self.under.capacity() * std::mem::size_of::<u32>()
     }
+    pub(in crate::render) fn update_pointer(
+        &mut self,
+        canvas: &mut Canvas,
+        pointer: Option<(i32, i32)>,
+    ) -> bool {
+        let Some(key) = self.key else { return false };
+        if pointer == self.mouse {
+            return false;
+        }
+        self.reuse(canvas, key, pointer)
+    }
+
     pub(super) fn reuse(
         &mut self,
         canvas: &mut Canvas,
@@ -120,7 +137,9 @@ impl PanelCache {
             self.mouse = None;
             return false;
         }
+        crate::diagnostics::CACHE_HIT.add(1);
         if self.mouse != mouse {
+            let _timer = crate::diagnostics::POINTER_US.time();
             if let Some([l, t, r, b]) = self.rect.take() {
                 for (y, src) in (t..b).zip(self.under.chunks_exact(r - l)) {
                     let off = y * canvas.phys_w;

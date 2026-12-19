@@ -830,7 +830,7 @@ fn mixer_thread(engine: &'static AudioEngine) {
         let Some(api) = wave_out_api() else {
             if !open_warned {
                 open_warned = true;
-                tracing::warn!("Menyoo audio: System32\\winmm.dll unavailable (running in silent mode)");
+                crate::diagnostics::report_warning!("audio.winmm_missing", "Menyoo audio: System32\\winmm.dll unavailable (running in silent mode)");
             }
             let mut q = engine.queue.lock().unwrap_or_else(|e| e.into_inner());
             q.voices.clear();
@@ -844,7 +844,7 @@ fn mixer_thread(engine: &'static AudioEngine) {
                 handle = std::ptr::null_mut();
                 if !open_warned {
                     open_warned = true;
-                    tracing::warn!(
+                    crate::diagnostics::report_warning!("audio.device_failed",
                         code = res,
                         "Menyoo audio: waveOutOpen unavailable (silent mode until audio device available)"
                     );
