@@ -2,6 +2,16 @@
 
 All notable updates to **Menyoo DX12** (`dxgi.dll` universal DirectX 12 overlay + cleanroom trainer).
 
+## [4.4.0] - 2026-12-19
+
+### Online co-op
+- Added a fullscreen online menu, scalable player labels, connection and latency indicators, and keyboard and controller prompts. Inter fonts ship with the mod.
+- Added a passenger picker and a timed invitation for changing drivers or pilots. Both players must agree. Use the same version on both clients and on the dedicated server if applicable.
+- Improved passenger entry and vehicle ownership checks. Added direct route verification, relay fallback and independent movement buffers for each player.
+- Spread background NPC and vehicle creation across frames. Reduced redundant traffic updates while keeping nearby and mission entities responsive.
+
+See the [handoff guide](docs/vehicle-handoff.md) and [performance tests](docs/coop-performance.md) in Russian. Performance was tested with simulated scenes. In-game frame times remain unverified.
+
 ## [4.3.2] - 2026-12-18
 
 ### Installer & Uninstall

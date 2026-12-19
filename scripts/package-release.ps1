@@ -4,7 +4,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "v4.3.2",
+    [string]$Version = "v4.4.0",
     [string]$OutDir = "",
     [string]$RvasPath = "",
     [string]$NamesPath = "",
@@ -230,7 +230,7 @@ Hot-reload / unload anytime without restarting:
 Diagnostics log to: menyooStuff\plugins.log  (0.00 ms overhead when empty!)
 
 B1. Build the Rust Template (Recommended -- Safe SDK v5):
-  1. Clone https://github.com/joeplenty/menyoo-dx12 and install Rust (https://rustup.rs/).
+  1. Clone https://github.com/Makedonskiyy/menyoo-dx12 and install Rust (https://rustup.rs/).
   2. Edit `examples/hello-plugin/src/lib.rs` (uses `crates/menyoo-plugin-sdk` v5:
      nested submenus, actions/toggles/sliders, live feature queries, lossless 64-bit
      action dispatch, JSON capability discovery, world/spawn/script APIs, 2D HUD overlays).

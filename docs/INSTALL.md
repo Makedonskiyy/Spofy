@@ -2,7 +2,7 @@
 
 ## 1. Quick Install (Recommended)
 
-1. Download **`Menyoo-DX12-v4.3.2-Windows-x64.zip`** from [Releases](https://github.com/joeplenty/menyoo-dx12/releases/latest) (NOT GitHub's "Code -> Download ZIP" — no Rust or `Cargo.toml` needed) and extract it.
+1. Download **`Menyoo-DX12-v4.4.0-Windows-x64.zip`** from [Releases](https://github.com/Makedonskiyy/menyoo-dx12/releases/latest) (NOT GitHub's "Code -> Download ZIP" — no Rust or `Cargo.toml` needed) and extract it.
 2. Double-click **`Install-Menyoo.cmd`** and pick your install mode:
    - **`[1]` Menyoo DX12 Trainer** — Clean solo mod menu (zero Co-Op UI or networking).
    - **`[2]` Menyoo Online Co-Op** — Pure 1:1 Shared World Co-Op (zero trainer cheats).
@@ -103,7 +103,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -LaunchPreview
 
 ```toml
 [dependencies]
-menyoo-dx12 = { git = "https://github.com/joeplenty/menyoo-dx12.git" }
+menyoo-dx12 = { git = "https://github.com/Makedonskiyy/menyoo-dx12.git" }
 ```
 
 ```rust
