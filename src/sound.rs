@@ -122,7 +122,8 @@ pub fn volume() -> u32 {
 
 /// Triggers a Menyoo frontend cue asynchronously on the polyphonic mixer.
 pub fn play(sound: MenuSound) {
-    if !SOUND_ENABLED.load(Ordering::Relaxed) {
+    // Menu tests exercise many cues in rapid succession. Never enqueue them.
+    if cfg!(test) || !SOUND_ENABLED.load(Ordering::Relaxed) {
         return;
     }
     let vol = SOUND_VOLUME.load(Ordering::Relaxed);
@@ -206,9 +207,12 @@ impl AudioEngine {
             }),
             wake: Condvar::new(),
         }));
-        let _ = std::thread::Builder::new()
-            .name("menyoo-dx12-audio".into())
-            .spawn(move || mixer_thread(engine));
+        // Loading a sound bank can initialize the engine independently of play().
+        if !cfg!(test) {
+            let _ = std::thread::Builder::new()
+                .name("menyoo-dx12-audio".into())
+                .spawn(move || mixer_thread(engine));
+        }
         engine
     }
 
@@ -926,6 +930,16 @@ fn mixer_thread(engine: &'static AudioEngine) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_tests_do_not_queue_sounds_or_open_the_audio_device() {
+        let engine = ENGINE.get_or_init(AudioEngine::start);
+        play(MenuSound::Select);
+        play(MenuSound::Error);
+        let queue = engine.queue.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(queue.voices.is_empty());
+        assert!(!is_device_open());
+    }
 
     #[test]
     fn all_synthesized_cues_are_nonempty_and_bounded() {
