@@ -1,4 +1,4 @@
-//! Session-owned UDP worker. The game tick owns all protocol and entity state.
+//! Session-oorker. The game tick oorotocol and entity state.
 use super::{MAX_UDP_PAYLOAD, coop_now_ms, send_socket};
 use menyoo_mp_proto::{COOP_MAGIC, PKT_STATE, PKT_WORLD_SYNC, RELAY_MAGIC, RLY_RELAY_FORWARD};
 use std::collections::VecDeque;
@@ -96,12 +96,10 @@ impl Transport {
                     let mut busy = false;
                     for socket in std::iter::once(&main).chain(v4.iter()) {
                         for _ in 0..64 {
+                            let Ok(mut q) = io.input.lock() else { return };
                             match socket.recv_from(&mut buf) {
                                 Ok((n, addr)) if n >= 8 => {
-                                    let at = coop_now_ms();
-                                    if let Ok(mut q) = io.input.lock() {
-                                        q.push(&buf[..n], addr, at, 512);
-                                    }
+                                    q.push(&buf[..n], addr, coop_now_ms(), 512);
                                     busy = true;
                                 }
                                 Ok(_) => {}
@@ -133,16 +131,33 @@ impl Transport {
         })
     }
 
-    pub(super) fn recv(&self, out: &mut [u8]) -> io::Result<(usize, SocketAddr, u64)> {
-        let frame = self
+    pub(super) fn recv(
+        &self,
+        out: &mut [u8],
+        main: &UdpSocket,
+        paired: Option<&UdpSocket>,
+    ) -> io::Result<(usize, SocketAddr, u64)> {
+        let mut input = self
             .shared
             .input
             .try_lock()
-            .ok()
-            .and_then(|mut q| q.0.pop_front())
-            .ok_or(io::ErrorKind::WouldBlock)?;
-        out[..frame.data.len()].copy_from_slice(&frame.data);
-        Ok((frame.data.len(), frame.addr, frame.at))
+            .map_err(|_| io::ErrorKind::WouldBlock)?;
+        if let Some(frame) = input.0.pop_front() {
+            let n = frame.data.len();
+            if n > out.len() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            out[..n].copy_from_slice(&frame.data);
+            return Ok((n, frame.addr, frame.at));
+        }
+        // A Windows timer wake can miss an entire frame. While the worker is asleep
+        // take a final nonblocking sample under the same queue lock to preserve order.
+        for sock in std::iter::once(main).chain(paired) {
+            if let Ok((n, addr)) = sock.recv_from(out) {
+                return Ok((n, addr, coop_now_ms()));
+            }
+        }
+        Err(io::ErrorKind::WouldBlock.into())
     }
 
     pub(super) fn enqueue(&self, data: &[u8], addr: SocketAddr) -> Option<bool> {
@@ -199,7 +214,7 @@ mod tests {
         other.send_to(b"MYCP\x03\x02hi", addr).unwrap();
         let mut buf = [0; 128];
         for _ in 0..200 {
-            if worker.recv(&mut buf).is_ok() {
+            if worker.recv(&mut buf, &sock, None).is_ok() {
                 break;
             }
             thread::sleep(Duration::from_millis(2));
