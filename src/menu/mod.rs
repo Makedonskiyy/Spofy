@@ -30809,8 +30809,10 @@ mod tests {
         // Build set of descriptions that exist in `en-US.json` (static translatable corpus) AND catch
         // ANY untranslated description across all 7 non-English packs!
         let mut untranslated: Vec<String> = Vec::new();
+        // Building diagnostics can initialize the global runtime and load its own language directory.
+        crate::i18n::init_languages(&dir, "en");
         for &loc in &locales[1..] {
-            assert!(crate::i18n::set_language(loc));
+            assert!(crate::i18n::set_language(loc), "missing crawler locale {loc}");
             for &sub in &all_reachable {
                 for it in s.build_items_for(sub) {
                     if it.is_break || it.description.trim().is_empty() {

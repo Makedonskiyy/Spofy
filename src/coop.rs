@@ -22502,13 +22502,21 @@ mod tests {
         };
         let _ = c4.send_to(&hello4.encode(), dst4);
 
-        let c6_opt = UdpSocket::bind(SocketAddr::V6(SocketAddrV6::new(
-            Ipv6Addr::LOCALHOST,
-            0,
-            0,
-            0,
-        )))
-        .ok();
+        // A tunnel can allow binding ::1 while dropping loopback traffic. Probe an
+        // independent socket pair first so a transport regression still fails the test.
+        let c6_opt = UdpSocket::bind((Ipv6Addr::LOCALHOST, 0)).ok().filter(|client| {
+            let probe = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).unwrap();
+            probe.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+            let dst = (Ipv6Addr::LOCALHOST, probe.local_addr().unwrap().port());
+            let mut buf = [0; 8];
+            client.send_to(b"loopback", dst).is_ok()
+                && probe.recv_from(&mut buf).is_ok_and(|(n, from)| {
+                    n == 8 && buf == *b"loopback" && from == client.local_addr().unwrap()
+                })
+        });
+        if c6_opt.is_none() {
+            eprintln!("IPv6 UDP loopback unavailable on this machine, exercising IPv4 only");
+        }
         let dst6 = SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0));
         if let Some(ref c6) = c6_opt {
             let _ = c6.set_nonblocking(true);
@@ -22522,6 +22530,7 @@ mod tests {
             };
             c6.send_to(&hello6.encode(), dst6).expect("send IPv6 hello");
         }
+        wait_for_datagrams(if c6_opt.is_some() { 2 } else { 1 });
 
         for seq in 0..100u16 {
             let p = CoopPacket {
@@ -22560,8 +22569,8 @@ mod tests {
             name: "PeerV4".to_owned(),
             ..CoopPacket::default()
         };
-        let _ = c4.send_to(&bye4.encode(), dst4);
-        std::thread::sleep(Duration::from_millis(15));
+        c4.send_to(&bye4.encode(), dst4).unwrap();
+        wait_for_datagrams(1);
         let bye_act = tick_network_and_peers(&local);
         assert!(bye_act.despawn_entities.contains(&0x0000_0002_0001_0000));
         assert!(bye_act.despawn_entities.contains(&0x0000_0002_0002_0000));
@@ -24825,8 +24834,8 @@ mod tests {
             ],
             &[],
         );
-        let _ = mock_host.send_to(&dup_ws, csrc);
-        std::thread::sleep(Duration::from_millis(12));
+        mock_host.send_to(&dup_ws, csrc).unwrap();
+        wait_for_datagrams(1);
         let act_ws = tick_network_and_peers(&local);
         let ws_ents = act_ws
             .world_sync_entities
@@ -24914,8 +24923,8 @@ mod tests {
             tx_stamp_ms: 1100,
             ..CoopPacket::default()
         };
-        let _ = mock_host.send_to(&psg_in_my_car.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(12));
+        mock_host.send_to(&psg_in_my_car.encode(), csrc).unwrap();
+        wait_for_datagrams(1);
         let _ = tick_network_and_peers(&local);
         assert!(
             first_peer_in_vehicle().is_none(),
@@ -24936,8 +24945,8 @@ mod tests {
             tx_stamp_ms: 1150,
             ..CoopPacket::default()
         };
-        let _ = mock_host.send_to(&host_on_foot.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(12));
+        mock_host.send_to(&host_on_foot.encode(), csrc).unwrap();
+        wait_for_datagrams(1);
         let act_glitch = tick_network_and_peers(&local);
         assert!(
             act_glitch.peers[0].in_vehicle && act_glitch.peers[0].ride_host_peer_id == my_id,
@@ -24951,8 +24960,8 @@ mod tests {
             tx_stamp_ms: 1580,
             ..host_on_foot
         };
-        let _ = mock_host.send_to(&host_on_foot2.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(12));
+        mock_host.send_to(&host_on_foot2.encode(), csrc).unwrap();
+        wait_for_datagrams(1);
         let act_foot = tick_network_and_peers(&local);
         assert_eq!(act_foot.peers[0].seat_idx, -1);
         assert_eq!(act_foot.peers[0].ride_host_peer_id, 0);
@@ -30920,7 +30929,7 @@ mod tests {
             ..CoopPacket::default()
         };
         peer1.send_to(&p1_hello.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(1);
         let a_init = tick_network_and_peers(&LocalCoopFrame {
             pos: [100.0, 200.0, 10.0],
             ..LocalCoopFrame::default()
@@ -31014,7 +31023,7 @@ mod tests {
         };
         peer1.send_to(&p1_drive.encode(), hdst).unwrap();
         peer1.send_to(&vbag.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(2);
         let av1 = tick_network_and_peers(&LocalCoopFrame::default());
         assert!(av1.peers[0].pending_veh_bag.is_some());
         // Bind live veh ptr BEFORE HD composite loads: tick 2 must STILL expose `pending_veh_bag`!

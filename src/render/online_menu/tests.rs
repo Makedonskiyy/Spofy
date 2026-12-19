@@ -178,6 +178,9 @@ fn cursor_patches_match_fresh_frames_and_idle_skips_upload() {
         .unwrap_or_else(|e| e.into_inner());
     let tmp = tempfile::tempdir().unwrap();
     let mut s = state(tmp.path());
+    // Keep changing live session labels out of the idle-frame baseline.
+    #[cfg(feature = "coop")]
+    let _ = crate::coop::leave_lobby();
     let mut r = MenyooRenderer::new();
     s.current_op = 1;
     for (w, h, lw) in [(1920, 1080, 1920), (3440, 1440, 2580), (3840, 2160, 1920)] {

@@ -9818,8 +9818,24 @@ mod tests {
         let prev_state = TITLE_ATTACH_STATE.load(Ordering::Acquire);
         set_title_attach_scanning(false);
         assert_eq!(title_attach_status(), "Universal Mode (No RVA Map)");
+        // A public build without an RVA map normally reports Universal Mode, even
+        // while scanning is requested. Supply the test's synthetic map for this assertion.
+        let previous_map = {
+            let mut rt = runtime().lock().unwrap_or_else(|e| e.into_inner());
+            let map = &mut rt.state.rvas;
+            let old = (map.loaded, map.main_tick_callsite);
+            map.loaded = true;
+            map.main_tick_callsite = rvas.main_tick_callsite;
+            old
+        };
         set_title_attach_scanning(true);
-        assert_eq!(title_attach_status(), "Scanning for Target PE...");
+        let scanning = title_attach_status();
+        {
+            let mut rt = runtime().lock().unwrap_or_else(|e| e.into_inner());
+            let map = &mut rt.state.rvas;
+            (map.loaded, map.main_tick_callsite) = previous_map;
+        }
+        assert_eq!(scanning, "Scanning for Target PE...");
         set_title_attach_state(
             ATTACH_STATE_HOOK_BLOCKED,
             Some("non-CALL at main_tick (bytes=[E9 11 22 33 44])"),
