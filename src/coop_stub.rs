@@ -2112,6 +2112,7 @@ pub fn sync_natural_passenger_state_with_grace(
 #[inline(always)]
 pub fn notify_local_wardrobe_changed() {}
 #[inline(always)]
+pub(crate) fn driver_for_vehicle(_veh: u64) -> Option<u32> { None }
 pub fn report_local_veh_occupied_seats(_seat_mask: u16) {}
 #[inline(always)]
 pub fn resolve_conflict_free_passenger_seat(
@@ -2119,7 +2120,7 @@ pub fn resolve_conflict_free_passenger_seat(
     occupied_mask: u16,
     max_seats: u8,
 ) -> i8 {
-    let cap = max_seats.clamp(2, 16) as i8;
+    let cap = max_seats.min(16) as i8;
     if requested_seat >= 1 && requested_seat < cap {
         let bit = 1u16 << (requested_seat as u32);
         if (occupied_mask & bit) == 0 {
@@ -2132,7 +2133,7 @@ pub fn resolve_conflict_free_passenger_seat(
             return s;
         }
     }
-    requested_seat.clamp(1, cap - 1)
+    -1 // No legal passenger seat. Never clamp onto a driver or an occupant.
 }
 #[inline(always)]
 pub fn report_local_veh_radio(_station_hash: u32) {}

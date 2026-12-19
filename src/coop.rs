@@ -6663,7 +6663,17 @@ pub fn report_local_veh_occupied_seats(seat_mask: u16) {
     COOP_LOCAL_VEH_OCCUPIED_SEATS.store(seat_mask, Ordering::Relaxed);
 }
 
-/// `v4.0.1` (`#1323`): Pure deterministic passenger seat conflict resolver (`1..cap`, `cap = max_seats.clamp(2, 16)`).
+/// Match the actual vehicle before publishing this tick's seat or claiming ownership.
+/// No proximity fallback: two aircraft of the same model can be side by side.
+pub(crate) fn driver_for_vehicle(veh: u64) -> Option<u32> {
+    if veh <= 0x10000 { return None; }
+    let rt = COOP_RUNTIME.try_lock().ok()?;
+    rt.peers.iter().find(|p| p.spawned_veh_ptr == veh && p.in_vehicle
+        && p.seat_idx == 0 && p.ride_host_peer_id == 0 && p.action_flags & ACT_DEAD == 0)
+        .map(|p| p.peer_id)
+}
+
+/// Returns -1 for a full or single-seat vehicle.
 /// Keeps `requested_seat` verbatim when unoccupied; otherwise selects the lowest unoccupied passenger seat
 /// in `1..cap` (e.g., if a Story NPC occupies front-right `1`, cleanly shifts to rear-left `2`!).
 #[inline]
@@ -6672,7 +6682,7 @@ pub fn resolve_conflict_free_passenger_seat(
     occupied_mask: u16,
     max_seats: u8,
 ) -> i8 {
-    let cap = max_seats.clamp(2, 16) as i8;
+    let cap = max_seats.min(16) as i8;
     if requested_seat >= 1 && requested_seat < cap {
         let bit = 1u16 << (requested_seat as u32);
         if (occupied_mask & bit) == 0 {
@@ -6685,7 +6695,7 @@ pub fn resolve_conflict_free_passenger_seat(
             return s;
         }
     }
-    requested_seat.clamp(1, cap - 1)
+    -1 // No legal passenger seat. Never clamp onto a driver or an occupant.
 }
 
 /// `v4.0.1` (`#1323`) + `v4.1.1` (`#1396` Bug #3): Reports the local driver's active vehicle radio
@@ -16266,29 +16276,11 @@ pub fn set_peer_synced_state(
 /// Returns `(peer_id, peer_name, spawned_veh_ptr, [x, y, z])` for the first active peer driving a vehicle.
 pub fn first_peer_in_vehicle() -> Option<(u32, String, u64, [f32; 3])> {
     let rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
-    let local_id = rt.local_peer_id;
     rt.peers
         .iter()
-        .find(|p| {
-            p.has_valid_pose
-                && p.in_vehicle
-                && p.ride_host_peer_id == 0
-                && p.seat_idx <= 0
-                && p.spawned_veh_ptr > 0x10000
-        })
-        .or_else(|| {
-            rt.peers.iter().find(|p| {
-                p.has_valid_pose
-                    && p.in_vehicle
-                    && p.ride_host_peer_id != local_id
-                    && p.seat_idx <= 0
-            })
-        })
-        .or_else(|| {
-            rt.peers
-                .iter()
-                .find(|p| p.has_valid_pose && p.in_vehicle && p.ride_host_peer_id != local_id)
-        })
+        .filter(|p| p.has_valid_pose && p.in_vehicle && p.seat_idx == 0
+            && p.ride_host_peer_id == 0 && p.action_flags & ACT_DEAD == 0)
+        .max_by_key(|p| p.spawned_veh_ptr > 0x10000)
         .map(|p| (p.peer_id, p.name.clone(), p.spawned_veh_ptr, p.interp_veh_pos))
 }
 
@@ -18070,7 +18062,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     0
                 };
                 let eff_seat_idx = if in_veh {
-                    if eff_ride_host != 0 && pkt.seat_idx <= 0 {
+                    if pkt.seat_idx <= 0 && (eff_ride_host != 0 || pkt.flags & FLAG_PASSENGER != 0
+                        || pkt.action_flags & ACT_PASSENGER != 0) {
                         1
                     } else {
                         pkt.seat_idx.clamp(0, 15)
@@ -18338,7 +18331,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     } else {
                         eff_ride_host
                     };
-                    let riding_shared_car = in_veh && eff_ride_host != 0;
+                    let riding_shared_car = in_veh && (eff_ride_host != 0 || eff_seat_idx > 0);
                     let eff_veh_model = if in_veh && pkt.veh_model == 0 {
                         peer.veh_model
                     } else {
@@ -24854,6 +24847,7 @@ mod tests {
         set_ride_along_peer(host_id);
         assert_eq!(ride_along_peer_id(), host_id);
 
+        assert_eq!(driver_for_vehicle(0x0000_0006_0002_0000), Some(host_id));
         let host_as_psg = CoopPacket {
             kind: PKT_STATE,
             flags: FLAG_IS_HOST | FLAG_IN_VEHICLE | FLAG_PASSENGER,
@@ -24877,6 +24871,8 @@ mod tests {
         );
         assert_eq!(act_psg.peers[0].seat_idx, 1, "Ride-along passenger must never claim driver seat 0");
         assert_eq!(act_psg.peers[0].ride_host_peer_id, other_driver_id);
+        assert_eq!(driver_for_vehicle(0x0000_0006_0002_0000), None);
+        assert!(first_peer_in_vehicle().is_none());
 
         // Passenger riding inside LOCAL player's car must NOT be returned by `first_peer_in_vehicle()`.
         let my_id = local_peer_id();

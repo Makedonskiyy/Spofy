@@ -9,6 +9,8 @@
 //!   thread (with valid engine TLS), handles async model-streaming vehicle spawn retries,
 //!   and runs all active trainer loops with ~10 ns idle overhead.
 
+mod boarding;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -5872,8 +5874,8 @@ static LAST_VEH_NEON_RGB: AtomicU32 = AtomicU32::new(0);
 static COOP_BODY_PRESET_IDX: AtomicU8 = AtomicU8::new(crate::coop::PED_BODY_PRESET_NONE);
 /// Per-peer remote melee auto-clear schedule `(peer_id, ped_ptr, swing_seq, clear_at_tick)`.
 static COOP_PEER_MELEE_CLEAR_TICK: Mutex<Vec<(u32, u64, u32, u64)>> = Mutex::new(Vec::new());
-/// Pending local-player natural passenger boarding `(peer_id, veh_ptr, seat_idx, start_tick, peer_name)`.
-static COOP_LOCAL_NATURAL_BOARD: Mutex<Option<(u32, u64, i32, u64, String)>> = Mutex::new(None);
+/// Bounded local passenger entry, shared by keyboard, controller and menu.
+static COOP_LOCAL_NATURAL_BOARD: Mutex<Option<boarding::Pending>> = Mutex::new(None);
 static COOP_PASSENGER_SEATBELT_ENGAGED: AtomicBool = AtomicBool::new(false);
 
 static HAS_PENDING_HOOK_TOASTS: AtomicBool = AtomicBool::new(false);
@@ -32213,15 +32215,8 @@ fn warp_any_ped_into_vehicle(base: u64, rvas: &RvaTable, ped: u64, veh: u64, sea
     }
     let drv_seat = resolve_driver_seat_idx(base, rvas, veh);
     let max_seats = read_veh_max_seats(base, rvas, veh);
-    let internal_seat = if seat_idx <= 0 {
-        drv_seat
-    } else {
-        let clamped = seat_idx.clamp(0, (max_seats - 1).max(0));
-        if clamped == drv_seat && max_seats > 1 {
-            (drv_seat + 1) % max_seats
-        } else {
-            clamped
-        }
+    let Some(internal_seat) = boarding::seat_slot(seat_idx.max(0), drv_seat, max_seats) else {
+        return false;
     };
     // Unlock vehicle before seat attach so locked traffic/spawned vehicles never glitch or eject!
     if let Some(vh) = get_entity_script_handle(base, rvas, veh) {
@@ -86668,49 +86663,14 @@ fn apply_coop_board_friends_car(base: u64, rvas: &RvaTable, target_peer_id: u32)
     };
     let peers = crate::coop::connected_peers();
     let Some(peer) = peers.into_iter().find(|p| p.peer_id == target_peer_id) else {
-        apply_coop_ride_with_friend(base, rvas);
         return;
     };
+    if !peer.in_vehicle || peer.seat_idx != 0 { return; }
     if peer.spawned_veh_ptr > 0x10000
         && trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, peer.spawned_veh_ptr)
     {
         COOP_PENDING_BOARD_PEER.store(0, Ordering::Release);
-        ensure_warped_vehicle_ready(base, rvas, peer.spawned_veh_ptr);
-        let seat = find_first_free_passenger_seat(base, rvas, peer.spawned_veh_ptr);
-        let (p_pos_opt, v_pos_opt) = (
-            trainer::read_entity_basis_and_pos(ped, rvas).map(|(_, _, _, p)| p),
-            trainer::read_entity_basis_and_pos(peer.spawned_veh_ptr, rvas).map(|(_, _, _, p)| p),
-        );
-        let v_spd = read_entity_velocity_direct(base, rvas, peer.spawned_veh_ptr)
-            .map_or(0.0, |v| v[0].hypot(v[1]));
-        let dist = match (p_pos_opt, v_pos_opt) {
-            (Some(pp), Some(vp)) => ((pp[0] - vp[0]).powi(2) + (pp[1] - vp[1]).powi(2) + (pp[2] - vp[2]).powi(2)).sqrt(),
-            _ => 999.0,
-        };
-        if read_current_vehicle(base, rvas).is_none()
-            && should_use_natural_passenger_entry(dist, v_spd, 0)
-            && try_task_enter_vehicle_natural(base, rvas, ped, peer.spawned_veh_ptr, seat)
-        {
-            if let Ok(mut nb) = COOP_LOCAL_NATURAL_BOARD.try_lock() {
-                *nb = Some((
-                    peer.peer_id,
-                    peer.spawned_veh_ptr,
-                    seat,
-                    COOP_LAST_MAIN_TICK.load(Ordering::Relaxed),
-                    peer.name.clone(),
-                ));
-            }
-            push_coop_toast(
-                "Online Co-Op".to_owned(),
-                format!("Boarding {}'s vehicle...", peer.name),
-            );
-        } else if warp_local_ped_into_vehicle(base, rvas, peer.spawned_veh_ptr, seat) {
-            crate::coop::set_ride_along_peer(peer.peer_id);
-            push_coop_toast(
-                "Online Co-Op".to_owned(),
-                format!("Boarded {}'s vehicle!", peer.name),
-            );
-        }
+        boarding::start(base, rvas, ped, peer.spawned_veh_ptr, peer.peer_id, 1, true);
     } else {
         let _ = teleport_entity_native(
             base,
@@ -86802,49 +86762,7 @@ fn apply_coop_ride_with_friend(base: u64, rvas: &RvaTable) {
     };
     if veh_ptr > 0x10000 && trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, veh_ptr) {
         COOP_PENDING_BOARD_PEER.store(0, Ordering::Release);
-        ensure_warped_vehicle_ready(base, rvas, veh_ptr);
-        let seat = find_first_free_passenger_seat(base, rvas, veh_ptr);
-        let (p_pos_opt, v_pos_opt) = (
-            trainer::read_entity_basis_and_pos(ped, rvas).map(|(_, _, _, p)| p),
-            trainer::read_entity_basis_and_pos(veh_ptr, rvas).map(|(_, _, _, p)| p),
-        );
-        let v_spd = read_entity_velocity_direct(base, rvas, veh_ptr).map_or(0.0, |v| v[0].hypot(v[1]));
-        let dist = match (p_pos_opt, v_pos_opt) {
-            (Some(pp), Some(vp)) => ((pp[0] - vp[0]).powi(2) + (pp[1] - vp[1]).powi(2) + (pp[2] - vp[2]).powi(2)).sqrt(),
-            _ => 999.0,
-        };
-        if read_current_vehicle(base, rvas).is_none()
-            && should_use_natural_passenger_entry(dist, v_spd, 0)
-            && try_task_enter_vehicle_natural(base, rvas, ped, veh_ptr, seat)
-        {
-            if let Ok(mut nb) = COOP_LOCAL_NATURAL_BOARD.try_lock() {
-                *nb = Some((
-                    peer_id,
-                    veh_ptr,
-                    seat,
-                    COOP_LAST_MAIN_TICK.load(Ordering::Relaxed),
-                    name.clone(),
-                ));
-            }
-            push_coop_toast(
-                "Online Co-Op".to_owned(),
-                format!("Boarding {name}'s vehicle..."),
-            );
-        } else {
-            let boarded = seat_ped_in_any_passenger_seat(base, rvas, ped, veh_ptr)
-                || warp_local_ped_into_vehicle(base, rvas, veh_ptr, seat);
-            if boarded && read_ped_vehicle_ptr(base, rvas, ped) == Some(veh_ptr) {
-                crate::coop::set_ride_along_peer(peer_id);
-                push_coop_toast(
-                    "Online Co-Op".to_owned(),
-                    format!("Boarded {name}'s vehicle!"),
-                );
-            } else if rvas.fn_clear_ped_tasks_both != 0 {
-                let clr_both: extern "system" fn(u64, u8, u8) =
-                    unsafe { std::mem::transmute((base + rvas.fn_clear_ped_tasks_both) as usize) };
-                clr_both(ped, 1, 1);
-            }
-        }
+        boarding::start(base, rvas, ped, veh_ptr, peer_id, 1, true);
     } else {
         let _ = teleport_entity_native(
             base,
@@ -87203,16 +87121,7 @@ pub(crate) fn normalize_internal_seat_to_coop_seat(
     drv_seat: i32,
     max_seats: i32,
 ) -> i8 {
-    if internal_idx < 0 {
-        return -1;
-    }
-    if internal_idx == drv_seat {
-        0
-    } else if drv_seat > 0 && internal_idx == (drv_seat + 1) % max_seats.max(2) {
-        drv_seat.clamp(1, 15) as i8
-    } else {
-        internal_idx.clamp(1, 15) as i8
-    }
+    boarding::seat_slot(internal_idx, drv_seat, max_seats).map_or(-1, |s| s as i8)
 }
 
 /// Pure `v4.2.8` (`P1-8`) seat-match predicate for remote proxy vehicles: cleanly detects genuine
@@ -87308,19 +87217,19 @@ fn read_veh_occupied_seats_mask(
         || rvas.fn_get_veh_seat_mgr == 0
         || rvas.fn_veh_get_ped_in_seat == 0
     {
-        return (0, 4);
+        return (0, 0);
     }
     let Some(ent_id) = trainer::safe_read::<u32>((veh + rvas.ped_entity_id) as usize) else {
-        return (0, 4);
+        return (0, 0);
     };
     if ent_id == 0 {
-        return (0, 4);
+        return (0, 0);
     }
     let get_sm: extern "system" fn(u32) -> u64 =
         unsafe { std::mem::transmute((base + rvas.fn_get_veh_seat_mgr) as usize) };
     let sm = get_sm(ent_id);
     if sm <= 0x10000 {
-        return (0, 4);
+        return (0, 0);
     }
     let drv_off = if rvas.veh_seat_mgr_driver_seat_off != 0 {
         rvas.veh_seat_mgr_driver_seat_off
@@ -87331,11 +87240,14 @@ fn read_veh_occupied_seats_mask(
     let get_ped_in: extern "system" fn(u64, i32) -> u64 =
         unsafe { std::mem::transmute((base + rvas.fn_veh_get_ped_in_seat) as usize) };
     let seat_arr = sm + drv_off;
+    let drv = i32::from(trainer::safe_read::<i8>(seat_arr as usize).unwrap_or(-1));
+    if !(0..max_seats).contains(&drv) { return (0, 0); }
     let mut mask = 0u16;
     for s in 0..max_seats.min(16) {
         let occ = get_ped_in(seat_arr, s);
         if occ > 0x10000 && !ignore_peds.contains(&occ) {
-            mask |= 1u16 << (s as u16);
+            let seat = normalize_internal_seat_to_coop_seat(s, drv, max_seats);
+            if seat >= 0 { mask |= 1u16 << seat; }
         }
     }
     (mask, max_seats as u8)
@@ -87549,47 +87461,6 @@ fn collect_world_sync_ped_exclusions(
         }
     }
     out
-}
-
-/// `#601` §3: Finds the first free non-driver passenger seat index (`1..=max_seats`, fallback `1`).
-fn find_first_free_passenger_seat(base: u64, rvas: &RvaTable, veh: u64) -> i32 {
-    if veh <= 0x10000
-        || rvas.fn_get_veh_seat_mgr == 0
-        || rvas.fn_veh_get_ped_in_seat == 0
-    {
-        return 1;
-    }
-    let Some(ent_id) = trainer::safe_read::<u32>((veh + rvas.ped_entity_id) as usize) else {
-        return 1;
-    };
-    if ent_id == 0 {
-        return 1;
-    }
-    let get_sm: extern "system" fn(u32) -> u64 =
-        unsafe { std::mem::transmute((base + rvas.fn_get_veh_seat_mgr) as usize) };
-    let sm = get_sm(ent_id);
-    if sm <= 0x10000 {
-        return 1;
-    }
-    let drv_off = if rvas.veh_seat_mgr_driver_seat_off != 0 {
-        rvas.veh_seat_mgr_driver_seat_off
-    } else {
-        0x40
-    };
-    let drv = i32::from(trainer::safe_read::<i8>((sm + drv_off) as usize).unwrap_or(0));
-    let max_seats = read_veh_max_seats_from_sm(base, rvas, sm);
-    let get_ped_in: extern "system" fn(u64, i32) -> u64 =
-        unsafe { std::mem::transmute((base + rvas.fn_veh_get_ped_in_seat) as usize) };
-    let seat_arr = sm + drv_off;
-    for s in 0..max_seats {
-        if s == drv {
-            continue;
-        }
-        if get_ped_in(seat_arr, s) == 0 {
-            return s;
-        }
-    }
-    1
 }
 
 /// Returns `true` when `rgb` matches the engine's unset `CCustomShaderEffectVehicle + 0x154` sentinel
@@ -87884,21 +87755,14 @@ pub(crate) fn should_use_natural_veh_boarding(dist_m: f32, veh_speed_mps: f32) -
         && veh_speed_mps <= 2.5
 }
 
-/// Pure `v4.1.4` helper deciding whether a passenger boarding a stationary/low-speed (`< 3.0 m/s`)
-/// vehicle within `<= 8.0 m` should run the native walk-up & door-open `CTaskEnterVehicle` animation
-/// (falling back immediately to instant seat warp if the vehicle accelerates, moves out of range, or
-/// the 180-tick / 3.0 s boarding grace expires).
+/// Use elapsed wall time, independent of the frame rate, matching the native timeout.
 #[inline]
 pub(crate) fn should_use_natural_passenger_entry(
     dist_m: f32,
     veh_speed_mps: f32,
-    elapsed_ticks: u64,
+    elapsed_ms: u64,
 ) -> bool {
-    dist_m.is_finite()
-        && veh_speed_mps.is_finite()
-        && dist_m <= 8.0
-        && veh_speed_mps < 3.0
-        && elapsed_ticks < 180
+    boarding::keep_entering(dist_m, veh_speed_mps, elapsed_ms)
 }
 
 /// Pure `v4.1.4` helper resolving `(owner_ped, ignore_entity)` handles for `shoot_bullet_between_coords`:
@@ -90950,47 +90814,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         return;
     }
 
-    // Step pending local-player natural passenger boarding (`< 3.0 m/s` walk-up -> auto-warp fallback!).
-    let local_nb_opt = COOP_LOCAL_NATURAL_BOARD.try_lock().ok().and_then(|g| g.clone());
-    if let Some((nb_peer_id, nb_veh, nb_seat, nb_start_tick, nb_name)) = local_nb_opt {
-        let mut clear_nb = false;
-        if let Some(lp) = read_local_ped(base, rvas) {
-            if read_ped_vehicle_ptr(base, rvas, lp) == Some(nb_veh) {
-                crate::coop::set_ride_along_peer(nb_peer_id);
-                push_coop_toast("Online Co-Op".to_owned(), format!("Boarded {nb_name}'s vehicle!"));
-                clear_nb = true;
-            } else if !trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, nb_veh) {
-                clear_nb = true;
-            } else {
-                let v_spd = read_entity_velocity_direct(base, rvas, nb_veh)
-                    .map_or(0.0, |v| v[0].hypot(v[1]));
-                let dist = match (
-                    trainer::read_entity_basis_and_pos(lp, rvas).map(|(_, _, _, p)| p),
-                    trainer::read_entity_basis_and_pos(nb_veh, rvas).map(|(_, _, _, p)| p),
-                ) {
-                    (Some(pp), Some(vp)) => ((pp[0] - vp[0]).powi(2) + (pp[1] - vp[1]).powi(2) + (pp[2] - vp[2]).powi(2)).sqrt(),
-                    _ => 999.0,
-                };
-                if !should_use_natural_passenger_entry(dist, v_spd, tick.saturating_sub(nb_start_tick)) {
-                    let boarded = seat_ped_in_any_passenger_seat(base, rvas, lp, nb_veh)
-                        || warp_local_ped_into_vehicle(base, rvas, nb_veh, nb_seat);
-                    if boarded && read_ped_vehicle_ptr(base, rvas, lp) == Some(nb_veh) {
-                        crate::coop::set_ride_along_peer(nb_peer_id);
-                        push_coop_toast(
-                            "Online Co-Op".to_owned(),
-                            format!("Boarded {nb_name}'s vehicle!"),
-                        );
-                    }
-                    clear_nb = true;
-                }
-            }
-        } else {
-            clear_nb = true;
-        }
-        if clear_nb && let Ok(mut g) = COOP_LOCAL_NATURAL_BOARD.try_lock() {
-            *g = None;
-        }
-    }
+    boarding::step(base, rvas);
 
     // Expire any stale pending auto-board request once its 6s streaming window passes.
     let pending_board_peer = COOP_PENDING_BOARD_PEER.load(Ordering::Acquire);
@@ -91188,11 +91012,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     let minute = (hm & 0xFF).min(59) as u8;
     let weather_id = CACHED_COOP_WEATHER.load(Ordering::Relaxed);
     let health_pct = CACHED_COOP_HP_PCT.load(Ordering::Relaxed);
-    let ride_host_peer_id = if in_vehicle {
-        crate::coop::ride_along_peer_id()
-    } else {
-        0
-    };
+    // Never start a driver lease from a missing seat readback on a friend's vehicle.
+    let mut ride_host_peer_id = 0;
     let seat_idx: i8 = if let Some(v) = cur_veh {
         let live_seat = read_ped_seat_index_in_veh(base, rvas, v, ped);
         let now_ms = hook_monotonic_ms();
@@ -91200,14 +91021,20 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             .try_lock()
             .map(|c| *c)
             .unwrap_or((0, -1, 0));
+        let pending = boarding::waiting(v);
+        let driver = if live_seat != 0 {
+            pending.map(|p| p.0).or_else(|| crate::coop::driver_for_vehicle(v))
+                .unwrap_or_else(|| if prev_v == v { crate::coop::ride_along_peer_id() } else { 0 })
+        } else { 0 };
         let resolved = resolve_stable_local_seat_idx(
             v,
-            live_seat,
-            ride_host_peer_id,
+            if live_seat < 0 { pending.map_or(live_seat, |p| p.1) } else { live_seat },
+            driver,
             prev_v,
             prev_s,
             now_ms.saturating_sub(prev_ms),
         );
+        if resolved > 0 { ride_host_peer_id = driver; }
         if live_seat >= 0
             && let Ok(mut c) = COOP_LOCAL_SEAT_CACHE.try_lock()
         {
@@ -91914,9 +91741,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         host_peer.spawned_veh_ptr,
                     )
                 {
-                    let seat = find_first_free_passenger_seat(base, rvas, host_peer.spawned_veh_ptr);
-                    if warp_any_ped_into_vehicle(base, rvas, ped, host_peer.spawned_veh_ptr, seat) {
-                        crate::coop::set_ride_along_peer(host_peer.peer_id);
+                    if host_peer.seat_idx == 0 && host_peer.ride_host_peer_id == 0 {
+                        boarding::start(base, rvas, ped, host_peer.spawned_veh_ptr, host_peer.peer_id, 1, false);
                     }
                 } else {
                     let hp = host_peer.interp_pos;
@@ -92242,7 +92068,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             let peer_id32 = coop_spawn_key_id32(pid);
             if let Some(peer) = actions.peers.iter_mut().find(|p| p.peer_id == peer_id32)
                 && peer.in_vehicle
-                && peer.ride_host_peer_id != my_peer_id
+                && peer.seat_idx == 0 && peer.ride_host_peer_id == 0
             {
                 let actual_model = read_entity_model_hash64(veh_ptr);
                 let eff_model = if actual_model != 0 {
@@ -92410,14 +92236,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 // Complete pending "Board Friend's Car" automatically the instant their vehicle finishes streaming!
                 if COOP_PENDING_BOARD_PEER.load(Ordering::Acquire) == peer.peer_id {
                     COOP_PENDING_BOARD_PEER.store(0, Ordering::Release);
-                    let seat = find_first_free_passenger_seat(base, rvas, veh_ptr);
-                    if warp_any_ped_into_vehicle(base, rvas, ped, veh_ptr, seat) {
-                        crate::coop::set_ride_along_peer(peer.peer_id);
-                        push_coop_toast(
-                            "Online Co-Op".to_owned(),
-                            format!("Boarded {}'s vehicle!", peer.name),
-                        );
-                    }
+                    boarding::start(base, rvas, ped, veh_ptr, peer.peer_id, 1, true);
                 }
             } else {
                 release_coop_veh_pin_for_peer(base, rvas, pid);
@@ -93234,23 +93053,13 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
 
     // 2. Natural `F` / `Y` / `Triangle` rising-edge passenger board & exit beside a friend's car!
     if enter_pressed {
-        let cur_ride_peer = crate::coop::ride_along_peer_id().max(prev_ride_peer);
+        let current = crate::coop::ride_along_peer_id();
+        let cur_ride_peer = if current != 0 { current } else { prev_ride_peer };
         if local_veh == 0 {
-            let mut extra_occ_mask = 0u16;
-            for &(_, vp) in &live_peer_vehs {
-                if let Some((_, _, _, vpos)) = trainer::read_entity_basis_and_pos(vp, rvas) {
-                    let d2 = (vpos[0] - pos[0]).powi(2)
-                        + (vpos[1] - pos[1]).powi(2)
-                        + (vpos[2] - pos[2]).powi(2);
-                    if d2 <= 4.5 * 4.5 {
-                        let (m, _) = read_veh_occupied_seats_mask(base, rvas, vp, &[ped]);
-                        extra_occ_mask = m;
-                        break;
-                    }
-                }
-            }
+            // Read the occupancy of the selected vehicle only. The first car in
+            // the list is not necessarily the nearest one.
             if let Some((peer_id, v_ptr, seat_hint)) =
-                crate::coop::find_nearest_boardable_peer_vehicle_avoiding(pos, 4.5, extra_occ_mask)
+                crate::coop::find_nearest_boardable_peer_vehicle_avoiding(pos, 4.5, 0)
                 && v_ptr > 0x10000
                 && trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, v_ptr)
             {
@@ -93277,35 +93086,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 .map(|(d, _)| d)
                 .reduce(f32::min);
                 if !should_skip_peer_veh_board_for_closer_veh(peer_v_dist, nearest_non_peer_dist) {
-                    if rvas.fn_clear_ped_tasks != 0 {
-                        let clr: extern "system" fn(u64) =
-                            unsafe { std::mem::transmute((base + rvas.fn_clear_ped_tasks) as usize) };
-                        clr(ped);
-                    }
-                    ensure_warped_vehicle_ready(base, rvas, v_ptr);
-                    let (live_occ, max_seats) = read_veh_occupied_seats_mask(base, rvas, v_ptr, &[ped]);
-                    let resolved = crate::coop::resolve_conflict_free_passenger_seat(
-                        seat_hint.clamp(1, 15) as i8,
-                        live_occ,
-                        max_seats,
-                    );
-                    let seat = if resolved >= 1 {
-                        i32::from(resolved)
-                    } else {
-                        find_first_free_passenger_seat(base, rvas, v_ptr)
-                    };
-                    // Warp directly into the conflict-free seat FIRST so we never collide with a Story
-                    // NPC (e.g. front-right companion) or another passenger, falling back to engine scan.
-                    let boarded = warp_local_ped_into_vehicle(base, rvas, v_ptr, seat)
-                        || seat_ped_in_any_passenger_seat(base, rvas, ped, v_ptr);
-                    if boarded && read_ped_vehicle_ptr(base, rvas, ped) == Some(v_ptr) {
-                        crate::coop::set_ride_along_peer(peer_id);
+                    boarding::start(base, rvas, ped, v_ptr, peer_id, seat_hint, false);
+                    if read_ped_vehicle_ptr(base, rvas, ped) == Some(v_ptr) {
                         local_veh = v_ptr;
-                    } else if rvas.fn_clear_ped_tasks_both != 0 {
-                        let clr_both: extern "system" fn(u64, u8, u8) = unsafe {
-                            std::mem::transmute((base + rvas.fn_clear_ped_tasks_both) as usize)
-                        };
-                        clr_both(ped, 1, 1);
                     }
                 }
             }
@@ -93389,7 +93172,6 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             }
         }
     }
-    let mut shared_passenger_seat: i32 = 1;
     let connected_peer_count = actions.peers.len();
     let mut live_anchors: Vec<(u32, [f32; 3])> = Vec::with_capacity(connected_peer_count);
     let mut peer_veh_targets: Vec<(u32, u64)> = Vec::with_capacity(actions.peers.len());
@@ -94344,7 +94126,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 &driver_vehs,
             )
             .or_else(|| {
-                if should_bind_peer_to_local_vehicle_no_dup(
+                if peer.ride_host_peer_id == 0 && should_bind_peer_to_local_vehicle_no_dup(
                     local_veh,
                     local_veh_model,
                     local_veh_pos,
@@ -94370,7 +94152,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 // inside an AI-driven or empty WorldSync vehicle (`ride_host_peer_id == 0`), match that
                 // live WorldSync vehicle so their proxy seats cleanly inside via `fn_set_ped_into_vehicle_direct`
                 // instead of standing upright through the car floor and jamming physics!
-                if peer.seat_idx > 0 {
+                if peer.seat_idx > 0 && peer.ride_host_peer_id == 0 {
                     let seat_pref = i32::from(peer.seat_idx);
                     let claimed_cand = COOP_HOST_CLAIMED_WS_VEHS
                         .try_lock()
@@ -94416,6 +94198,10 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         } else {
             None
         };
+        let shared_target = shared_target.filter(|&(veh, _)| {
+            let model = read_entity_model_hash64(veh);
+            peer.veh_model == 0 || model == 0 || model == peer.veh_model
+        });
         if let Some((shared_veh, resolved_seat)) = shared_target {
             if v_ptr > 0x10000 && v_ptr != shared_veh {
                 let stale_v = v_ptr;
@@ -94436,28 +94222,19 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     despawn_coop_entities(base, rvas, &[stale_v], ped, local_veh, &[p_ptr]);
                 }
             }
-            let req_seat = if peer.preferred_seat >= 1 {
-                peer.preferred_seat
-            } else if resolved_seat >= 1 {
-                resolved_seat.clamp(1, 15) as i8
-            } else {
-                shared_passenger_seat.clamp(1, 7) as i8
-            };
-            let (live_occ, max_seats) = read_veh_occupied_seats_mask(base, rvas, shared_veh, &[p_ptr]);
-            let resolved_cf =
-                crate::coop::resolve_conflict_free_passenger_seat(req_seat, live_occ, max_seats);
-            let target_seat = if resolved_cf >= 1 {
-                i32::from(resolved_cf)
-            } else {
-                find_first_free_passenger_seat(base, rvas, shared_veh)
-                    .max(shared_passenger_seat.min(3))
-            };
+            // The aggregate seat mask includes this very proxy. Resolve the
+            // reported seat against the live mask with this ped excluded.
+            let requested = resolved_seat.max(1);
+            let Some(target_seat) = boarding::seat_for(base, rvas, shared_veh, p_ptr, requested)
+            else { continue };
             let seated_shared = read_ped_vehicle_ptr(base, rvas, p_ptr) == Some(shared_veh);
             let cur_seat_in_shared = if seated_shared {
                 i32::from(read_ped_seat_index_in_veh(base, rvas, shared_veh, p_ptr))
             } else {
                 -1
             };
+            // A vehicle pointer alone can mean "opening the door". Do not
+            // disable transitions until the seat manager confirms attachment.
             let wrong_seat = seated_shared && cur_seat_in_shared >= 0 && cur_seat_in_shared != target_seat;
             let seat_cached = COOP_PEER_LAST_SEAT
                 .try_lock()
@@ -94467,7 +94244,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     })
                 })
                 .unwrap_or(false);
-            if seated_shared && !wrong_seat {
+            if seated_shared && !wrong_seat && (cur_seat_in_shared == target_seat || seat_cached) {
                 // Confirmed seated in the shared vehicle: clear any active natural-boarding timer and
                 // re-lock AI door/vehicle transition guards so the remote passenger stays seated cleanly!
                 let finished_natural = COOP_PEER_BOARDING_SINCE
@@ -94501,18 +94278,16 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     };
                     set_ko(p_ptr, 1);
                 }
-            } else if (!seated_shared || wrong_seat) && (!seat_cached || wrong_seat || tick % 2 == 0) {
+            } else if !seat_cached || wrong_seat || tick % 2 == 0 {
                 // `v4.1.4` Natural Passenger Entry (`@usernameuserusernameuser`): when boarding a
                 // stationary/low-speed (`< 3.0 m/s`) shared vehicle within `<= 8.0 m`, temporarily
                 // clear `PCF 298/368/369/47` and dispatch `CTaskEnterVehicle` strictly ONCE per attempt
                 // so the friend walks up, opens the door, and climbs in naturally; fall back to instant
-                // seat warp immediately if the driver accelerates `>= 3.0 m/s`, moves `> 8.0 m`, or `180`
-                // ticks (3.0 s) elapse!
+                // seat warp if the driver accelerates, moves out of range, or the task times out.
                 let is_bound_story_partner =
                     p_ptr > 0x10000 && p_ptr == COOP_STORY_PARTNER_BOUND_PED.load(Ordering::Acquire);
                 let mut natural_entering = false;
                 if !wrong_seat
-                    && !seated_shared
                     && rvas.fn_task_enter_vehicle != 0
                     && let (Some((_, _, _, p_pos)), Some((_, _, _, sv_pos))) = (
                         trainer::read_entity_basis_and_pos(p_ptr, rvas),
@@ -94524,7 +94299,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         + (p_pos[2] - sv_pos[2]).powi(2))
                     .sqrt();
                     let sv_speed = read_entity_velocity_direct(base, rvas, shared_veh)
-                        .map_or_else(|| peer.vel[0].hypot(peer.vel[1]), |v| v[0].hypot(v[1]));
+                        .unwrap_or(peer.vel);
+                    let sv_speed = sv_speed[0].hypot(sv_speed[1]).hypot(sv_speed[2]);
                     // `v4.3.2` (`[Partner][PSG]` car roof fix): skip door walk-up for a bound Story
                     // Partner whenever the car is already rolling (`sv_speed > 0.5`), and ALWAYS clear
                     // `PCF 41` (`DontEnterVehiclesInPlayersGroup`) + `PCF 223` (`DontEnterLeadersVehicle`)
@@ -94539,7 +94315,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             if should_use_natural_passenger_entry(
                                 sv_dist,
                                 sv_speed,
-                                tick.saturating_sub(start_t),
+                                hook_monotonic_ms().saturating_sub(start_t),
                             ) {
                                 natural_entering = true;
                             } else {
@@ -94555,7 +94331,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             ensure_warped_vehicle_ready(base, rvas, shared_veh);
                             if try_task_enter_vehicle_natural(base, rvas, p_ptr, shared_veh, target_seat) {
                                 bs.retain(|(id, _, _, _, _)| *id != peer.peer_id);
-                                bs.push((peer.peer_id, p_ptr, shared_veh, tick, true));
+                                bs.push((peer.peer_id, p_ptr, shared_veh, hook_monotonic_ms(), true));
                                 natural_entering = true;
                             }
                         }
@@ -94586,7 +94362,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     }
                     let attached = warp_any_ped_into_vehicle(base, rvas, p_ptr, shared_veh, target_seat)
                         || seat_ped_in_any_passenger_seat(base, rvas, p_ptr, shared_veh);
-                    if attached && read_ped_vehicle_ptr(base, rvas, p_ptr) == Some(shared_veh) {
+                    if attached && read_ped_vehicle_ptr(base, rvas, p_ptr) == Some(shared_veh)
+                        && read_ped_seat_index_in_veh(base, rvas, shared_veh, p_ptr) > 0
+                    {
                         set_ped_config_flag(base, rvas, p_ptr, PCF_DISABLE_VEHICLE_TRANSITIONS, true);
                         set_ped_config_flag(base, rvas, p_ptr, 368, true);
                         set_ped_config_flag(base, rvas, p_ptr, 369, true);
@@ -94642,9 +94420,6 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             } else if let Ok(mut db) = COOP_PEER_DRIVEBY_TICK.try_lock() {
                 db.retain(|x| x.0 != peer.peer_id);
             }
-            if shared_veh == local_veh {
-                shared_passenger_seat = (shared_passenger_seat + 1).min(3);
-            }
             if let Some((_, _, _, lp)) = trainer::read_entity_basis_and_pos(shared_veh, rvas) {
                 live_anchors.push((peer.peer_id, lp));
             }
@@ -94655,6 +94430,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             // `v4.3.0` (`#1783` §3c + `#1792`): Check `claimed_ws_nid` BEFORE `!v_live` so Host
             // immediately adopts Guest's claimed WorldSync mission/traffic vehicle EVEN if Host still
             // held Guest's previous personal `v_ptr`, and cleanly evicts any existing AI driver in seat 0!
+            // An unresolved passenger must never drive an old proxy or be
+            // moved through the air toward the interpolated vehicle origin.
+            if peer.seat_idx > 0 || peer.ride_host_peer_id != 0 { continue; }
             if crate::coop::is_world_sync_authority() && peer.seat_idx <= 0 {
                 let claimed_ws_nid = COOP_HOST_CLAIMED_WS_VEHS
                     .try_lock()
@@ -95070,17 +94848,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 // Complete any pending "Board Friend's Car" request once the peer's vehicle is live!
                 if COOP_PENDING_BOARD_PEER.load(Ordering::Acquire) == peer.peer_id {
                     COOP_PENDING_BOARD_PEER.store(0, Ordering::Release);
-                    ensure_warped_vehicle_ready(base, rvas, v_ptr);
-                    let seat = find_first_free_passenger_seat(base, rvas, v_ptr);
-                    let boarded = seat_ped_in_any_passenger_seat(base, rvas, ped, v_ptr)
-                        || warp_any_ped_into_vehicle(base, rvas, ped, v_ptr, seat);
-                    if boarded && read_ped_vehicle_ptr(base, rvas, ped) == Some(v_ptr) {
-                        crate::coop::set_ride_along_peer(peer.peer_id);
-                        push_coop_toast(
-                            "Online Co-Op".to_owned(),
-                            format!("Boarded {}'s vehicle!", peer.name),
-                        );
-                    }
+                    boarding::start(base, rvas, ped, v_ptr, peer.peer_id, 1, true);
                 }
                 // Keep vehicle damage-proof synced with `ff_enabled` & Passive Mode per `(peer_id, v_ptr)`!
                 let want_veh_proof = peer_pvp_blocked;
@@ -106284,6 +106052,9 @@ pub(crate) fn resolve_shared_vehicle_target_ex(
         {
             return Some((dv, seat_pref));
         }
+        // An explicit driver may still be streaming. Do not bind the
+        // passenger to another car just because it happens to be closer.
+        return None;
     }
     // 2. Implicit passenger (`seat_idx > 0`) within `< 8.0 m` of local car / driver peer's car,
     //    or within `< 16.0 m` of Host's recently-exited `last_local_veh` when Host is on foot!
@@ -124707,10 +124478,10 @@ mod tests {
     fn v414_coop_natural_passenger_entry_melee_cone_and_bullet_audio_owner() {
         // 1. Natural passenger entry gating (< 3.0 m/s, <= 8.0 m, < 180 ticks = 3.0 s)
         assert!(should_use_natural_passenger_entry(4.0, 0.0, 0));
-        assert!(should_use_natural_passenger_entry(8.0, 2.9, 179));
+        assert!(should_use_natural_passenger_entry(8.0, 2.9, 3_999));
         assert!(!should_use_natural_passenger_entry(8.1, 0.0, 0));
         assert!(!should_use_natural_passenger_entry(2.0, 3.0, 0));
-        assert!(!should_use_natural_passenger_entry(2.0, 0.0, 180));
+        assert!(!should_use_natural_passenger_entry(2.0, 0.0, 4_000));
         assert!(!should_use_natural_passenger_entry(f32::NAN, 0.0, 0));
 
         // 2. Gunshot bullet owner ALWAYS preserves live shooter_h so CWeapon::Fire runs ped gunshot audio!
