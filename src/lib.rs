@@ -2257,6 +2257,8 @@ fn runtime() -> &'static Mutex<Runtime> {
         config::set_block_all_game_input_while_open(state.cfg.block_all_game_input_while_open);
         sync_capture_flags(&state);
         i18n::init_languages(&state.stuff_dir, &state.cfg.language);
+        #[cfg(feature = "coop")]
+        coop::load_region_relays_file(&state.stuff_dir.join("relays.json"));
         scripts::init_scripts(&state.stuff_dir);
         #[cfg(not(feature = "coop-standalone"))]
         let _ = keybinds::init_keybinds(&state.stuff_dir);

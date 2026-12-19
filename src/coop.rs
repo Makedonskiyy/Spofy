@@ -4824,12 +4824,10 @@ pub fn configured_relay_addr() -> String {
     if let Some(custom) = explicit_custom {
         return custom;
     }
-    let fallback = region_endpoint(RelayRegion::UsEast);
-    if fallback.is_empty() || is_unhosted_default_relay_host(&fallback) {
-        OFFICIAL_PUBLIC_RELAY_ADDR.to_owned()
-    } else {
-        fallback
-    }
+    RelayRegion::HOSTED_REGIONS.into_iter()
+        .map(region_endpoint)
+        .find(|ep| !ep.is_empty() && !is_unhosted_default_relay_host(ep))
+        .unwrap_or_default()
 }
 
 /// Returns the user-selected relay region (`Auto (Best Ping)` default, lock-free `0.00 ms`).
@@ -4886,10 +4884,8 @@ pub fn active_relay_region() -> RelayRegion {
 
 /// Returns the configured endpoint string for a hosted `RelayRegion` (respecting `relays.json` / runtime overrides).
 pub fn region_endpoint(region: RelayRegion) -> String {
-    if let Ok(reg) = COOP_REGION_REGISTRY.try_lock() {
-        return reg.endpoint_for(region);
-    }
-    region.default_endpoint().to_owned()
+    // Never substitute a built-in endpoint when a concurrent probe holds the lock.
+    COOP_REGION_REGISTRY.lock().unwrap_or_else(|e| e.into_inner()).endpoint_for(region)
 }
 
 /// Overrides the endpoint `host:port` for a hosted regional relay (supports custom community relays & loopback tests).
@@ -4920,35 +4916,61 @@ pub fn clear_region_endpoint_overrides() {
     }
 }
 
-/// Loads optional community/self-hosted regional relay overrides from `menyooStuff/relays.json`
-/// (supports simple `"us-east": "host:port"` JSON pairs with zero external dependencies).
-pub fn load_region_relays_file(path: &Path) -> usize {
-    let Ok(raw) = std::fs::read_to_string(path) else {
-        return 0;
+// A complete directory can replace the built-ins without changing the six-character wire code.
+fn parse_relay_directory(raw: &str) -> Option<Vec<(RelayRegion, String)>> {
+    let json: serde_json::Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).ok()?;
+    let fields = json.as_object()?;
+    let replace = match fields.get("replace_defaults") {
+        Some(flag) => flag.as_bool()?,
+        None => false,
     };
-    let mut loaded = 0usize;
-    for line in raw.lines() {
-        let l = line.trim().trim_end_matches(',');
-        let Some((k_raw, v_raw)) = l.split_once(':') else {
-            continue;
-        };
-        let k = k_raw.trim().trim_matches(|c| c == '"' || c == '\'');
-        let v = v_raw.trim().trim_matches(|c| c == '"' || c == '\'' || c == ',');
-        if v.is_empty() {
-            continue;
+    let mut entries = Vec::new();
+    for (key, value) in fields {
+        if key == "replace_defaults" { continue; }
+        let region = RelayRegion::from_slug(key)?;
+        if !RelayRegion::HOSTED_REGIONS.contains(&region)
+            || entries.iter().any(|(r, _)| *r == region)
+        {
+            return None;
         }
-        let Some(region) = RelayRegion::from_slug(k) else {
-            continue;
-        };
-        if matches!(
-            region,
-            RelayRegion::UsEast | RelayRegion::EuCentral | RelayRegion::Sa | RelayRegion::ApEast
-        ) {
-            set_region_endpoint_override(region, v);
-            loaded += 1;
+        let addr = value.as_str()?.trim();
+        if addr.contains(char::is_whitespace) { return None; }
+        let ep = normalize_join_addr(addr, DEFAULT_CONFIG_RELAY_PORT).ok()?;
+        entries.push((region, ep));
+    }
+    if entries.is_empty() { return None; }
+    if replace {
+        for region in RelayRegion::HOSTED_REGIONS {
+            if !entries.iter().any(|(r, _)| *r == region) {
+                entries.push((region, String::new()));
+            }
         }
     }
-    loaded
+    Some(entries)
+}
+
+pub fn load_region_relays_file(path: &Path) -> usize {
+    let Ok(raw) = std::fs::read_to_string(path) else { return 0 };
+    let Some(entries) = parse_relay_directory(&raw) else {
+        tracing::warn!("[COOP] Invalid relays.json, directory unchanged");
+        return 0;
+    };
+    let count = entries.iter().filter(|(_, ep)| !ep.is_empty()).count();
+    let mut registry = COOP_REGION_REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    COOP_REGION_PROBE_GEN.fetch_add(1, Ordering::AcqRel);
+    registry.overrides = entries;
+    registry.probes.clear();
+    registry.last_probe_ms = 0;
+    count
+}
+
+#[test]
+fn replacement_directory_does_not_restore_default_regions() {
+    let entries = parse_relay_directory(r#"{"replace_defaults":true,"eu-central":"relay.example:27019"}"#).unwrap();
+    assert_eq!(entries.len(), RelayRegion::HOSTED_REGIONS.len());
+    assert_eq!(entries.iter().filter(|(_, ep)| !ep.is_empty()).count(), 1);
+    assert!(parse_relay_directory(r#"{"eu-central":"node:0"}"#).is_none());
+    assert!(parse_relay_directory(r#"{"replace_defaults":true}"#).is_none());
 }
 
 /// Lock-free detected local NAT type (`NAT_UNKNOWN`, `NAT_OPEN`, `NAT_CONE`, `NAT_SEQUENTIAL`, `NAT_SYMMETRIC`).
@@ -13879,7 +13901,24 @@ fn join_room_by_code_with_secret(
     };
     room_progress("Resolving room relay", "Поиск узла комнаты");
     set_conn_error(None);
-    let (norm_relay, candidates) = match resolve_relay_socket_addrs(&eff_relay) {
+    let regional_lookup = !explicit_relay_given
+        && !matches!(relay_region(), RelayRegion::Custom | RelayRegion::LocalLan)
+        && explicit_custom_relay_addr().is_none();
+    let resolved = resolve_relay_socket_addrs(&eff_relay).or_else(|error| {
+        if regional_lookup {
+            for region in RelayRegion::HOSTED_REGIONS {
+                let ep = region_endpoint(region);
+                if ep != eff_relay && !ep.is_empty() && !is_unhosted_default_relay_host(&ep)
+                    && let Ok(pair) = resolve_relay_socket_addrs(&ep)
+                {
+                    COOP_ACTIVE_REGION.store(region.as_u8(), Ordering::Release);
+                    return Ok(pair);
+                }
+            }
+        }
+        Err(error)
+    });
+    let (norm_relay, candidates) = match resolved {
         Ok(res) => res,
         Err(e) => {
             let msg = if is_unhosted_default_relay_host(&eff_relay) {
@@ -13896,9 +13935,7 @@ fn join_room_by_code_with_secret(
     // Build secondary regional fan-out targets for transparent cross-region Room Code lookup
     // (so a friend in EU-Central joining a US-East room code connects automatically with zero manual switching!).
     let mut fanout_relays: Vec<(RelayRegion, SocketAddr)> = Vec::new();
-    if !explicit_relay_given
-        && !matches!(relay_region(), RelayRegion::Custom | RelayRegion::LocalLan)
-    {
+    if regional_lookup {
         for r in RelayRegion::HOSTED_REGIONS {
             let ep = region_endpoint(r);
             if !ep.is_empty()
