@@ -1,6 +1,20 @@
 //! Independent send clocks. A slow or distant peer must not pace the whole room.
 use super::distance_tiered_tx_interval_ms;
 
+/// World snapshots have their own clock, independent of player motion.
+pub(super) fn world_interval_ms(rtt: Option<u32>) -> u64 {
+    match rtt.unwrap_or(0) {
+        150.. => 150,
+        80.. => 125,
+        _ => 95,
+    }
+}
+
+pub(super) fn world_scan_interval_ms(rtt: Option<u32>) -> u64 {
+    // Preserve the host's 10 Hz scan ceiling on fast connections.
+    world_interval_ms(rtt).max(100)
+}
+
 pub(super) fn interval(distance: f32, direct_rtt: Option<u32>, jitter: f32, peers: usize) -> u64 {
     let fast = distance < 50.0 && direct_rtt.is_some_and(|rtt| rtt < 25) && peers <= 4;
     let tier = if fast {
@@ -47,6 +61,29 @@ pub(super) fn rotate_window(cursor: &mut usize, len: usize, budget: usize) -> us
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn world_scans_wait_for_the_send_window() {
+        for (rtt, interval) in [
+            (None, 95), (Some(79), 95), (Some(80), 125),
+            (Some(120), 125), (Some(149), 125), (Some(150), 150),
+        ] {
+            assert_eq!(world_interval_ms(rtt), interval);
+            for fps in [30, 60, 120, 144] {
+                let mut last = 0;
+                let mut scans = 0;
+                for frame in 1..=fps {
+                    let now = frame * 1000 / fps;
+                    if now - last >= world_scan_interval_ms(rtt) {
+                        assert!(now - last >= interval);
+                        last = now;
+                        scans += 1;
+                    }
+                }
+                assert!((6..=10).contains(&scans));
+            }
+        }
+    }
+
     #[test]
     fn saturated_windows_reach_every_entity() {
         for (len, cap) in [(31usize, 16), (19, 8)] {

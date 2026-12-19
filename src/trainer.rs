@@ -13966,15 +13966,45 @@ fn find_nearby_entities_in_pool_inner(
     limit: usize,
     budget: Option<(&std::sync::atomic::AtomicU32, u32)>,
 ) -> Vec<(f32, u64)> {
-    if base == 0 || !rvas.loaded || pool_rva == 0 || limit == 0 {
+    if limit == 0 {
         return Vec::new();
+    }
+    let early_cap = if budget.is_some() { limit.saturating_add(2) } else { usize::MAX };
+    let max_d2 = max_dist * max_dist;
+    let mut hits = Vec::<(f32, u64)>::new();
+    visit_pool_positions(base, rvas, pool_rva, exclude, budget, |ent, pos| {
+        let d2 = nearby::distance_squared(pos, center);
+        if d2 <= max_d2 {
+            hits.push((d2.sqrt(), ent));
+        }
+        hits.len() < early_cap
+    });
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+    hits.truncate(limit);
+    hits
+}
+
+pub(crate) mod nearby;
+
+/// Visit each eligible slot exactly once, sharing position decoding across queries.
+/// The visitor returns false to stop an incremental scan at its original cursor.
+fn visit_pool_positions(
+    base: u64,
+    rvas: &RvaTable,
+    pool_rva: u64,
+    exclude: &[u64],
+    budget: Option<(&std::sync::atomic::AtomicU32, u32)>,
+    mut visit: impl FnMut(u64, [f32; 3]) -> bool,
+) {
+    if base == 0 || !rvas.loaded || pool_rva == 0 {
+        return;
     }
     let mut reader = FastSafeReader::new();
     let Some(pool) = reader.read::<u64>((base + pool_rva) as usize) else {
-        return Vec::new();
+        return;
     };
     if pool < 0x10000 {
-        return Vec::new();
+        return;
     }
     let (Some(storage), Some(elem_size), Some(max_count), Some(flags_ptr)) = (
         reader.read::<u64>((pool + rvas.pool_storage) as usize),
@@ -13982,7 +14012,7 @@ fn find_nearby_entities_in_pool_inner(
         reader.read::<u32>((pool + rvas.pool_max_count) as usize),
         reader.read::<u64>((pool + rvas.pool_flags) as usize),
     ) else {
-        return Vec::new();
+        return;
     };
     let valid_mask = reader.read::<u32>((pool + 0x30) as usize).unwrap_or(0);
     if storage < 0x10000
@@ -13991,7 +14021,7 @@ fn find_nearby_entities_in_pool_inner(
         || max_count == 0
         || max_count > 32_768
     {
-        return Vec::new();
+        return;
     }
     let (start_i, step_cnt) = if let Some((cursor, max_slots)) = budget {
         let s = cursor.load(std::sync::atomic::Ordering::Relaxed) % max_count;
@@ -14000,13 +14030,6 @@ fn find_nearby_entities_in_pool_inner(
     } else {
         (0u32, max_count)
     };
-    let early_cap = if budget.is_some() {
-        limit.saturating_add(2)
-    } else {
-        usize::MAX
-    };
-    let max_d2 = max_dist * max_dist;
-    let mut hits = Vec::<(f32, u64)>::new();
     let mut scanned = 0u32;
     for step in 0..step_cnt {
         scanned = step + 1;
@@ -14038,15 +14061,8 @@ fn find_nearby_entities_in_pool_inner(
         if !pos.iter().all(|v| v.is_finite() && v.abs() < 80_000.0) {
             continue;
         }
-        let dx = pos[0] - center[0];
-        let dy = pos[1] - center[1];
-        let dz = pos[2] - center[2];
-        let d2 = dx * dx + dy * dy + dz * dz;
-        if d2 <= max_d2 {
-            hits.push((d2.sqrt(), ent));
-            if hits.len() >= early_cap {
-                break;
-            }
+        if !visit(ent, pos) {
+            break;
         }
     }
     if let Some((cursor, _)) = budget {
@@ -14056,9 +14072,6 @@ fn find_nearby_entities_in_pool_inner(
             std::sync::atomic::Ordering::Relaxed,
         );
     }
-    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
-    hits.truncate(limit);
-    hits
 }
 
 static PROBE_Z_CUR_V: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

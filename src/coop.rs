@@ -9625,7 +9625,7 @@ pub fn proximity_world_sync_midpoint(local_pos: [f32; 3]) -> Option<[f32; 3]> {
     }
     let now = Instant::now();
     if let Some(prev) = rt.last_world_sync_tx
-        && now.duration_since(prev) < Duration::from_millis(100)
+        && now.duration_since(prev) < Duration::from_millis(schedule::world_scan_interval_ms(rt.last_rtt_ms))
     {
         return None;
     }
@@ -9959,14 +9959,7 @@ fn submit_host_world_sync_inner(
     }
     let now = Instant::now();
     // Adaptive proximity sync cadence under high RTT so WAN tunnels never queue-bloat.
-    let rtt_ms = rt.last_rtt_ms.unwrap_or(0);
-    let min_interval_ms = if rtt_ms >= 150 {
-        150
-    } else if rtt_ms >= 80 {
-        125
-    } else {
-        95
-    };
+    let min_interval_ms = schedule::world_interval_ms(rt.last_rtt_ms);
     if let Some(prev) = rt.last_world_sync_tx
         && now.duration_since(prev) < Duration::from_millis(min_interval_ms)
     {
