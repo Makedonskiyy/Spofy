@@ -64,6 +64,62 @@ mod tests {
     }
 
     #[test]
+    fn vehicle_at_120ms_rtt_does_not_reverse_or_jump_after_a_dropped_snapshot() {
+        use super::super::{
+            AdaptiveJitterEstimator, PoseSnapshot, SenderClockMapper, SnapshotJitterBuffer,
+            motion_delay_ms,
+        };
+        let mut clock = SenderClockMapper::new();
+        let mut jitter = AdaptiveJitterEstimator::new();
+        jitter.set_tx_interval_ms(25.0);
+        jitter.record_rtt(120.0);
+        let mut poses = SnapshotJitterBuffer::<24>::new();
+        let mut last = None;
+        let mut tx = 1000u32;
+        // A 30 m/s vehicle, 40 Hz sender, 60 Hz renderer. One-way latency is 60 ms
+        // plus deterministic variation. Lose one update during steady movement.
+        for frame in 0..180 {
+            let now = 1000 + frame * 1000 / 60;
+            while tx + 60 + [0, 6, 2, 9][(tx / 25 % 4) as usize] <= now {
+                if tx != 2500 {
+                    let arrival = tx + 60 + [0, 6, 2, 9][(tx / 25 % 4) as usize];
+                    let (stamp_ms, delta) = clock.map_timestamp_with_delta(tx, arrival);
+                    jitter.record_arrival_delta(delta);
+                    poses.push(PoseSnapshot {
+                        stamp_ms,
+                        pos: [tx as f32 * 0.03, 0., 0.],
+                        vel: [30., 0., 0.],
+                        yaw_deg: 0.,
+                        pitch_deg: 0.,
+                        roll_deg: 0.,
+                        yaw_rate_deg_s: 0.,
+                    });
+                }
+                tx += 25;
+            }
+            let delay = motion_delay_ms(
+                false,
+                poses.len(),
+                25.,
+                jitter.jitter_ms(),
+                jitter.interp_delay_u32(),
+                150,
+            );
+            if let Some(pose) = poses.sample_monotonic(now, delay)
+                && frame >= 40
+            {
+                let x = pose.pos[0];
+                if let Some(prev) = last {
+                    let step = x - prev;
+                    assert!((0.2..0.8).contains(&step), "frame {frame}: {step} m");
+                }
+                last = Some(x);
+            }
+        }
+        assert!(last.is_some_and(|x| x > 110.));
+    }
+
+    #[test]
     fn stable_wan_at_120ms_keeps_nearby_rate() {
         for rtt in [119, 120, 121, 200] {
             assert_eq!(interval(10., Some(rtt), 2., 3), 25);

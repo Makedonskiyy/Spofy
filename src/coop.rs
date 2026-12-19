@@ -3439,6 +3439,32 @@ pub const fn resolve_veh_ownership_claim(
     }
 }
 
+/// Validate nested ownership before a LAN host can forward it to other players.
+fn valid_ownership_event(rt: &CoopRuntime, evt: &CoopEvent, src: SocketAddr) -> bool {
+    let CoopEventKind::VehOwnership { veh_net_id, owner_peer_id, epoch, seat_mask, flags } = evt.kind
+    else { return true };
+    if veh_net_id == 0 || epoch == 0 || owner_peer_id != evt.peer_id
+        || flags & !VEH_OWN_FLAG_RELEASE != 0
+        || (rt.mode == COOP_MODE_HOST && rt.relay_addr.is_none()
+            && !rt.peers.iter().any(|p| p.peer_id == evt.peer_id && p.addr == src))
+    {
+        return false;
+    }
+    let release = flags == VEH_OWN_FLAG_RELEASE;
+    if release && seat_mask != 0 {
+        return false;
+    }
+    let Some(prev) = rt.veh_ownership.iter().find(|r| r.veh_net_id == veh_net_id) else {
+        return true; // Missing claim is possible after loss. Keep a tombstone on release.
+    };
+    if release {
+        return (prev.owner_peer_id == owner_peer_id || prev.released || prev.epoch == 0)
+            && (epoch > prev.epoch || (prev.released && epoch == prev.epoch));
+    }
+    (!prev.released || epoch > prev.epoch)
+        && resolve_veh_ownership_claim(prev.epoch, prev.owner_peer_id, epoch, owner_peer_id)
+}
+
 /// Claims Driver-Is-Always-Owner authority for the local player's vehicle (`veh_ptr`), returning its
 /// stable `veh_net_id` and broadcasting `EVT_VEH_OWNERSHIP` (with 1x `80 ms` UDP retransmit) on change.
 pub fn claim_local_vehicle_ownership(veh_ptr: u64, seat_mask: u16) -> u64 {
@@ -3453,6 +3479,7 @@ pub fn claim_local_vehicle_ownership(veh_ptr: u64, seat_mask: u16) -> u64 {
     }
     let local_pid = rt.local_peer_id;
     let now_ms = coop_now_ms();
+    let dedicated = rt.is_dedicated_server;
     // Already actively claiming this exact pointer with identical seat_mask -> fast path!
     if let Some((cur_ptr, cur_net_id, cur_epoch)) = rt.local_claimed_veh
         && cur_ptr == veh_ptr
@@ -3463,7 +3490,10 @@ pub fn claim_local_vehicle_ownership(veh_ptr: u64, seat_mask: u16) -> u64 {
             .iter_mut()
             .find(|r| r.veh_net_id == cur_net_id)
         {
-            if rec.owner_peer_id == local_pid && !rec.released && rec.seat_mask == seat_mask {
+            // A claim can race the first driving snapshot or be lost twice.
+            if rec.owner_peer_id == local_pid && !rec.released && rec.seat_mask == seat_mask
+                && (!dedicated || now_ms.saturating_sub(rec.updated_ms) < 2_000)
+            {
                 return cur_net_id;
             }
             rec.seat_mask = seat_mask;
@@ -15380,7 +15410,7 @@ pub fn shutdown() {
     let _ = drain_pending_despawns();
 }
 
-/// Spawns a REAL IPv6 `[::1]` loopback UDP `MYCP` v3 test peer at 30 Hz.
+/// Spawns a local loopback UDP `MYCP` v3 test peer at 30 Hz.
 pub fn start_loopback_test_peer(
     anchor_pos: [f32; 3],
     default_ped_hash: u64,
@@ -15541,7 +15571,7 @@ pub fn sample_impairment_decision(imp: LoopbackNetImpairment, rng_state: &mut u6
     Some(delay)
 }
 
-/// Convenience launcher setting `impairment` and starting `[::1]` loopback peer for live 4K WAN-jitter verification.
+/// Convenience launcher setting `impairment` and starting a loopback peer for live 4K WAN-jitter verification.
 #[cfg(any(test, feature = "live-verify"))]
 pub fn start_loopback_test_peer_impaired(
     anchor_pos: [f32; 3],
@@ -15553,7 +15583,7 @@ pub fn start_loopback_test_peer_impaired(
     start_loopback_test_peer_ex(anchor_pos, default_ped_hash, default_veh_hash)
 }
 
-/// Extended `[::1]` loopback peer exercising on-foot run/sprint, vehicle driving, lights/steering & chat!
+/// Local test peer exercising on-foot run/sprint, vehicle driving, lights/steering & chat.
 pub fn start_loopback_test_peer_ex(
     anchor_pos: [f32; 3],
     default_ped_hash: u64,
@@ -15565,7 +15595,8 @@ pub fn start_loopback_test_peer_ex(
     stop_loopback_test_peer();
     let (target, sock) = {
         let rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
-        let local_sa = rt.socket.as_ref().and_then(|s| s.local_addr().ok());
+        // Binding IPv6 can succeed even on machines that drop ::1 datagrams.
+        let local_sa = rt.ipv4_socket.as_ref().or(rt.socket.as_ref()).and_then(|s| s.local_addr().ok());
         let port = local_sa.map_or(rt.bind_port, |a| a.port());
         match local_sa {
             Some(SocketAddr::V4(_)) => {
@@ -15756,7 +15787,7 @@ pub fn start_loopback_test_peer_ex(
     Ok(target.to_string())
 }
 
-/// Stops any active IPv6 `[::1]` loopback test peer thread cleanly.
+/// Stops any active loopback test peer thread cleanly.
 pub fn stop_loopback_test_peer() {
     COOP_LOOPBACK_ON.store(false, Ordering::Release);
     let handle = {
@@ -17293,7 +17324,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                 RelayMessage::Heartbeat { tx_stamp_ms, .. }
                                     if from_expected_ctrl =>
                                 {
-                                    let sample = (now_ms as u32).wrapping_sub(tx_stamp_ms).min(9999);
+                                    let sample = (arrival_ms as u32).wrapping_sub(tx_stamp_ms).min(9999);
                                     rtt_samples.push(sample);
                                 }
                                 RelayMessage::Ping { nonce, client_ms } => {
@@ -17303,7 +17334,10 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                         direct_ping_replies.push((src, nonce, client_ms));
                                     }
                                 }
-                                RelayMessage::Pong { client_ms, .. } if from_expected_ctrl => {
+                                RelayMessage::Pong { nonce, client_ms }
+                                    if from_expected_ctrl && nonce == rt.ping_nonce
+                                        && arrival_ms.saturating_sub(client_ms) < 2_000 =>
+                                {
                                     let sample = arrival_ms.saturating_sub(client_ms).min(9999) as u32;
                                     rtt_samples.push(sample);
                                 }
@@ -18722,6 +18756,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         | CoopEventKind::WorldSyncAuthority { .. }
                 );
                 if (!is_server_rpc && evt.peer_id == 0) || evt.peer_id == rt.local_peer_id {
+                    continue;
+                }
+                if is_server_rpc && (!rt.is_dedicated_server || expected_ctrl_addr != Some(src)) {
+                    continue;
+                }
+                if !valid_ownership_event(&rt, &evt, src) {
                     continue;
                 }
                 if is_direct_host_relay {
@@ -22237,6 +22277,12 @@ fn motion_delay_ms(direct: bool, buffered: usize, interval: f32, jitter: f32, ba
 mod tests {
     use super::*;
 
+    // Wait for delivery, not for an assumed Windows thread wakeup interval.
+    fn wait_for_datagrams(count: usize) {
+        let rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
+        rt.transport.as_ref().expect("active UDP worker").wait_for_input(count);
+    }
+
     #[test]
     fn fast_playout_requires_stable_direct_stream() {
         assert_eq!(motion_delay_ms(true, 4, 16.7, 1.0, 60, 120), 40);
@@ -22247,7 +22293,7 @@ mod tests {
     }
 
     #[test]
-    fn coop_packet_roundtrip_world_to_screen_and_ipv6_loopback_exchange() {
+    fn coop_packet_roundtrip_world_to_screen_and_loopback_exchange() {
         let _guard = crate::TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _ = leave_lobby();
         assert!(!is_active());
@@ -22317,7 +22363,7 @@ mod tests {
             .is_none()
         );
 
-        // 3. Real IPv6 [::1] loopback UDP packet exchange (Host + Loopback Test Peer) on ephemeral port 0!
+        // Real UDP exchange with the in-game loopback test peer on an ephemeral port.
         let (bind_str, bound_port) = host_lobby_ephemeral("HostP1").expect("host lobby");
         assert!(is_active());
         assert!(bound_port > 0);
@@ -22337,7 +22383,7 @@ mod tests {
                     break;
                 }
             }
-            assert!(seen, "expected real IPv6 [::1] loopback peer packet");
+            assert!(seen, "expected real UDP loopback peer packet");
             update_camera_cache(
                 [100.0, 185.0, 11.0],
                 [1.0, 0.0, 0.0],
@@ -23850,9 +23896,8 @@ mod tests {
         //    1:1 onto the actual rendered `v_ptr`/`p_ptr` even when stale network `interp_veh_pos` drifts left!
         let bind_str = host_lobby(0, "AnchorHost").expect("host lobby");
         let port: u16 = bind_str.rsplit(':').next().unwrap().parse().unwrap();
-        let peer_sock = UdpSocket::bind(SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)))
-            .expect("peer sock");
-        let target_addr = SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0));
+        let peer_sock = UdpSocket::bind("127.0.0.1:0").expect("peer sock");
+        let target_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let pid = 0x5544_3322;
         // Network `interp_veh_pos` is on the LEFT (`x = 95.0`), while actual rendered `v_ptr` sits on the RIGHT (`x = 105.0`).
         let pkt = CoopPacket {
@@ -24163,7 +24208,7 @@ mod tests {
         assert_eq!(joined_code, eu_code.format_string());
         assert_eq!(status().relay_addr, eu_srv.local_addr().to_string());
 
-        // 4. Direct-UDP 2-packet promotion + seamless <2.5s failover back to relay!
+        // 4. Relay bootstrap, direct round-trip check and failover without despawn.
         let my_sock_port = {
             let rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
             rt.bind_port
@@ -24178,13 +24223,25 @@ mod tests {
             pos: [105.0, 200.0, 10.0],
             seq: 1,
             tx_stamp_ms: 1000,
+            room_code: eu_code,
             ..CoopPacket::default()
         };
-        // Send 1 direct packet -> streak=1 (not yet promoted); 2nd direct packet -> promoted to Direct P2P!
+        let bootstrap = RelayMessage::RelayForward {
+            room_code: eu_code,
+            sender_peer_id: host_s1.peer_id,
+            target_peer_id: 0,
+            payload: host_s1.encode().to_vec(),
+        };
+        eu_host_sock.send_to(&bootstrap.encode(), eu_srv.local_addr()).unwrap();
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(5));
+            if !tick_network_and_peers(&local).peers.is_empty() { break; }
+        }
+        assert_eq!(transport_summary().relayed_peers, 1);
         let _ = eu_host_sock.send_to(&host_s1.encode(), my_direct_dst);
         std::thread::sleep(Duration::from_millis(12));
         let _ = tick_network_and_peers(&local);
-        assert_eq!(transport_summary().direct_peers, 0, "1st direct pkt must wait for 2-pkt streak");
+        assert_eq!(transport_summary().direct_peers, 0);
 
         let host_s2 = CoopPacket {
             seq: 2,
@@ -24194,7 +24251,17 @@ mod tests {
         let _ = eu_host_sock.send_to(&host_s2.encode(), my_direct_dst);
         std::thread::sleep(Duration::from_millis(12));
         let _ = tick_network_and_peers(&local);
-        assert_eq!(transport_summary().direct_peers, 1, "2nd direct pkt promotes peer to Direct P2P");
+        assert_eq!(transport_summary().direct_peers, 0, "two packets cannot prove the return path");
+        let (nonce, client_ms) = loop {
+            let n = eu_host_sock.recv(&mut rbuf).expect("direct path challenge");
+            if let Some(RelayMessage::Ping { nonce, client_ms }) = RelayMessage::decode(&rbuf[..n]) {
+                break (nonce, client_ms);
+            }
+        };
+        eu_host_sock.send_to(&RelayMessage::Pong { nonce, client_ms }.encode(), my_direct_dst).unwrap();
+        std::thread::sleep(Duration::from_millis(12));
+        let _ = tick_network_and_peers(&local);
+        assert_eq!(transport_summary().direct_peers, 1, "verified direct path");
         assert!(transport_summary().link_badge.contains("Direct P2P"));
 
         // Age `last_direct_rx` past 2.5 s -> seamlessly demotes back to Relay with ZERO disconnect/despawn!
@@ -27988,7 +28055,7 @@ mod tests {
             },
         };
         fake_host.send_to(&ev_start.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let g_start = tick_network_and_peers(&local);
         assert!(matches!(
             g_start.cutscene_cmd,
@@ -27996,7 +28063,7 @@ mod tests {
         ));
         // Retransmit of same Start is deduplicated (does NOT restart Guest's cutscene!).
         fake_host.send_to(&ev_start.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let g_dup = tick_network_and_peers(&local);
         assert!(g_dup.cutscene_cmd.is_none(), "duplicate CutsceneStart must be deduplicated");
 
@@ -28008,7 +28075,7 @@ mod tests {
             },
         };
         fake_host.send_to(&ev_sync.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let g_sync = tick_network_and_peers(&local);
         assert_eq!(
             g_sync.cutscene_cmd,
@@ -28025,7 +28092,7 @@ mod tests {
             },
         };
         fake_host.send_to(&ev_end.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let g_end = tick_network_and_peers(&local);
         assert_eq!(
             g_end.cutscene_cmd,
@@ -28259,7 +28326,7 @@ mod tests {
             ..CoopPacket::default()
         };
         guest_sock.send_to(&guest_pkt.encode(), host_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
 
         let local_host = LocalPlayerSnapshot {
             pos: [210.0, 300.0, 18.0],
@@ -28356,7 +28423,7 @@ mod tests {
         guest_sock.send_to(&rx_gun.encode(), host_sa).unwrap();
         guest_sock.send_to(&rx_gun.encode(), host_sa).unwrap(); // dup within 35ms -> filtered!
         guest_sock.send_to(&rx_exp.encode(), host_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(3);
         let act_c = tick_network_and_peers(&local_host);
         assert_eq!(act_c.incoming_gunshots.len(), 1);
         assert_eq!(act_c.incoming_gunshots[0].weapon_hash, 0x05FC_3C11);
@@ -28409,7 +28476,7 @@ mod tests {
                 gsa,
             )
             .unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let act_g1 = tick_network_and_peers(&LocalPlayerSnapshot {
             pos: [100.0, 100.0, 15.0],
             ..LocalPlayerSnapshot::default()
@@ -28436,7 +28503,7 @@ mod tests {
                 gsa,
             )
             .unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let act_g2 = tick_network_and_peers(&LocalPlayerSnapshot {
             pos: [100.0, 100.0, 15.0],
             ..LocalPlayerSnapshot::default()

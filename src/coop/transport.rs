@@ -131,17 +131,35 @@ impl Transport {
         })
     }
 
+    #[cfg(test)]
+    pub(super) fn wait_for_input(&self, count: usize) {
+        let start = std::time::Instant::now();
+        while self.shared.input.lock().unwrap().0.len() < count {
+            assert!(
+                start.elapsed() < Duration::from_secs(1),
+                "missing loopback datagrams"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     pub(super) fn recv(
         &self,
         out: &mut [u8],
         main: &UdpSocket,
         paired: Option<&UdpSocket>,
     ) -> io::Result<(usize, SocketAddr, u64)> {
-        let mut input = self
-            .shared
-            .input
-            .try_lock()
-            .map_err(|_| io::ErrorKind::WouldBlock)?;
+        // A queue lock held for a nonblocking receive is not an empty queue.
+        // Retry briefly, with a hard bound so a preempted worker cannot stall rendering.
+        let mut input = self.shared.input.try_lock().or_else(|_| {
+            for _ in 0..64 {
+                std::hint::spin_loop();
+                if let Ok(q) = self.shared.input.try_lock() {
+                    return Ok(q);
+                }
+            }
+            Err(io::ErrorKind::WouldBlock)
+        })?;
         if let Some(frame) = input.0.pop_front() {
             let n = frame.data.len();
             if n > out.len() {
@@ -214,11 +232,16 @@ mod tests {
         other.send_to(b"MYCP\x03\x02hi", addr).unwrap();
         let mut buf = [0; 128];
         for _ in 0..200 {
-            if worker.recv(&mut buf, &sock, None).is_ok() {
+            if !worker.shared.input.lock().unwrap().0.is_empty() {
                 break;
             }
             thread::sleep(Duration::from_millis(2));
         }
+        assert!(
+            !worker.shared.input.lock().unwrap().0.is_empty(),
+            "worker must drain while the tick is paused"
+        );
+        worker.recv(&mut buf, &sock, None).unwrap();
         assert_eq!(&buf[..8], b"MYCP\x03\x02hi");
         assert_eq!(
             worker.enqueue(&buf[..8], other.local_addr().unwrap()),
