@@ -2,6 +2,19 @@
 
 use super::*;
 
+fn connection_progress(items: &mut Vec<MenuItem>) {
+    if crate::coop::is_connecting() {
+        let stage = crate::coop::last_connection_status();
+        let ru = crate::i18n::active_language().starts_with("ru");
+        items.push(MenuItem::tag(
+            if ru { "Подключение" } else { "Connecting" },
+            truncate_menu_label(&stage, 36),
+            &stage,
+            true,
+        ));
+    }
+}
+
 impl MenyooState {
     pub(super) fn build_coop_items(&self, sub: SubmenuId, _proxy: bool, _has_trainer: bool) -> Option<Vec<MenuItem>> {
         let mut items = Vec::with_capacity(24);
@@ -22,6 +35,7 @@ impl MenyooState {
                     String::new()
                 };
                 items.push(MenuItem::sep("---Online Co-Op---"));
+                connection_progress(&mut items);
 
                 // Live session status & contextual Story Mission bar appear cleanly at the top only when live!
                 if st.mode != crate::coop::COOP_MODE_OFF {
@@ -46,7 +60,11 @@ impl MenyooState {
                             format!("CONNECTED · {total_players}/{max_players} · {tier_badge}{net_suffix}")
                         }
                         crate::coop::COOP_MODE_CLIENT if st.peer_count == 0 => {
-                            "CONNECTING...".to_owned()
+                            if crate::i18n::active_language().starts_with("ru") {
+                                "Ждём пакет от хоста".to_owned()
+                            } else {
+                                "CONNECTING... waiting for host".to_owned()
+                            }
                         }
                         _ => {
                             format!("{story_prefix}LIVE · {total_players}/{max_players} · {tier_badge}{net_suffix}")
@@ -686,6 +704,7 @@ impl MenyooState {
                     ts.link_badge.clone()
                 };
                 items.push(MenuItem::sep("---Connection Diagnostics---"));
+                connection_progress(&mut items);
                 items.push(MenuItem::tag(
                     "Transport Tier",
                     truncate_menu_label(&tier_badge, 32),
@@ -913,6 +932,7 @@ impl MenyooState {
             SubmenuId::CoopPublicLobbies => {
                 let rooms = crate::coop::public_rooms_snapshot();
                 items.push(MenuItem::sep("---Public & LAN Lobbies---"));
+                connection_progress(&mut items);
                 items.push(MenuItem::option(
                     "Scan / Refresh Lobbies",
                     Action::CoopRefreshPublicRooms,
@@ -2097,47 +2117,11 @@ impl MenyooState {
                 }
             }
             Action::CoopCreateRoom => {
-                let relay = self.cfg.coop_relay_addr.clone();
-                match crate::coop::create_room(&relay, &self.cfg.coop_player_name) {
-                    Ok(code) => {
-                        let st = crate::coop::status();
-                        let share_text =
-                            if st.embedded_relay_active && !st.lan_ipv4_display.is_empty() {
-                                format!("{} {code}", st.lan_ipv4_display)
-                            } else {
-                                code.clone()
-                            };
-                        let copied = crate::coop::copy_text_to_clipboard(&share_text);
-                        if st.embedded_relay_active {
-                            let _ = crate::coop::write_invite_file(
-                                &self.stuff_dir,
-                                &st.lan_ipv4_display,
-                                &st.ipv6_display,
-                            );
-                        }
-                        self.push_toast(
-                            "Online Co-Op",
-                            &format!("Session {code} Ready"),
-                            &if st.embedded_relay_active {
-                                format!(
-                                    "Share {share_text}{}",
-                                    if copied { " (copied!)" } else { "!" }
-                                )
-                            } else if copied {
-                                "Invite code copied to clipboard! Share it with friends to join."
-                                    .to_owned()
-                            } else {
-                                "Session ready! Share the 6-char invite code with friends to join."
-                                    .to_owned()
-                            },
-                            Duration::from_secs(6),
-                            true,
-                        );
-                    }
-                    Err(e) => {
-                        sound::play(MenuSound::Error);
-                        self.push_toast("Online Co-Op", "Could Not Host", &e, Duration::from_secs(5), false);
-                    }
+                if !crate::coop::start_host_session_smart_async(self.cfg.coop_player_name.clone()) {
+                    self.push_toast(
+                        "Online Co-Op", "Already Connecting",
+                        &crate::coop::last_connection_status(), Duration::from_secs(3), false,
+                    );
                 }
             }
             Action::CoopStartLocalRelayAndRoom => {

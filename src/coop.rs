@@ -1595,6 +1595,7 @@ struct RemotePeer {
     kills: u32,
     deaths: u32,
     rtt_ms: u16,
+    pending_direct_ping: Option<u64>,
     joined_at: Instant,
     last_rx: Instant,
     last_tx_to_peer_ms: u64,
@@ -4092,6 +4093,15 @@ fn is_lan_or_vpn_ip(ip: IpAddr) -> bool {
     }
 }
 
+// In a fully direct room pace for the slowest measured participant.
+fn session_rtt(rt: &CoopRuntime) -> Option<u32> {
+    if rt.relay_addr.is_some() && !rt.peers.is_empty() && rt.peers.iter().all(|p| p.direct_verified) {
+        rt.peers.iter().map(|p| u32::from(p.rtt_ms)).filter(|ms| *ms > 0).max()
+    } else {
+        rt.last_rtt_ms
+    }
+}
+
 fn compute_transport_tier_badge_locked(rt: &CoopRuntime) -> String {
     if rt.mode == COOP_MODE_OFF {
         return "Offline".to_owned();
@@ -4107,7 +4117,6 @@ fn compute_transport_tier_badge_locked(rt: &CoopRuntime) -> String {
         let mut any_lan = false;
         let mut any_v6_direct = false;
         let mut any_direct = false;
-        let mut min_direct_rtt: Option<u32> = None;
         for p in &rt.peers {
             if p.direct_verified || rt.relay_addr.is_none() {
                 any_direct = true;
@@ -4116,13 +4125,12 @@ fn compute_transport_tier_badge_locked(rt: &CoopRuntime) -> String {
                 } else if p.addr.is_ipv6() {
                     any_v6_direct = true;
                 }
-                if p.rtt_ms != 0 {
-                    let v = u32::from(p.rtt_ms);
-                    min_direct_rtt = Some(min_direct_rtt.map_or(v, |cur| cur.min(v)));
-                }
             }
         }
-        let eff_rtt = min_direct_rtt.or(rt.last_rtt_ms);
+        if any_direct && rt.relay_addr.is_some() && rt.peers.iter().any(|p| !p.direct_verified) {
+            return fmt_tier("Hybrid / relay", rt.last_rtt_ms);
+        }
+        let eff_rtt = session_rtt(rt);
         if any_lan {
             return fmt_tier("LAN", eff_rtt);
         }
@@ -5014,9 +5022,7 @@ pub fn transport_summary() -> CoopTransportSummary {
                 relayed_peers += 1;
             }
         }
-        if rt.last_rtt_ms.is_some() {
-            rtt_ms = rt.last_rtt_ms;
-        }
+        rtt_ms = session_rtt(&rt);
     }
     let link_badge = if !is_active() {
         relay_region_display()
@@ -5616,6 +5622,24 @@ pub fn request_public_rooms_async(relay_addr: Option<String>) -> bool {
     std::thread::spawn(move || {
         let res = match relay_addr {
             Some(addr) if !addr.trim().is_empty() => request_public_rooms_from(&addr),
+            _ if !is_active() && relay_region() == RelayRegion::Auto
+                && explicit_custom_relay_addr().is_none() =>
+            {
+                set_public_rooms_status("Checking regional UDP reachability...".to_owned());
+                let mut result = Err(NO_RELAY_ACTIONABLE_MSG.to_owned());
+                for (region, endpoint) in ranked_relays() {
+                    if is_active() || relay_region() != RelayRegion::Auto {
+                        result = request_public_rooms();
+                        break;
+                    }
+                    result = request_public_rooms_from(&endpoint);
+                    if result.is_ok() {
+                        COOP_ACTIVE_REGION.store(region.as_u8(), Ordering::Release);
+                        break;
+                    }
+                }
+                result
+            }
             _ => request_public_rooms(),
         };
         match res {
@@ -6322,7 +6346,7 @@ fn build_scoreboard_rows_locked(rt: &CoopRuntime) -> Vec<CoopScoreboardRow> {
             platform: p.platform,
             is_local: false,
             is_host: rt.host_peer_id != 0 && p.peer_id == rt.host_peer_id,
-            rtt_ms: if p.rtt_ms != 0 {
+            rtt_ms: if p.rtt_ms != 0 || (rt.relay_addr.is_some() && p.direct_verified) {
                 p.rtt_ms
             } else {
                 rt.last_rtt_ms.unwrap_or(0).min(u32::from(u16::MAX)) as u16
@@ -6956,7 +6980,7 @@ fn build_status_from_rt(rt: &CoopRuntime) -> CoopStatus {
         relay_addr: rt.relay_display.clone(),
         embedded_relay_active: rt.embedded_relay.is_some(),
         peer_count: rt.peers.len(),
-        rtt_ms: rt.last_rtt_ms,
+        rtt_ms: session_rtt(rt),
         jitter_ms: rt.last_jitter_ms,
         packet_loss_pct,
         tx_packets: COOP_TX_PACKETS.load(Ordering::Relaxed),
@@ -13080,38 +13104,82 @@ pub fn peek_clipboard_join_hint() -> Option<String> {
     extract_strict_clipboard_join_hint(&raw)
 }
 
-/// Unified 1-click non-blocking **Host Session** async launcher (`0.00 ms` UI stall, Wave 10 4-Tier Waterfall):
-/// registers on the lowest-ping official public relay (US-East `147.224.15.4:27019` or EU-Central
-/// `130.61.47.123:27019`, or selected region/custom relay) with automatic silent embedded-relay + UPnP +
-/// NAT-PMP + STUN + IPv6 + always-on LAN v2 beacon fallback!
+fn room_progress(en: &str, ru: &str) {
+    set_conn_status(if crate::i18n::active_language().starts_with("ru") { ru } else { en });
+}
+
+// Called only on background workers. Snapshot overrides before attempting registration.
+fn ranked_relays() -> Vec<(RelayRegion, String)> {
+    let fresh = COOP_REGION_REGISTRY.lock().is_ok_and(|reg| {
+        coop_now_ms().saturating_sub(reg.last_probe_ms) < 60_000
+            && reg.probes.iter().any(|p| p.reachable)
+    });
+    let mut probes = if fresh {
+        region_probes_snapshot()
+    } else {
+        probe_regions_blocking()
+    };
+    probes.sort_by_key(|p| p.rtt_ms.unwrap_or(u32::MAX).saturating_add(u32::from(p.load_pct) / 2));
+    let registry = COOP_REGION_REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    let mut ranked: Vec<(RelayRegion, String)> = Vec::new();
+    for region in probes.iter().map(|p| p.region).chain(RelayRegion::HOSTED_REGIONS) {
+        let endpoint = registry.endpoint_for(region);
+        if !endpoint.is_empty() && !is_unhosted_default_relay_host(&endpoint)
+            && !ranked.iter().any(|(_, known)| known == &endpoint)
+        {
+            ranked.push((region, endpoint));
+        }
+    }
+    ranked
+}
+
+// DNS errors and silence permit failover. Explicit room rejections are final.
+fn host_online_room(player: &str) -> Result<String, String> {
+    if relay_region() != RelayRegion::Auto || explicit_custom_relay_addr().is_some() {
+        return create_room("", player);
+    }
+    room_progress("Measuring regional UDP RTT", "Проверка UDP по регионам");
+    let mut last = String::new();
+    let mut n = 0;
+    for (region, endpoint) in ranked_relays() {
+        let mut retry = false;
+        let result = register_room(&endpoint, player, None, &mut retry);
+        n += 1;
+        match result {
+            Ok(code) => {
+                COOP_ACTIVE_REGION.store(region.as_u8(), Ordering::Release);
+                return Ok(code);
+            }
+            Err(e) if retry => last = e,
+            Err(e) => return Err(e),
+        }
+    }
+    let msg = if crate::i18n::active_language().starts_with("ru") {
+        format!("Нет связи с узлами ({n}). {last}")
+    } else {
+        format!("No relay reached ({n} tried). {last}")
+    };
+    set_conn_error(Some(msg.clone()));
+    set_conn_status(msg.clone());
+    Err(msg)
+}
+
+/// Create an online session without silently switching to LAN.
 pub fn start_host_session_smart_async(player_name: String) -> bool {
     if COOP_CONNECTING.swap(true, Ordering::AcqRel) {
         return false;
     }
     set_conn_status("Starting session...".to_owned());
     std::thread::spawn(move || {
-        if relay_region() == RelayRegion::Auto
-            && explicit_custom_relay_addr().is_none()
-            && region_probes_snapshot().is_empty()
-        {
-            set_conn_status("Finding lowest-ping relay (US / EU)...".to_owned());
-            let _ = probe_regions_blocking();
-        }
-        let res = match create_room("", &player_name) {
-            Ok(code) => Ok((code, false)),
-            Err(_) => start_local_relay_and_create_room(&player_name).map(|(c, _)| (c, true)),
-        };
-        match res {
-            Ok((code, used_local_fallback)) => {
+        match host_online_room(&player_name) {
+            Ok(code) => {
                 let bind_port = actual_host_udp_port().unwrap_or(DEFAULT_CONFIG_RELAY_PORT);
                 spawn_background_nat_waterfall_assist(bind_port);
                 let body = if let Some(p) = embedded_relay_port() {
                     let invite = format_local_relay_share_invite(p, &code);
                     format!("Session Live (Local/LAN) — Share {invite} (copied!)")
-                } else if used_local_fallback {
-                    format!("Session Live (Local/LAN) — Code {code} copied!")
                 } else {
-                    format!("Session Live — Code {code} copied! (LAN + Direct P2P ready)")
+                    format!("Session live — invite code {code}. Waiting for players.")
                 };
                 push_async_toast("Online Co-Op".to_owned(), body);
             }
@@ -13370,23 +13438,26 @@ fn create_room_with_embedded(
     player_name: &str,
     embedded: Option<RelayServerHandle>,
 ) -> Result<String, String> {
+    register_room(relay_addr, player_name, embedded, &mut false)
+}
+
+fn register_room(
+    relay_addr: &str,
+    player_name: &str,
+    embedded: Option<RelayServerHandle>,
+    retry: &mut bool,
+) -> Result<String, String> {
     let eff_relay = if relay_addr.trim().is_empty() {
         configured_relay_addr()
     } else {
         relay_addr.trim().to_owned()
     };
-    set_conn_status(format!("Connecting to {eff_relay}..."));
+    room_progress("Resolving relay", "Поиск адреса узла");
     set_conn_error(None);
     let (norm_relay, candidates) = match resolve_relay_socket_addrs(&eff_relay) {
         Ok(res) => res,
         Err(e) => {
-            if embedded.is_none() && is_unhosted_default_relay_host(&eff_relay) {
-                tracing::info!(
-                    "[COOP] Default relay host {eff_relay} unavailable — auto-starting built-in local relay"
-                );
-                let (code_str, _) = start_local_relay_and_create_room(player_name)?;
-                return Ok(code_str);
-            }
+            *retry = embedded.is_none();
             if let Some(h) = embedded {
                 h.stop();
             }
@@ -13462,6 +13533,8 @@ fn create_room_with_embedded(
         let pkt = if dst.is_ipv6() { &req6 } else { &req4 };
         let _ = send_on_matched_pair(s4, s6, pkt, dst);
     };
+    let mut attempt = 1u32;
+    room_progress(&format!("Create: UDP {primary_sa}"), &format!("Создание: UDP {primary_sa}"));
     send_create(sock4.as_ref(), sock6.as_ref(), primary_sa);
 
     // 2500 ms deadline for WAN relays (with dual-family fallback probe at 300 ms); fast 350 ms probe on local/self IPs.
@@ -13492,6 +13565,9 @@ fn create_room_with_embedded(
         if let Some((n, src, from_v6)) =
             recv_on_matched_pair(sock4.as_ref(), sock6.as_ref(), &mut recv_buf)
         {
+            if !candidates.contains(&src) {
+                continue;
+            }
             if let Some(msg) = RelayMessage::decode(&recv_buf[..n]) {
                 match msg {
                     RelayMessage::RoomCreated {
@@ -13512,6 +13588,8 @@ fn create_room_with_embedded(
             continue;
         }
         if last_retry.elapsed() >= Duration::from_millis(250) {
+            attempt += 1;
+            room_progress(&format!("UDP {primary_sa} try {attempt}"), &format!("UDP {primary_sa} попытка {attempt}"));
             send_create(sock4.as_ref(), sock6.as_ref(), primary_sa);
             if alt_probed {
                 for &alt_sa in &candidates[1..] {
@@ -13552,6 +13630,7 @@ fn create_room_with_embedded(
         if let Some(h) = embedded {
             h.stop();
         }
+        *retry = last_err.is_none() && !is_local_target;
         let err_msg =
             last_err.unwrap_or_else(|| format_udp_timeout_error(&norm_relay, primary_sa));
         set_conn_status(err_msg.clone());
@@ -13798,11 +13877,7 @@ fn join_room_by_code_with_secret(
     } else {
         configured_relay_addr()
     };
-    set_conn_status(format!(
-        "Connecting to {} (Room {})...",
-        eff_relay,
-        room_code.format_string()
-    ));
+    room_progress("Resolving room relay", "Поиск узла комнаты");
     set_conn_error(None);
     let (norm_relay, candidates) = match resolve_relay_socket_addrs(&eff_relay) {
         Ok(res) => res,
@@ -13888,6 +13963,8 @@ fn join_room_by_code_with_secret(
         let pkt = if dst.is_ipv6() { &req6 } else { &req4 };
         let _ = send_on_matched_pair(s4, s6, pkt, dst);
     };
+    let mut attempt = 1u32;
+    room_progress("Waiting for room reply", "Ждём ответ комнаты");
     send_join(sock4.as_ref(), sock6.as_ref(), primary_sa);
 
     // 2500 ms deadline with 250 ms retries + dual-family & cross-region fan-out; snappy 600 ms on local IPs.
@@ -13911,7 +13988,8 @@ fn join_room_by_code_with_secret(
         WireAddr,
         Vec<PeerEndpoint>,
     )> = None;
-    let mut initial_room_meta: Option<(u8, u8, String)> = None;
+    let mut missing = Vec::new();
+    let mut initial_room_meta = None;
     let mut last_err: Option<String> = None;
 
     while Instant::now() < deadline {
@@ -13926,7 +14004,7 @@ fn join_room_by_code_with_secret(
         }
         if !fanout_sent
             && !fanout_relays.is_empty()
-            && start_join.elapsed() >= Duration::from_millis(300)
+            && start_join.elapsed() >= Duration::from_millis(100)
         {
             fanout_sent = true;
             for &(_, alt_sa) in &fanout_relays {
@@ -13936,14 +14014,18 @@ fn join_room_by_code_with_secret(
         if let Some((n, src, from_v6)) =
             recv_on_matched_pair(sock4.as_ref(), sock6.as_ref(), &mut recv_buf)
         {
+            if !all_bind_targets.contains(&src) {
+                continue;
+            }
             if let Some(msg) = RelayMessage::decode(&recv_buf[..n]) {
                 match msg {
                     RelayMessage::RoomJoined {
                         host_peer_id,
                         public_addr,
                         peers,
+                        room_code: rc,
                         ..
-                    } => {
+                    } if rc == room_code => {
                         let matched_region = fanout_relays
                             .iter()
                             .find(|(_, sa)| *sa == src)
@@ -13956,27 +14038,27 @@ fn join_room_by_code_with_secret(
                             public_addr,
                             peers,
                         ));
-                        // Brief bounded 25 ms drain to capture the relay's immediately-following
-                        // `SetRoomMeta` so the host's custom lobby name is live on frame 0!
-                        let meta_deadline = Instant::now() + Duration::from_millis(25);
-                        while Instant::now() < meta_deadline {
-                            if let Some((mn, _, _)) =
-                                recv_on_matched_pair(sock4.as_ref(), sock6.as_ref(), &mut recv_buf)
-                            {
-                                if let Some(RelayMessage::SetRoomMeta {
-                                    room_code: rc,
-                                    flags,
-                                    max_players,
-                                    name,
-                                    ..
-                                }) = RelayMessage::decode(&recv_buf[..mn])
-                                    && rc == room_code
-                                {
-                                    initial_room_meta = Some((flags, max_players, name));
+                        // Peek only. Never drain an early PunchSync, HELLO or state packet.
+                        let winner = if from_v6 { sock6.as_ref() } else { sock4.as_ref() };
+                        let until = Instant::now() + Duration::from_millis(25);
+                        while initial_room_meta.is_none() && Instant::now() < until {
+                            let Some(socket) = winner else { break };
+                            match socket.peek_from(&mut recv_buf) {
+                                Ok((size, addr)) => {
+                                    if canonicalize_socket_addr(addr) == src
+                                        && let Some(RelayMessage::SetRoomMeta {
+                                            room_code: key, flags, max_players, name, ..
+                                        }) = RelayMessage::decode(&recv_buf[..size])
+                                        && key == room_code
+                                    {
+                                        initial_room_meta = Some((src, flags, max_players, name));
+                                    }
                                     break;
                                 }
-                            } else {
-                                std::thread::sleep(Duration::from_millis(3));
+                                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                    std::thread::sleep(Duration::from_millis(2));
+                                }
+                                Err(_) => break,
                             }
                         }
                         break;
@@ -13988,7 +14070,7 @@ fn join_room_by_code_with_secret(
                         name,
                         ..
                     } if rc == room_code => {
-                        initial_room_meta = Some((flags, max_players, name));
+                        initial_room_meta = Some((src, flags, max_players, name));
                     }
                     RelayMessage::RoomError { code, msg } => {
                         if code == RoomErrorCode::RoomNotFound && !fanout_relays.is_empty() {
@@ -13998,7 +14080,13 @@ fn join_room_by_code_with_secret(
                                     send_join(sock4.as_ref(), sock6.as_ref(), alt_sa);
                                 }
                             }
-                            last_err = Some(format_room_error(code, &msg));
+                            if !missing.contains(&src) {
+                                missing.push(src);
+                            }
+                            if all_bind_targets.iter().all(|addr| missing.contains(addr)) {
+                                last_err = Some(format_room_error(code, &msg));
+                                break;
+                            }
                         } else {
                             if code == RoomErrorCode::Unauthorized
                                 && let Ok(mut u) = COOP_UNAUTHORIZED_JOIN_CODE.lock()
@@ -14020,6 +14108,12 @@ fn join_room_by_code_with_secret(
             continue;
         }
         if last_retry.elapsed() >= Duration::from_millis(250) {
+            attempt += 1;
+            let count = 1 + if fanout_sent { fanout_relays.len() } else { 0 };
+            room_progress(
+                &format!("Room lookup: {count} nodes, try {attempt}"),
+                &format!("Поиск: узлов {count}, попытка {attempt}"),
+            );
             send_join(sock4.as_ref(), sock6.as_ref(), primary_sa);
             if alt_probed {
                 for &alt_sa in &candidates[1..] {
@@ -14046,7 +14140,15 @@ fn join_room_by_code_with_secret(
     )) = joined
     else {
         let err_msg = last_err.unwrap_or_else(|| {
-            if is_local_target {
+            if !missing.is_empty() {
+                let replies = missing.len();
+                let total = all_bind_targets.len();
+                if crate::i18n::active_language().starts_with("ru") {
+                    format!("Комната не найдена на {replies} из {total} узлов. Остальные не ответили по UDP.")
+                } else {
+                    format!("Room not found on {replies}/{total} endpoints. No UDP reply from the rest.")
+                }
+            } else if is_local_target {
                 NO_RELAY_ACTIONABLE_MSG.to_owned()
             } else {
                 format_udp_timeout_error(&norm_relay, primary_sa)
@@ -14178,7 +14280,9 @@ fn join_room_by_code_with_secret(
     clear_session_room_meta();
     COOP_HOST_FRIENDLY_FIRE.store(false, Ordering::Release);
     COOP_HOST_FAIR_PLAY.store(false, Ordering::Release);
-    if let Some((flags, max_players, name)) = initial_room_meta {
+    if let Some((source, flags, max_players, name)) = initial_room_meta
+        && source == resolved
+    {
         apply_remote_room_meta(flags, max_players, &name);
     }
     COOP_RTT_MS.store(u32::MAX, Ordering::Relaxed);
@@ -17017,6 +17121,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     let mut relay_removed_peers: Vec<(u32, bool)> = Vec::new();
     let mut host_migrated: Option<(RoomCode, u32, u32)> = None;
     let mut direct_ping_replies: Vec<(SocketAddr, u32, u64)> = Vec::new();
+    let mut direct_samples = Vec::new();
     let mut rejoined_room: Option<u32> = None;
     let mut need_late_join_bag_push = false;
     let mut late_join_party_targets: Vec<(u32, Option<SocketAddr>)> = Vec::new();
@@ -17191,6 +17296,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                     let sample = now_ms.saturating_sub(client_ms).min(9999) as u32;
                                     rtt_samples.push(sample);
                                 }
+                                RelayMessage::Pong { nonce, client_ms }
+                                    if rt.relay_addr.is_some() && nonce == rt.ping_nonce
+                                        && direct_samples.len() < MAX_COOP_PEERS =>
+                                {
+                                    direct_samples.push((src, client_ms));
+                                }
                                 RelayMessage::PeerRemoved {
                                     peer_id, banned, ..
                                 } if from_expected_ctrl => {
@@ -17293,6 +17404,16 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         if rt.mode == COOP_MODE_HOST {
             rt.last_room_meta_tx = Some(now);
             send_room_meta_locked(&rt, !rt.peers.is_empty());
+        }
+    }
+    for (src, stamp) in direct_samples {
+        if let Some(peer) = rt.peers.iter_mut().find(|p| {
+            p.direct_verified && p.addr == src && p.pending_direct_ping == Some(stamp)
+        }) {
+            peer.pending_direct_ping = None;
+            if let Some(ms) = now_ms.checked_sub(stamp).filter(|ms| *ms < 2000) {
+                peer.rtt_ms = ms.max(1) as u16;
+            }
         }
     }
     for (ping_src, nonce, client_ms) in direct_ping_replies {
@@ -17601,7 +17722,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
 
     let mut latest_world_sync: Option<(u32, Vec<WorldSyncEntity>)> = None;
     let is_direct_host_relay = rt.mode == COOP_MODE_HOST && rt.relay_addr.is_none();
-    let mut max_arrival_jitter_ms = 0.0f32;
+    let mut arrival_jitter: Option<f32> = None;
     let mut candidate_veh_despawns: Vec<(u32, u64)> = Vec::new();
     // `v4.1.5` (P0-1): Never feed synthetic `last_tx_probe` phase-offset into `rt.net_jitter`
     // steady-state RTT/jitter! Only seed initial display RTT once on the very first direct handshake
@@ -17936,6 +18057,10 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     let mut readopted_veh_bind: Option<(u32, u64, u64)> = None;
                     let peer = &mut rt.peers[peer_idx];
                     if !via_relay {
+                        if peer.addr != src {
+                            peer.rtt_ms = 0;
+                            peer.pending_direct_ping = None;
+                        }
                         peer.addr = src;
                         peer.last_direct_rx = Some(now);
                         peer.direct_rx_streak = peer.direct_rx_streak.saturating_add(1);
@@ -18238,9 +18363,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         peer.last_state_stamp_ms = snap_stamp;
                         peer.net_jitter.set_tx_interval_ms(peer.observed_tx_ms);
                         peer.net_jitter.record_arrival_delta(transit_delta_ms);
-                        if transit_delta_ms > max_arrival_jitter_ms {
-                            max_arrival_jitter_ms = transit_delta_ms;
-                        }
+                        arrival_jitter = Some(arrival_jitter.unwrap_or(0.0).max(transit_delta_ms.abs()));
                         let ped_snap = PoseSnapshot {
                             stamp_ms: snap_stamp,
                             pos: eff_ped_pos,
@@ -18496,6 +18619,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         kills: 0,
                         deaths: 0,
                         rtt_ms: 0,
+                        pending_direct_ping: None,
                         joined_at: now,
                         last_rx: now,
                         last_tx_to_peer_ms: 0,
@@ -20258,8 +20382,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
 
     // Feed observed one-way burst arrival jitter immediately into `AdaptiveJitterEstimator`
     // so WAN relay hiccups expand playout smoothness without waiting for the 2 s ping!
-    if max_arrival_jitter_ms >= 4.0 {
-        rt.net_jitter.record_arrival_delta(max_arrival_jitter_ms);
+    // Quiet samples let the buffer recover after a spike. Idle frames are not samples.
+    if let Some(delta) = arrival_jitter {
+        rt.net_jitter.record_arrival_delta(delta);
         let jit_i = rt.net_jitter.jitter_ms().round().clamp(0.0, 9999.0) as u32;
         rt.last_jitter_ms = Some(jit_i);
         COOP_JITTER_MS.store(jit_i, Ordering::Relaxed);
@@ -21108,7 +21233,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     if local_active_now {
         rt.last_active_tx_at = Some(now);
     }
-    let rtt_now = rt.last_rtt_ms.unwrap_or(0);
+    let rtt_now = session_rtt(&rt).unwrap_or(if rt.relay_addr.is_some() { 33 } else { 0 });
     let peer_cnt = rt.peers.len();
     // Wave 10 + `v4.1.0` (`#1376` §1) LAN/Direct 60 Hz (`16 ms`) close-peer tier:
     // On `< 25 ms` LAN/Direct (`<= 4` peers, `< 50 m`), transmit at full `16 ms` (`60 Hz`, 1 pkt/frame)
@@ -21311,6 +21436,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         let mut sent_any = false;
         let has_relay = rt.relay_addr.is_some() && !rt.room_code.is_zero();
         let mut need_relay_tx = false;
+        let single_relay_target = if has_relay && rt.peers.iter().any(|p| p.direct_verified) {
+            let mut indirect = rt.peers.iter().filter(|p| !p.direct_verified);
+            indirect.next().map(|p| p.peer_id).filter(|_| indirect.next().is_none())
+        } else {
+            None
+        };
         if rt.peers.is_empty() {
             sent_any = send_raw_to_all_locked(&rt, &pkt);
         } else {
@@ -21354,7 +21485,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 let fwd = RelayMessage::RelayForward {
                     room_code: rt.room_code,
                     sender_peer_id: rt.local_peer_id,
-                    target_peer_id: 0,
+                    // In a mixed trio, don't echo the direct player's state via the relay.
+                    target_peer_id: single_relay_target.unwrap_or(0),
                     payload: pkt.to_vec(),
                 }
                 .encode();
@@ -21404,6 +21536,20 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
             }
             .encode();
             let _ = send_udp_locked(&rt, &ping, r_addr);
+            // The relay RTT is not the RTT between players after hole punching.
+            for peer in &rt.peers {
+                if peer.direct_verified {
+                    let _ = send_udp_locked(&rt, &ping, peer.addr);
+                }
+            }
+            for peer in &mut rt.peers {
+                if peer.direct_verified {
+                    if peer.pending_direct_ping.is_some() {
+                        peer.rtt_ms = 0;
+                    }
+                    peer.pending_direct_ping = Some(now_ms);
+                }
+            }
         }
 
         // Seamless < 2.5 s direct failover back to relay + 3-path background hole-punch upgrade!
@@ -21417,6 +21563,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 });
                 if stale_direct {
                     peer.direct_verified = false;
+                    peer.rtt_ms = 0;
+                    peer.pending_direct_ping = None;
                     peer.direct_rx_streak = 0;
                     peer.punch_burst_count = 0;
                     peer.last_punch_tx_ms = now_ms;
@@ -21687,17 +21835,11 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         // 10 ms LAN friend and a 150 ms WAN friend NEVER cross-pollute each other's playout delay!
         let peer_jit_ms = peer.net_jitter.jitter_ms();
         let peer_base_delay_ms = peer.net_jitter.interp_delay_u32();
-        let peer_delay_ms = if peer.direct_verified
-            && peer.observed_tx_ms <= 22.0
-            && peer_jit_ms < 6.0
-        {
-            ((peer.observed_tx_ms * 1.9 + peer_jit_ms * 2.5).round() as u32)
-                .clamp(60, peer_base_delay_ms.min(adaptive_delay_ms).clamp(60, 180))
-        } else if peer.direct_verified {
-            peer_base_delay_ms.clamp(60, 180)
-        } else {
-            peer_base_delay_ms.max(adaptive_delay_ms).clamp(60, 180)
-        };
+        let buffered = if peer.in_vehicle { peer.veh_jitter.len() } else { peer.ped_jitter.len() };
+        let peer_delay_ms = motion_delay_ms(
+            peer.direct_verified, buffered, peer.observed_tx_ms, peer_jit_ms,
+            peer_base_delay_ms, adaptive_delay_ms,
+        );
         peer.ped_jitter.set_playout_delay_ms(peer_delay_ms);
         peer.veh_jitter.set_playout_delay_ms(peer_delay_ms);
         let (evaluated_veh_pose, evaluated_ped_pose, target_vel) = if peer.in_vehicle {
@@ -22107,9 +22249,28 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     actions
 }
 
+// Only shorten the explicit monotonic sampling delay after a stable direct stream.
+fn motion_delay_ms(direct: bool, buffered: usize, interval: f32, jitter: f32, base: u32, global: u32) -> u32 {
+    if !direct {
+        return base.max(global).clamp(60, 180);
+    }
+    if buffered >= 4 && interval <= 25.0 && jitter < 6.0 {
+        return ((interval * 2.0 + jitter * 3.0).ceil() as u32).clamp(40, 60);
+    }
+    base.clamp(60, 180)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_playout_requires_stable_direct_stream() {
+        assert_eq!(motion_delay_ms(true, 4, 16.7, 1.0, 60, 120), 40);
+        assert_eq!(motion_delay_ms(true, 3, 16.7, 1.0, 60, 120), 60);
+        assert_eq!(motion_delay_ms(true, 4, 16.7, 9.0, 80, 120), 80);
+        assert_eq!(motion_delay_ms(false, 4, 16.7, 1.0, 60, 120), 120);
+    }
 
     #[test]
     fn coop_packet_roundtrip_world_to_screen_and_ipv6_loopback_exchange() {
@@ -30301,6 +30462,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             rtt_ms: 0,
+            pending_direct_ping: None,
             joined_at: now_inst,
             last_rx: now_inst,
             last_tx_to_peer_ms: 0,
