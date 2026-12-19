@@ -10,6 +10,7 @@
 //!   and runs all active trainer loops with ~10 ns idle overhead.
 
 mod boarding;
+mod world_frame;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
@@ -5486,6 +5487,10 @@ pub(crate) const fn coop_spawn_key_id32(key: u64) -> u32 {
 #[derive(Clone, Debug)]
 struct CoopWorldSyncSlot {
     jitter: crate::coop::WorldSyncJitterSlot,
+    motion_clock: world_frame::MotionClock,
+    waiting_frames: u16,
+    driver_waiting: bool,
+    active_combat: bool,
     net_id: u32,
     is_veh: bool,
     model_hash: u64,
@@ -5522,6 +5527,10 @@ impl CoopWorldSyncSlot {
         }
         Self {
             jitter,
+            motion_clock: world_frame::MotionClock::default(),
+            waiting_frames: 0,
+            driver_waiting: false,
+            active_combat: false,
             net_id: e.net_id,
             is_veh: e.is_veh,
             model_hash: e.model_hash,
@@ -96534,34 +96543,6 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         flags |= crate::coop::WS_PED_FLAG_FIRING;
                     }
                     let raw_pvel = read_entity_velocity_direct(base, rvas, pp).unwrap_or([0.0; 3]);
-                    let pvel = {
-                        let now_fd = Instant::now();
-                        let prev_sample = COOP_HOST_WS_PED_PREV_POS
-                            .try_lock()
-                            .ok()
-                            .and_then(|mut map| {
-                                map.retain(|&(_, _, t)| now_fd.saturating_duration_since(t) < Duration::from_secs(3));
-                                if let Some(entry) = map.iter_mut().find(|(id, _, _)| *id == net_id) {
-                                    let prev_p = entry.1;
-                                    let dt = now_fd.saturating_duration_since(entry.2).as_secs_f32();
-                                    entry.1 = ppos;
-                                    entry.2 = now_fd;
-                                    Some((prev_p, dt))
-                                } else {
-                                    if map.len() >= 128 {
-                                        map.remove(0);
-                                    }
-                                    map.push((net_id, ppos, now_fd));
-                                    None
-                                }
-                            });
-                        match prev_sample {
-                            Some((prev_p, dt)) => {
-                                resolve_ws_ped_velocity_with_fd_fallback(raw_pvel, Some(prev_p), ppos, dt)
-                            }
-                            None => raw_pvel,
-                        }
-                    };
                     let npc_outfit_hash = if ent_id != 0 {
                         let direct = read_active_ped_outfit_state(base, rvas, ent_id).1;
                         if direct != 0 {
@@ -96587,7 +96568,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             model_hash,
                             pos: ppos,
                             heading_deg: (-pf[0]).atan2(pf[1]).to_degrees(),
-                            vel: pvel,
+                            vel: raw_pvel,
                             flags: if is_story_companion {
                                 crate::coop::WORLD_ENT_FLAG_MISSION
                             } else {
@@ -96600,6 +96581,27 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         health_pct,
                         outfit_hash: npc_outfit_hash,
                     });
+                }
+            }
+        }
+        // One lock and one cache expiry pass per snapshot, outside all engine calls.
+        if !ws_ped_candidates.is_empty()
+            && let Ok(mut history) = COOP_HOST_WS_PED_PREV_POS.try_lock()
+        {
+            let now = Instant::now();
+            history.retain(|&(_, _, t)| now.saturating_duration_since(t) < Duration::from_secs(3));
+            for candidate in &mut ws_ped_candidates {
+                let e = &mut candidate.entity;
+                if let Some((_, pos, stamp)) = history.iter_mut().find(|row| row.0 == e.net_id) {
+                    let dt = now.saturating_duration_since(*stamp).as_secs_f32();
+                    e.vel = resolve_ws_ped_velocity_with_fd_fallback(e.vel, Some(*pos), e.pos, dt);
+                    *pos = e.pos;
+                    *stamp = now;
+                } else {
+                    if history.len() >= 128 {
+                        history.remove(0);
+                    }
+                    history.push((e.net_id, e.pos, now));
                 }
             }
         }
@@ -96892,6 +96894,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             let mut unmatched: Vec<(crate::coop::WorldNpcCombatStateCmd, Instant)> = Vec::new();
             for st in states_to_apply {
                 if let Some(slot) = ws.iter_mut().find(|s| !s.is_veh && s.net_id == st.net_ent_id) {
+                    slot.active_combat = st.flags & (crate::coop::WS_PED_FLAG_IN_COMBAT
+                        | crate::coop::WS_PED_FLAG_HOSTILE | crate::coop::WS_PED_FLAG_FIRING
+                        | crate::coop::WS_PED_FLAG_ARMED) != 0;
                     if st.outfit_hash != 0 {
                         slot.outfit_hash = st.outfit_hash;
                     }
@@ -96996,6 +97001,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             }
         }
     }
+    let mut spawn_budget = world_frame::SpawnBudget::new(tick_dt_s, connected_peer_count);
     // Continuous Priority-0 spawn retry pass for unspawned (`ent_ptr == 0`) world-sync slots:
     // Named Story companions & mission actors spawn FIRST, retrying every 6 ticks while models stream!
     if COOP_DIAG_WORLD_SYNC_ENTS.load(Ordering::Relaxed) > 0 && !spawn_and_bridge_suspended {
@@ -97007,8 +97013,11 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             })
             .unwrap_or_default();
         if let Ok(mut ws) = COOP_WORLD_SYNC_ENTS.try_lock() {
-            let mut unspawned_order: Vec<(usize, u8, f32)> = ws
-                .iter()
+            // The driver pass runs after this queue. Give it first choice occasionally
+            // when a sustained stream of missing models consumed all previous attempts.
+            let driver_turn = tick % 10 == 0 && ws.iter().any(|s| s.driver_waiting);
+            let mut unspawned_order: Vec<_> = ws
+                .iter_mut()
                 .enumerate()
                 .filter(|(_, s)| {
                     s.ent_ptr <= 0x10000
@@ -97019,51 +97028,41 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             || tick.saturating_sub(s.last_spawn_try_tick) >= 6)
                 })
                 .map(|(i, s)| {
-                    let d = (s.target_pos[0] - pos[0]).hypot(s.target_pos[1] - pos[1]);
-                    let prio = if s.is_mission { 0u8 } else { 1u8 };
-                    (i, prio, d)
+                    s.waiting_frames = s.waiting_frames.saturating_add(1);
+                    let d2 = (s.target_pos[0] - pos[0]).powi(2) + (s.target_pos[1] - pos[1]).powi(2);
+                    (i, world_frame::priority(s.is_mission, s.waiting_frames), d2)
                 })
                 .collect();
-            unspawned_order.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)));
-            let mut ped_spawns = 0usize;
-            let mut veh_reqs = 0usize;
+            unspawned_order.sort_unstable_by(|a, b| {
+                a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)).then_with(|| a.0.cmp(&b.0))
+            });
             for (idx, _, _) in unspawned_order {
-                if ped_spawns >= 2 && veh_reqs >= 2 {
+                if driver_turn || spawn_budget.exhausted() {
                     break;
                 }
-                let Some(slot) = ws.get_mut(idx) else {
+                let slot = &mut ws[idx];
+                if !spawn_budget.allows(slot.is_veh) {
                     continue;
-                };
+                }
+                slot.last_spawn_try_tick = tick;
+                slot.waiting_frames = 0;
+                let key = coop_world_sync_spawn_key(slot.net_id);
+                if slot.is_veh && (should_skip_world_sync_veh_spawn(slot.target_pos, &ws_protected_zones)
+                    || coop_veh_is_inflight(key, tick))
+                {
+                    continue;
+                }
+                let started = Instant::now();
                 if slot.is_veh {
-                    if veh_reqs >= 2 {
-                        continue;
-                    }
-                    slot.last_spawn_try_tick = tick;
-                    if !should_skip_world_sync_veh_spawn(slot.target_pos, &ws_protected_zones)
-                        && request_coop_peer_vehicle_spawn(
-                            base,
-                            rvas,
-                            coop_world_sync_spawn_key(slot.net_id),
-                            slot.model_hash,
-                            slot.target_pos,
-                            slot.last_hdg,
-                            0.0,
-                            0.0,
-                            tick,
-                        )
-                    {
-                        veh_reqs += 1;
-                    }
+                    let _ = request_coop_peer_vehicle_spawn(
+                        base, rvas, key, slot.model_hash, slot.target_pos, slot.last_hdg, 0.0, 0.0, tick,
+                    );
                 } else {
-                    if ped_spawns >= 2 {
-                        continue;
-                    }
-                    slot.last_spawn_try_tick = tick;
                     let ent_ptr = spawn_coop_peer_ped_ex(
                         base,
                         rvas,
                         ped,
-                        coop_world_sync_spawn_key(slot.net_id),
+                        key,
                         slot.model_hash,
                         slot.target_pos,
                         slot.last_hdg,
@@ -97089,9 +97088,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             slot.last_hp = 0.0;
                             slot.pending_dead = false;
                         }
-                        ped_spawns += 1;
                     }
                 }
+                spawn_budget.charge(slot.is_veh, started.elapsed());
             }
         }
     }
@@ -97270,6 +97269,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 }
             }
             for slot in ws.iter_mut() {
+                slot.driver_waiting = false;
                 if slot.ent_ptr <= 0x10000 {
                     continue;
                 }
@@ -97373,7 +97373,13 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 // `v4.1.5` (`#1611` P0-1): 4-slot Hermite `WorldSyncJitterSlot` smoothing eliminates 10 Hz
                 // step jitter on moving NPC cars & pedestrians, falling back cleanly to dead-reckoning!
                 let elapsed_s = now_ws.saturating_duration_since(slot.last_rx_instant).as_secs_f32();
-                let jitter_sample = slot.jitter.sample_monotonic(now_ws_ms32, 110);
+                let background = !slot.is_mission && !slot.active_combat
+                    && slot.ent_ptr != local_veh
+                    && slot.veh_flags & !crate::coop::WORLD_ENT_FLAG_HAS_DRIVER == 0
+                    && (slot.target_pos[0] - pos[0]).powi(2) + (slot.target_pos[1] - pos[1]).powi(2) > 75.0 * 75.0
+                    && slot.last_disp_speed <= 4.0
+                    && slot.last_vel.iter().map(|v| v * v).sum::<f32>() <= 16.0;
+                let jitter_sample = slot.jitter.sample_world_motion(now_ws_ms32, background);
                 let (pred_pos, pred_hdg, pred_vel) = if let Some(ev) = jitter_sample {
                     (ev.pos, ev.yaw_deg, ev.vel)
                 } else {
@@ -97388,6 +97394,12 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         slot.last_vel,
                     )
                 };
+                // Only pace background movement. Flags, local damage, ownership and per-frame
+                // ped reset flags below must still run, including on skipped motion frames.
+                let distant = background && slot.last_rx_instant != now_ws
+                    && tick.saturating_sub(slot.spawned_at_tick) > 10
+                    && (pred_pos[0] - pos[0]).powi(2) + (pred_pos[1] - pos[1]).powi(2) > 75.0 * 75.0
+                    && pred_vel.iter().map(|v| v * v).sum::<f32>() <= 16.0;
                 // `#1127`: Skip snaps onto protected player/exited cars or within 2.5 m of another car!
                 if slot.is_veh {
                     if should_skip_world_sync_veh_spawn(pred_pos, &ws_protected_zones) {
@@ -97499,8 +97511,13 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         && vd2 <= 75.0 * 75.0
                         && tick.saturating_sub(COOP_WS_LAST_DRIVER_SPAWN_TICK.load(Ordering::Relaxed)) >= 10
                         && read_veh_driver_ped_safe(base, rvas, slot.ent_ptr).is_none()
+                    {
+                        slot.driver_waiting = true;
+                    }
+                    if slot.driver_waiting && spawn_budget.allows(false)
                         && coop_ped_pool_has_headroom(base, rvas, 12)
                     {
+                        slot.driver_waiting = false;
                         let mut orphaned_veh_ptrs: Vec<u64> = Vec::new();
                         let (already_tracked, driver_count) = COOP_WS_DRIVER_PEDS
                             .try_lock()
@@ -97533,6 +97550,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             );
                         }
                         if !already_tracked && driver_count < 16 {
+                            let started = Instant::now();
                             let is_cop = (slot.veh_flags & crate::coop::WORLD_ENT_FLAG_COP_DRIVER) != 0;
                             let drv_model = pick_loaded_world_sync_driver_model(
                                 base,
@@ -97579,8 +97597,11 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                                     }
                                 }
                             }
+                            spawn_budget.charge(false, started.elapsed());
                         }
                     }
+                    let Some(tick_dt_s) = slot.motion_clock.step(slot.net_id, now_ws_ms32, tick_dt_s, distant)
+                    else { continue };
                     // Preserve real suspension pitch & roll on slopes/ramps instead of flattening to `0.0, 0.0`!
                     let (cur_pos_opt, keep_pitch, keep_roll, yaw_err_deg) =
                         if let Some((cr, cf, cu, cp)) =
@@ -97676,6 +97697,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     // `v4.1.5` (#1606 #3): Drive moving world-sync NPCs through real animated
                     // `TASK_GO_STRAIGHT_TO_COORD` via isolated `COOP_WS_NPC_LOCO_STATE`!
                     apply_coop_ped_clone_reset_flags(base, rvas, slot.ent_ptr);
+                    let Some(tick_dt_s) = slot.motion_clock.step(slot.net_id, now_ws_ms32, tick_dt_s, distant)
+                    else { continue };
                     if !drive_world_sync_npc_locomotion(
                         base,
                         rvas,

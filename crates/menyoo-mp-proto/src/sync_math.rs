@@ -899,6 +899,13 @@ impl WorldSyncJitterSlot {
         });
     }
 
+    /// A distant slow mover can miss one 250 ms update. Bound prediction to 400 ms
+    /// (at most 1.6 m at 4 m/s), returning to normal as soon as it approaches.
+    pub fn sample_world_motion(&mut self, now_ms: u32, distant: bool) -> Option<EvaluatedPose> {
+        self.buffer.set_max_extrapolation_ms(if distant { 400 } else { 220 });
+        self.sample_monotonic(now_ms, 110)
+    }
+
     #[inline]
     pub fn sample_monotonic(&mut self, now_ms: u32, delay_ms: u32) -> Option<EvaluatedPose> {
         self.buffer.sample_monotonic(now_ms, delay_ms.clamp(60, 200))
@@ -1420,6 +1427,56 @@ struct WorldSyncDeltaEntry {
     vel: [f32; 3],
     flags: u8,
     last_tx_ms: u32,
+    motion_pair: bool,
+}
+
+/// Optional host policy. The default wire protocol and timing for existing callers are unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorldSyncCadence {
+    Normal,
+    Parked,
+    Distant,
+}
+
+impl WorldSyncDeltaEntry {
+    fn due(&self, e: &WorldSyncEntity, now: u32, keepalive: u32, cadence: WorldSyncCadence) -> bool {
+        if self.model_hash != e.model_hash || self.flags != e.flags {
+            return true;
+        }
+        let elapsed = now.wrapping_sub(self.last_tx_ms);
+        let parked = cadence == WorldSyncCadence::Parked;
+        // A single missed heartbeat must still fit inside the shortest guest TTL (2500 ms).
+        let refresh = if parked && keepalive == WORLD_SYNC_DEFAULT_KEEPALIVE_MS {
+            800 + (e.net_id % 3) * 50
+        } else {
+            keepalive
+        };
+        if refresh > 0 && elapsed >= refresh {
+            return true;
+        }
+        // A gentle start or stop can be smaller than the normal velocity threshold.
+        if cadence != WorldSyncCadence::Normal
+            && (vec3_dot(self.vel, self.vel) < 0.01) != (vec3_dot(e.vel, e.vel) < 0.01)
+        {
+            return true;
+        }
+        let turn = shortest_angle_delta_deg(self.heading_deg, e.heading_deg).abs();
+        if turn >= WORLD_SYNC_DELTA_HDG_DEG || vec3_dist(self.vel, e.vel) >= WORLD_SYNC_DELTA_VEL_MPS {
+            return true;
+        }
+        let threshold = if e.is_veh { WORLD_SYNC_DELTA_POS_M } else { WORLD_SYNC_PED_DELTA_POS_M };
+        let distance = vec3_dist(self.pos, e.pos);
+        if distance < threshold {
+            return false;
+        }
+        if !self.motion_pair || cadence != WorldSyncCadence::Distant || elapsed >= 180 {
+            return true;
+        }
+        // Defer only predictable motion, relative to the last transmitted pose. Never
+        // advance the baseline on a skipped sample or defer a correction after a stop.
+        let predicted = vec3_add(self.pos, vec3_scale(self.vel, elapsed as f32 * 0.001));
+        vec3_dist(predicted, e.pos) >= threshold
+    }
 }
 
 /// Host-side delta/change-gating filter for `PKT_WORLD_SYNC` traffic & NPCs.
@@ -1515,6 +1572,19 @@ impl WorldSyncDeltaFilter {
         npc_cap: usize,
         now_ms: u32,
     ) -> Option<(Vec<WorldSyncEntity>, Vec<WorldSyncEntity>)> {
+        self.filter_delta_with_cadence(vehs, peds, veh_cap, npc_cap, now_ms, |_| WorldSyncCadence::Normal)
+    }
+
+    /// Apply cadence after prioritization so a deferred item keeps its slot and delta history.
+    pub fn filter_delta_with_cadence(
+        &mut self,
+        vehs: &[WorldSyncEntity],
+        peds: &[WorldSyncEntity],
+        veh_cap: usize,
+        npc_cap: usize,
+        now_ms: u32,
+        cadence: impl Fn(&WorldSyncEntity) -> WorldSyncCadence,
+    ) -> Option<(Vec<WorldSyncEntity>, Vec<WorldSyncEntity>)> {
         // Deduplicate & strictly prioritize `WORLD_ENT_FLAG_MISSION` vehicles/peds ahead of ambient!
         let max_vehs = veh_cap.min(crate::mycp::WORLD_SYNC_MAX_VEHS);
         let mut all_vehs: Vec<WorldSyncEntity> = Vec::with_capacity(vehs.len());
@@ -1569,20 +1639,11 @@ impl WorldSyncDeltaFilter {
                 .iter_mut()
                 .find(|x| x.is_veh == e.is_veh && x.net_id == e.net_id)
             {
-                let pos_thresh = if e.is_veh {
-                    WORLD_SYNC_DELTA_POS_M
-                } else {
-                    WORLD_SYNC_PED_DELTA_POS_M
-                };
-                let moved = prev.model_hash != e.model_hash
-                    || prev.flags != e.flags
-                    || vec3_dist(prev.pos, e.pos) >= pos_thresh
-                    || shortest_angle_delta_deg(prev.heading_deg, e.heading_deg).abs()
-                        >= WORLD_SYNC_DELTA_HDG_DEG
-                    || vec3_dist(prev.vel, e.vel) >= WORLD_SYNC_DELTA_VEL_MPS
-                    || (self.keepalive_ms > 0
-                        && now_ms.wrapping_sub(prev.last_tx_ms) >= self.keepalive_ms);
+                let moved = prev.due(e, now_ms, self.keepalive_ms, cadence(e));
                 if moved {
+                    // A fresh guest needs two samples before it can interpolate or extrapolate.
+                    prev.motion_pair = prev.model_hash == e.model_hash && prev.flags == e.flags
+                        && now_ms.wrapping_sub(prev.last_tx_ms) <= 300;
                     prev.model_hash = e.model_hash;
                     prev.pos = e.pos;
                     prev.heading_deg = e.heading_deg;
@@ -1601,6 +1662,7 @@ impl WorldSyncDeltaFilter {
                     vel: e.vel,
                     flags: e.flags,
                     last_tx_ms: now_ms,
+                    motion_pair: false,
                 });
                 true
             };

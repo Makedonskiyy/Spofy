@@ -599,6 +599,9 @@ pub struct WorldSyncJitterSlot {
 }
 
 impl WorldSyncJitterSlot {
+    pub fn sample_world_motion(&mut self, _now_ms: u32, _distant: bool) -> Option<EvaluatedPose> {
+        None
+    }
     #[inline(always)]
     pub const fn new() -> Self {
         Self {

@@ -15,6 +15,42 @@ pub(super) fn world_scan_interval_ms(rtt: Option<u32>) -> u64 {
     world_interval_ms(rtt).max(100)
 }
 
+/// A shared world delta may slow down only when *every* observer is far away.
+pub(super) fn world_cadence(
+    e: &super::WorldSyncEntity,
+    observers: &[[f32; 3]],
+    candidates: &[super::WorldSyncPedCandidate],
+    rtt: Option<u32>,
+) -> menyoo_mp_proto::WorldSyncCadence {
+    use menyoo_mp_proto::WorldSyncCadence::{Distant, Normal, Parked};
+    if e.flags & !super::WORLD_ENT_FLAG_HAS_DRIVER != 0 || e.is_mission() {
+        return Normal;
+    }
+    let speed2 = e.vel.iter().map(|v| v * v).sum::<f32>();
+    if e.is_veh && !e.has_driver() && speed2 < 0.01 {
+        return Parked;
+    }
+    if rtt.is_some_and(|ms| ms >= 150)
+        || !(0.01..=16.0).contains(&speed2)
+        || observers.is_empty()
+        || !observers.iter().all(|p| {
+            let dx = p[0] - e.pos[0];
+            let dy = p[1] - e.pos[1];
+            dx * dx + dy * dy > 75.0 * 75.0
+        })
+    {
+        return Normal;
+    }
+    if !e.is_veh
+        && candidates.iter().any(|c| {
+            c.entity.net_id == e.net_id && (c.flags != 0 || c.weapon_hash != 0 || c.health_pct == 0)
+        })
+    {
+        return Normal;
+    }
+    Distant
+}
+
 pub(super) fn interval(distance: f32, direct_rtt: Option<u32>, jitter: f32, peers: usize) -> u64 {
     let fast = distance < 50.0 && direct_rtt.is_some_and(|rtt| rtt < 25) && peers <= 4;
     let tier = if fast {
@@ -59,13 +95,20 @@ pub(super) fn rotate_window(cursor: &mut usize, len: usize, budget: usize) -> us
 }
 
 #[cfg(test)]
+mod world_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn world_scans_wait_for_the_send_window() {
         for (rtt, interval) in [
-            (None, 95), (Some(79), 95), (Some(80), 125),
-            (Some(120), 125), (Some(149), 125), (Some(150), 150),
+            (None, 95),
+            (Some(79), 95),
+            (Some(80), 125),
+            (Some(120), 125),
+            (Some(149), 125),
+            (Some(150), 150),
         ] {
             assert_eq!(world_interval_ms(rtt), interval);
             for fps in [30, 60, 120, 144] {

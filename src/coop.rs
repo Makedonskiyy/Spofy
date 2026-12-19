@@ -9657,6 +9657,8 @@ pub fn proximity_world_sync_midpoint(local_pos: [f32; 3]) -> Option<[f32; 3]> {
             (local_pos[2] + pp[2]) * 0.5,
         ])
     } else {
+        // Re-entry after an empty bubble needs a full keyframe, including parked cars.
+        rt.ws_close_peers.clear();
         rt.world_sync_active = false;
         COOP_WORLD_SYNC_ACTIVE.store(false, Ordering::Release);
         None
@@ -9973,6 +9975,8 @@ fn submit_host_world_sync_inner(
     let mut close_peer_ids: Vec<u32> = Vec::new();
     let mut close_direct_addrs: Vec<SocketAddr> = Vec::new();
     let mut close_relayed_ids: Vec<u32> = Vec::new();
+    let mut observers = Vec::with_capacity(rt.peers.len() + 1);
+    observers.push(local_pos);
     for peer in &rt.peers {
         if !peer.has_valid_pose {
             continue;
@@ -9987,6 +9991,7 @@ fn submit_host_world_sync_inner(
             + (pp[2] - local_pos[2]).powi(2);
         if schedule::relevant(d2, max_d, rt.ws_close_peers.contains(&peer.peer_id)) {
             close_peer_ids.push(peer.peer_id);
+            observers.push(pp);
             if rt.relay_addr.is_some() && !peer.direct_verified {
                 close_relayed_ids.push(peer.peer_id);
             } else if !close_direct_addrs.contains(&peer.addr) {
@@ -10045,9 +10050,11 @@ fn submit_host_world_sync_inner(
         effective_npc_sync_cap()
     };
     let now_ms = now_ms_u64 as u32;
-    let delta_opt = rt
-        .ws_delta
-        .filter_delta_with_caps(&safe_vehs, eff_peds, veh_cap, npc_cap, now_ms);
+    let rtt = rt.last_rtt_ms;
+    let delta_opt = rt.ws_delta.filter_delta_with_cadence(
+        &safe_vehs, eff_peds, veh_cap, npc_cap, now_ms,
+        |e| schedule::world_cadence(e, &observers, combat_candidates, rtt),
+    );
     let delta_skipped = delta_opt.is_none();
 
     let mut sent_any = false;
@@ -16847,13 +16854,14 @@ fn discrete_local_tx_sig(
 fn world_sync_list_digest(ents: &[WorldSyncEntity]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ (ents.len() as u64);
     for e in ents {
-        let qx = (e.pos[0] * 10.0).round() as i32 as u32;
-        let qy = (e.pos[1] * 10.0).round() as i32 as u32;
-        let qz = (e.pos[2] * 10.0).round() as i32 as u32;
+        // Positions arrive as f32. Rounding to 10 cm here could eat a valid 6 cm ped delta.
+        let [qx, qy, qz] = e.pos.map(f32::to_bits);
         let qh = (e.heading_deg * 2.0).round() as i32 as u32;
         for v in [
             u64::from(e.net_id),
-            u64::from(e.is_veh),
+            u64::from(e.is_veh) | (u64::from(e.flags) << 8),
+            (u64::from(e.vel[0].to_bits()) << 32) | u64::from(e.vel[1].to_bits()),
+            u64::from(e.vel[2].to_bits()),
             e.model_hash,
             (u64::from(qx) << 32) | u64::from(qy),
             (u64::from(qz) << 32) | u64::from(qh),
