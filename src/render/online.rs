@@ -1,6 +1,8 @@
 //! Online overlay. All layout values are in 1080p logical canvas units.
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "coop")]
+mod driver_prompt;
 
 use super::*;
 use crate::{config::MenyooConfig, coop::*};

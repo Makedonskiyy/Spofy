@@ -172,7 +172,7 @@ pub fn secret(kind: TextPromptKind, body: &str) -> bool {
 }
 impl MenyooState {
     pub fn online_open(&self) -> bool {
-        self.is_open && PAGES.contains(&self.current_sub)
+        self.is_open && !self.driver_focused() && PAGES.contains(&self.current_sub)
     }
     pub fn overlay_aspect_safe(&self) -> bool {
         self.cfg.aspect_safe_ui && !self.online_open()

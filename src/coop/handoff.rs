@@ -231,24 +231,141 @@ pub(crate) fn command(id: u32) -> Option<u64> {
     available(&rt, id, coop_now_ms())
 }
 
+pub(super) static INVITED: AtomicBool = AtomicBool::new(false);
+
+// Keep the choice tied to the exact session, seat and vehicle that the user saw.
+#[derive(Clone, Debug)]
+pub(crate) struct Choice {
+    pending: Pending,
+    pub name: String,
+    pub multiple: bool,
+}
+impl Choice {
+    pub fn incoming(&self) -> bool {
+        self.pending.phase == Phase::Invited
+    }
+    fn id(&self) -> u32 {
+        if self.incoming() {
+            self.pending.h.driver
+        } else {
+            self.pending.h.passenger
+        }
+    }
+    fn valid(&self, rt: &CoopRuntime, now: u64) -> bool {
+        if self.incoming() {
+            rt.handoff == Some(self.pending)
+                && now < self.pending.expires
+                && still_seated(rt, self.pending, now)
+        } else {
+            rt.handoff.is_none()
+                && now < self.pending.expires
+                && still_seated(rt, self.pending, now)
+        }
+    }
+    pub fn current(&self) -> bool {
+        is_active()
+            && COOP_RUNTIME
+                .try_lock()
+                .map_or(true, |rt| self.valid(&rt, coop_now_ms()))
+    }
+}
+
+pub(crate) fn has_invite() -> bool {
+    is_active() && INVITED.load(Ordering::Acquire)
+}
+
+pub(crate) fn choose(previous: Option<&Choice>, dir: i32) -> Option<Choice> {
+    if !is_active() {
+        return None;
+    }
+    let rt = COOP_RUNTIME.try_lock().ok()?;
+    let now = coop_now_ms();
+    if let Some(p) = rt.handoff {
+        if previous.is_some()
+            || p.phase != Phase::Invited
+            || now >= p.expires
+            || !still_seated(&rt, p, now)
+        {
+            return None;
+        }
+        return Some(Choice {
+            pending: p,
+            name: other(&rt, p.h.driver)?.name.clone(),
+            multiple: false,
+        });
+    }
+    if rt.local_seat_idx != 0 || previous.is_some_and(|p| p.incoming() || !p.valid(&rt, now)) {
+        return None;
+    }
+    let mut seats: Vec<_> = rt
+        .peers
+        .iter()
+        .filter_map(|p| offer(&rt, p.peer_id, 1, now))
+        .collect();
+    seats.sort_unstable_by_key(|p| (p.h.seat, p.h.passenger));
+    let idx = if let Some(prev) = previous {
+        let start = seats.iter().position(|p| p.h.passenger == prev.id())?;
+        (start as i32 + dir).rem_euclid(seats.len() as i32) as usize
+    } else {
+        0
+    };
+    let p = *seats.get(idx)?;
+    Some(Choice {
+        pending: p,
+        name: other(&rt, p.h.passenger)?.name.clone(),
+        multiple: seats.len() > 1,
+    })
+}
+
+pub(crate) fn respond(choice: &Choice, yes: bool) -> bool {
+    let Ok(mut rt) = COOP_RUNTIME.try_lock() else {
+        return false;
+    };
+    let now = coop_now_ms();
+    if !choice.valid(&rt, now) {
+        return true;
+    }
+    if yes {
+        request_locked(
+            &mut rt,
+            choice.id(),
+            if choice.incoming() {
+                choice.pending.h.token
+            } else {
+                0
+            },
+            now,
+        );
+    } else if choice.incoming() {
+        rt.handoff = None;
+        INVITED.store(false, Ordering::Release);
+        send(&mut rt, choice.pending.h, Step::Abort, now);
+    }
+    true
+}
+
 pub(crate) fn request(id: u32, token: u64) {
     let Ok(mut rt) = COOP_RUNTIME.try_lock() else {
         return;
     };
-    let now = coop_now_ms();
-    if available(&rt, id, now) != Some(token) {
+    request_locked(&mut rt, id, token, coop_now_ms());
+}
+
+fn request_locked(rt: &mut CoopRuntime, id: u32, token: u64, now: u64) {
+    if available(rt, id, now) != Some(token) {
         notify("Запрос устарел", "Offer no longer available");
         return;
     }
     if let Some(mut p) = rt.handoff {
+        INVITED.store(false, Ordering::Release);
         p.phase = Phase::Accepted;
         p.expires = now + COMMIT_MS;
         rt.handoff = Some(p);
-        send(&mut rt, p.h, Step::Accept, now);
+        send(rt, p.h, Step::Accept, now);
         notify("Ожидаем передачу управления", "Waiting for control");
-    } else if let Some(p) = offer(&rt, id, NEXT_TOKEN.fetch_add(1, Ordering::Relaxed), now) {
+    } else if let Some(p) = offer(rt, id, NEXT_TOKEN.fetch_add(1, Ordering::Relaxed), now) {
         rt.handoff = Some(p);
-        send(&mut rt, p.h, Step::Offer, now);
+        send(rt, p.h, Step::Offer, now);
         notify(
             "Предложение отправлено на 15 секунд",
             "Control offered for 15 seconds",
@@ -313,6 +430,7 @@ pub(super) fn receive(rt: &mut CoopRuntime, h: Ticket, step: Step, now: u64) {
     if let Some(p) = rt.handoff {
         rt.handoff = p.transition(h, step, now);
         if rt.handoff.is_none() {
+            INVITED.store(false, Ordering::Release);
             if step == Step::Done {
                 notify("Управление передано", "Control transferred");
             } else {
@@ -320,13 +438,12 @@ pub(super) fn receive(rt: &mut CoopRuntime, h: Ticket, step: Step, now: u64) {
             }
         }
     } else if step == Step::Offer
+        && rt.last_invite != Some(h)
         && let Some(p) = invite(rt, h, now, false)
     {
         rt.handoff = Some(p);
-        notify(
-            "Водитель предлагает управление. Игроки → водитель → Принять управление",
-            "Control offered. Players → driver → Accept control",
-        );
+        rt.last_invite = Some(h);
+        INVITED.store(true, Ordering::Release);
     }
 }
 
@@ -403,6 +520,7 @@ pub(crate) fn drive(vehicle: u64, swap: impl FnOnce(u64, i8, bool) -> bool) {
         p.phase = Phase::Restore;
     } else if p.vehicle != vehicle || now >= p.expires || !still_seated(&rt, p, now) {
         rt.handoff = None;
+        INVITED.store(false, Ordering::Release);
         send(&mut rt, h, Step::Abort, now);
         notify("Обмен отменён", "Seat swap cancelled");
         return;
@@ -583,7 +701,46 @@ mod tests {
         assert_eq!(command(HOST), Some(h.token));
         request(HOST, h.token + 1);
         assert_eq!(command(HOST), Some(h.token));
-        request(HOST, h.token);
+        let mut menu = crate::menu::MenyooState::new_in_dir(
+            std::env::temp_dir().join("menyoo-driver-ui-test"),
+        );
+        let mut timer = crate::PressTimer::new_const();
+        let sync = AtomicBool::new(true);
+        // An existing input at the time of opening must be released first.
+        for (open, confirm) in [(true, true), (false, true), (false, false)] {
+            timer.step(
+                open, false, false, false, false, confirm, false, true, &sync, &mut menu,
+            );
+            assert!(menu.driver_focused());
+            assert_eq!(command(HOST), Some(h.token));
+        }
+        timer.step(
+            false, false, false, false, false, false, true, true, &sync, &mut menu,
+        );
+        assert!(!menu.is_open && !has_invite());
+        receive(
+            &mut COOP_RUNTIME.lock().unwrap(),
+            h,
+            Step::Offer,
+            coop_now_ms(),
+        );
+        assert_eq!(
+            command(HOST),
+            None,
+            "repeat must not reopen a declined prompt"
+        );
+        let h = Ticket { token: 101, ..h };
+        receive(
+            &mut COOP_RUNTIME.lock().unwrap(),
+            h,
+            Step::Offer,
+            coop_now_ms(),
+        );
+        assert!(has_invite());
+        menu.toggle_open(false);
+        assert!(menu.driver_focused());
+        menu.driver_response(true, false);
+        assert!(!menu.is_open && !has_invite());
         drive(PTR, |_, _, _| panic!("requires grant"));
         // Release and a passenger state can beat the Grant over UDP.
         host.send_to(&ownership(2, 0, VEH_OWN_FLAG_RELEASE), src)
@@ -612,7 +769,10 @@ mod tests {
         assert_eq!(claim_local_vehicle_ownership(PTR, 5), h.vehicle);
         assert_eq!(ride_along_peer_id(), 0);
         assert_eq!(command(HOST), Some(0));
-        request(HOST, 0);
+        menu.toggle_open(true);
+        assert!(menu.driver_focused());
+        menu.driver_response(true, true);
+        assert!(!menu.is_open);
         let reverse = {
             let rt = COOP_RUNTIME.lock().unwrap();
             assert_eq!(rt.local_claimed_veh, Some((PTR, h.vehicle, 3)));
@@ -656,7 +816,41 @@ mod tests {
             COOP_RUNTIME.lock().unwrap().local_claimed_veh,
             Some((PTR, h.vehicle, 5))
         );
-        request(HOST, 0);
+        let third = HOST + 1;
+        let third_packet = CoopPacket {
+            kind: PKT_STATE,
+            peer_id: third,
+            seq: 1,
+            flags: FLAG_IN_VEHICLE | FLAG_PASSENGER,
+            name: "Copilot".into(),
+            seat_idx: 1,
+            ride_host_peer_id: h.passenger,
+            health_pct: 100,
+            veh_model: 42,
+            pos: local.pos,
+            veh_pos: local.veh_pos,
+            ..CoopPacket::default()
+        };
+        host.send_to(&third_packet.encode(), src).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        let _ = tick_network_and_peers(&LocalCoopFrame {
+            seat_idx: 0,
+            ride_host_peer_id: 0,
+            ..local
+        });
+        set_peer_synced_state(third, PED + 0x10000, 0, 0, 0);
+        let first = choose(None, 0).unwrap();
+        assert!(first.multiple);
+        assert_eq!(first.id(), third);
+        let second = choose(Some(&first), 1).unwrap();
+        assert_eq!(second.id(), HOST);
+        assert_eq!(choose(Some(&second), 1).unwrap().id(), third);
+        menu.toggle_open(true);
+        assert!(menu.driver_focused());
+        menu.toggle_open(true);
+        assert!(menu.is_open && !menu.driver_focused());
+        menu.close_menu();
+        assert!(respond(&second, true));
         drive(PTR + 1, |_, _, _| panic!("vehicle changed"));
         assert!(COOP_RUNTIME.lock().unwrap().handoff.is_none());
         let _ = leave_lobby();

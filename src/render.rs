@@ -4864,7 +4864,7 @@ impl MenyooRenderer {
         // (cuts open-menu `Vec<MenuItem>` + `String` heap allocations in half!).
         // Capture its exact logical bounding rect (including shadow, description bar & preview card)
         // so off-screen edge compass badges never paint over open menu rows!
-        let open_menu_rect = if state.is_open {
+        let open_menu_rect = if state.is_open && !state.driver_focused() {
             self.canvas.commit_dirty_region();
             let menu_items = state.build_items();
             self.draw_menu_panel(state, &menu_items, phase, now);
@@ -5028,6 +5028,15 @@ impl MenyooRenderer {
             self.canvas.commit_dirty_region();
         }
 
+        #[cfg(feature = "coop")]
+        if !suppress_coop_hud && let Some(prompt) = &state.driver_prompt {
+            let story = coop_hud.as_ref().is_some_and(|h|
+                h.mission_objective_feed.is_some() || h.mission_subtitle_feed.is_some());
+            self.draw_driver_prompt(state, &prompt.choice.name, prompt.choice.incoming(),
+                prompt.choice.multiple, state.driver_focused(), story,
+                now.saturating_duration_since(prompt.since).as_secs_f32());
+            self.canvas.commit_dirty_region();
+        }
         self.finish_frame(prev_rect);
     }
 

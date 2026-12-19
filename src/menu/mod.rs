@@ -5,6 +5,8 @@
 //! `MENU_BETOP = 6`, `LOOCsub`, auto-skip breaks, wrap-around scrolling), and
 //! option taxonomy follow MAFINS's original MenyooSP (GPL-3.0).
 
+#[cfg(feature = "coop")]
+mod driver_prompt;
 mod camera;
 #[cfg(feature = "coop")]
 mod coop;
@@ -3827,6 +3829,8 @@ pub struct MenyooState {
     pub stuff_dir: PathBuf,
     pub cfg: MenyooConfig,
     pub is_open: bool,
+    #[cfg(feature = "coop")]
+    pub(crate) driver_prompt: Option<driver_prompt::DriverPrompt>,
     pub first_open_done: bool,
     pub current_sub: SubmenuId,
     /// Last open submenu (`Menu::LOOCsub` in MenyooSP!).
@@ -4583,6 +4587,8 @@ impl MenyooState {
             stuff_dir,
             cfg,
             is_open: false,
+            #[cfg(feature = "coop")]
+            driver_prompt: None,
             first_open_done: false,
             current_sub: SubmenuId::MainMenu,
             looc_sub: SubmenuId::MainMenu,
@@ -5265,6 +5271,7 @@ impl MenyooState {
     }
 
     pub fn sync_bridge(&self) {
+        crate::DRIVER_RESPONSE_ACTIVE.store(self.driver_focused(), Ordering::Release);
         BRIDGE.menu_open.store(self.is_open, Ordering::Release);
         BRIDGE
             .open_vk
@@ -9270,7 +9277,7 @@ impl MenyooState {
         right_click: bool,
         wheel_delta: i32,
     ) {
-        if !self.is_open || !self.cfg.mouse_support {
+        if !self.is_open || self.driver_focused() || !self.cfg.mouse_support {
             return;
         }
         if self.online_open() {
@@ -9576,6 +9583,8 @@ impl MenyooState {
 
     /// Periodic animation tick (rainbow fader, toast expiration, world poll, speedo/heading, auto-save).
     pub fn tick_animations(&mut self, now: Instant) {
+        #[cfg(feature = "coop")]
+        self.refresh_driver_prompt(now);
         self.sync_coop_host_empty_world();
         self.sync_coop_session_exit_cleanup();
         self.sync_wardrobe_preview_cam();
@@ -10195,8 +10204,23 @@ impl MenyooState {
         self.dirty = true;
     }
 
+    pub(crate) fn driver_focused(&self) -> bool {
+        #[cfg(feature = "coop")]
+        { self.is_open && self.driver_prompt.is_some() }
+        #[cfg(not(feature = "coop"))]
+        { false }
+    }
+
     pub fn toggle_open(&mut self, via_controller: bool) {
         self.using_controller = via_controller;
+        #[cfg(feature = "coop")]
+        {
+            if self.driver_focused() {
+                self.open_menu();
+                return;
+            }
+            if !self.is_open && self.focus_driver_prompt() { return; }
+        }
         if self.is_open {
             self.close_menu();
         } else {
@@ -10205,6 +10229,8 @@ impl MenyooState {
     }
 
     pub fn open_menu(&mut self) {
+        #[cfg(feature = "coop")]
+        { self.driver_prompt = None; }
         self.panel = Default::default();
         self.is_open = true;
         self.pending_confirm = None;
@@ -10249,6 +10275,11 @@ impl MenyooState {
     }
 
     pub fn close_menu(&mut self) {
+        #[cfg(feature = "coop")]
+        if self.driver_focused() {
+            self.dismiss_driver_prompt();
+            return;
+        }
         if Self::is_coop_lan_poll_sub(self.current_sub) {
             crate::coop::stop_lan_discovery();
             self.coop_lan_last_poll = None;

@@ -1838,6 +1838,7 @@ struct CoopRuntime {
     local_veh_net_seq: u32,
     handoff: Option<handoff::Pending>,
     recent_swap: Option<handoff::Recent>,
+    last_invite: Option<menyoo_mp_proto::DriverHandoff>,
     local_claimed_veh: Option<(u64, u64, u32)>,
     pending_tx_action_latch: u16,
     local_last_veh_pos: Option<[f32; 3]>,
@@ -2026,6 +2027,7 @@ impl CoopRuntime {
             local_veh_net_seq: 0,
             handoff: None,
             recent_swap: None,
+            last_invite: None,
             local_claimed_veh: None,
             pending_tx_action_latch: 0,
             local_last_veh_pos: None,
@@ -2659,7 +2661,8 @@ pub fn has_active_banner() -> bool {
 /// Unified `0.00 ms` offline gate: true ONLY if any Multiplayer v4 HUD element needs rendering.
 #[inline]
 pub fn has_any_coop_hud() -> bool {
-    should_draw_nametags()
+    (is_active() && handoff::INVITED.load(Ordering::Acquire))
+        || should_draw_nametags()
         || should_draw_compass()
         || should_draw_party_hud()
         || has_active_chat()
@@ -12469,6 +12472,8 @@ fn reset_runtime_session_fields(rt: &mut CoopRuntime) {
     rt.pending_reliable_events.clear();
     rt.handoff = None;
     rt.recent_swap = None;
+    rt.last_invite = None;
+    handoff::INVITED.store(false, Ordering::Release);
     rt.local_veh_net_seq = 0;
     rt.local_claimed_veh = None;
     rt.pending_tx_action_latch = 0;

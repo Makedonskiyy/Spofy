@@ -424,6 +424,14 @@ fn state_needs_closed_menu_tick(state: &MenyooState) -> bool {
         || state.time_sync_system
 }
 
+static DRIVER_RESPONSE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static DRIVER_RESPONSE_HELD: AtomicU32 = AtomicU32::new(0);
+
+#[inline]
+fn full_menu_input_block() -> bool {
+    config::block_all_game_input_while_open() && !DRIVER_RESPONSE_ACTIVE.load(Ordering::Acquire)
+}
+
 #[inline]
 fn sync_capture_flags(state: &MenyooState) {
     let prompt_active = state.text_prompt.is_some();
@@ -965,7 +973,7 @@ fn reset_focus_input_state(clear_latches: bool) {
 pub fn blocks_game_all_analog_and_mouse() -> bool {
     enabled()
         && BRIDGE.menu_open.load(Ordering::Acquire)
-        && config::block_all_game_input_while_open()
+        && full_menu_input_block()
 }
 
 /// Lock-free check: `true` whenever Classic F9 Object Spooner Camera OR Detached Cinematic
@@ -1950,7 +1958,11 @@ impl PressTimer {
         now: Instant,
     ) {
         if open && !self.prev_open {
+            let was_dialog = state.driver_focused();
             state.toggle_open(via_controller);
+            if was_dialog || state.driver_focused() {
+                needs_sync.store(true, Ordering::Release);
+            }
         }
         self.prev_open = open;
 
@@ -2021,6 +2033,29 @@ impl PressTimer {
             self.deferred_rb_start = None;
             self.deferred_rb_last_repeat = None;
             self.deferred_rb_tainted = shortcuts.deferred_rb;
+            return;
+        }
+
+        #[cfg(feature = "coop")]
+        if state.driver_focused() {
+            let cancel = (shortcuts.esc_drop && !self.prev_esc_drop) || (back && !self.prev_back);
+            let confirm = select && !self.prev_select && !shortcuts.esc_drop && !back;
+            if !open && (cancel || confirm) {
+                if !via_controller {
+                    let key = if shortcuts.esc_drop { 0x1B } else if back {
+                        if key_down(0x60) { 0x60 } else { 0x08 }
+                    } else if key_down(0x65) { 0x65 } else { 0x0D };
+                    DRIVER_RESPONSE_HELD.store(key, Ordering::Release);
+                }
+                state.driver_response(!cancel, via_controller);
+            } else if !open && left != right && ((left && !self.prev_left) || (right && !self.prev_right)) {
+                state.cycle_driver_target(if left { -1 } else { 1 }, via_controller);
+            }
+            self.prev_select = select;
+            self.prev_back = back;
+            self.prev_esc_drop = shortcuts.esc_drop;
+            self.prev_left = left;
+            self.prev_right = right;
             return;
         }
 
@@ -4801,6 +4836,12 @@ fn is_process_window_focused(
 
 /// Polls keyboard & mouse controls when our window is focused.
 fn poll_keyboard_now() {
+    // A response must not leak into gameplay on close. Unlike the text
+    // entry latch this only consumes the selected key, even in flight.
+    let response = DRIVER_RESPONSE_HELD.load(Ordering::Acquire);
+    if response != 0 && !real_key_down(response) {
+        DRIVER_RESPONSE_HELD.store(0, Ordering::Release);
+    }
     if !enabled() {
         return;
     }
@@ -5293,6 +5334,11 @@ fn poll_keyboard_now() {
                 state,
             );
         }
+        // The closed-menu poll above uses synthetic false navigation keys.
+        // Latch the real held keys again before accepting a new edge.
+        if rt.state.driver_focused() {
+            KEY_TIMER_NEEDS_SYNC.store(true, Ordering::Release);
+        }
         sync_capture_flags(&rt.state);
         return;
     }
@@ -5602,13 +5648,13 @@ fn poll_keyboard_now() {
     sync_capture_flags(&rt.state);
 
     // 2. Quick Hotkeys when menu is open (`Shift+F6` -> Waypoint Manager, `Ctrl+F` -> Global Menu Search).
-    if trigger_f6 {
+    if trigger_f6 && !rt.state.driver_focused() {
         let shift_held = key_down(0x10);
         if shift_held || !rt.state.is_open {
             rt.state.trigger_waypoint_hotkey(shift_held);
         }
     }
-    let ctrl_f_down = rt.state.is_open && key_down(0x11) && !key_down(0x12) && key_down(0x46);
+    let ctrl_f_down = rt.state.is_open && !rt.state.driver_focused() && key_down(0x11) && !key_down(0x12) && key_down(0x46);
     if ctrl_f_down && !PREV_CTRL_F.swap(true, Ordering::Relaxed) {
         rt.state.trigger_global_menu_search();
         sync_capture_flags(&rt.state);
@@ -6288,6 +6334,12 @@ fn blocks_game_vk_with_mods(vk: u32, ctrl_held: bool, alt_held: bool) -> bool {
     if full_keyboard_capture_active() {
         return is_keyboard_vk(vk);
     }
+    if (vk != 0 && DRIVER_RESPONSE_HELD.load(Ordering::Acquire) == vk)
+        || (DRIVER_RESPONSE_ACTIVE.load(Ordering::Acquire)
+            && matches!(vk, 0x08 | 0x0D | 0x1B | 0x60 | 0x65))
+    {
+        return true;
+    }
     if capture_close_latch_blocks_vk(vk) {
         return true;
     }
@@ -6328,7 +6380,7 @@ fn blocks_game_vk_with_mods(vk: u32, ctrl_held: bool, alt_held: bool) -> bool {
     {
         return true;
     }
-    if config::block_all_game_input_while_open() {
+    if full_menu_input_block() {
         return is_keyboard_vk(vk) || matches!(vk, 0x01..=0x06);
     }
     // Block `F` ONLY while `Ctrl` is held (`Ctrl+F` Global Menu Search) so plain `F` passes through!
@@ -6511,6 +6563,13 @@ fn blocks_game_sdl_scancode_with_mods(scancode: u32, ctrl_held: bool, alt_held: 
     if full_keyboard_capture_active() || capture_close_latch_blocks_char() {
         return (4..=231).contains(&scancode);
     }
+    let held = DRIVER_RESPONSE_HELD.load(Ordering::Acquire);
+    if (DRIVER_RESPONSE_ACTIVE.load(Ordering::Acquire) && scancode == 41)
+        || (held != 0 && matches!((held, scancode), (0x0D, 40 | 88) | (0x1B, 41) |
+            (0x08, 42) | (0x60, 98) | (0x65, 93)))
+    {
+        return true;
+    }
     let open_sc = open_key_sdl_scancode();
     if !alt_held && open_sc != 0 && scancode == open_sc {
         return true;
@@ -6541,7 +6600,7 @@ fn blocks_game_sdl_scancode_with_mods(scancode: u32, ctrl_held: bool, alt_held: 
     {
         return true;
     }
-    if config::block_all_game_input_while_open() {
+    if full_menu_input_block() {
         return (4..=231).contains(&scancode);
     }
     // Block `SDL_SCANCODE_F` (`9`) strictly while `Ctrl` is held (`Ctrl+F` Global Menu Search).
@@ -6583,7 +6642,7 @@ pub fn blocks_game_sdl_gamepad_button(btn: i32) -> bool {
         return !matches!(btn, 7 | 8);
     }
     let menu_open = BRIDGE.menu_open.load(Ordering::Relaxed);
-    let block_all = config::block_all_game_input_while_open()
+    let block_all = full_menu_input_block()
         && !config::controller_passthrough_while_open();
     if menu_open {
         // Full-isolation mode or active F9 Spooner/Detached Cam blocks gameplay gamepad buttons
@@ -6721,7 +6780,7 @@ pub fn xinput_suppressed_buttons_mask_for(user_index: u32, raw_buttons: u16) -> 
             maybe_clear_pad_capture_close_latch();
         }
     }
-    let block_all = config::block_all_game_input_while_open()
+    let block_all = full_menu_input_block()
         && !config::controller_passthrough_while_open();
     if BRIDGE.menu_open.load(Ordering::Relaxed) {
         let mask = if block_all {
@@ -8720,6 +8779,22 @@ mod tests {
         assert!(!blocks_game_sdl_scancode(26)); // W
         assert!(!blocks_game_sdl_gamepad_button(2)); // X/Square
         assert_eq!(xinput_suppressed_buttons_mask_for(0, 0xFFFF), XINPUT_MENU_NAV_MASK);
+
+        // Driver exchange keeps throttle, steering, pitch and yaw while
+        // capturing response keys even with full menu isolation enabled.
+        set_block_all_game_input_while_open(true);
+        DRIVER_RESPONSE_ACTIVE.store(true, Ordering::Release);
+        assert!(!blocks_game_all_analog_and_mouse());
+        for vk in [0x57, 0x41, 0x53, 0x44, 0x51, 0x45, 0x10, 0x11] {
+            assert!(!blocks_game_vk_with_mods(vk, false, false));
+        }
+        for vk in [0x0D, 0x08, 0x1B] {
+            assert!(blocks_game_vk_with_mods(vk, false, false));
+        }
+        assert!(blocks_game_sdl_scancode(41));
+        assert!(!blocks_game_sdl_scancode(26));
+        assert_eq!(xinput_suppressed_buttons_mask_for(0, 0xFFFF), XINPUT_MENU_NAV_MASK);
+        DRIVER_RESPONSE_ACTIVE.store(false, Ordering::Release);
 
         // 2. Default ON mode while open: ALL keyboard keys, mouse buttons, WM_CHAR, SDL scancodes,
         //    ALL SDL gamepad buttons (0..=14), and ALL XInput buttons (0xFFFF) are blocked!
