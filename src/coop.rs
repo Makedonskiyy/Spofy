@@ -30824,7 +30824,7 @@ mod tests {
             },
         };
         fake_host.send_to(&kicked.encode(), c_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
+        wait_for_datagrams(1);
         let k_act = tick_network_and_peers(&LocalCoopFrame::default());
         assert!(!is_active(), "PeerKicked must disconnect local client immediately");
         assert!(k_act.toasts.iter().any(|(_, b)| b.to_ascii_lowercase().contains("kicked")));
@@ -30858,6 +30858,13 @@ mod tests {
         join_dedicated_server(&ms_addr.to_string(), "DedHero", "", "").expect("join dedicated");
         let (mock_srv, client_sa) = t.join().unwrap();
         assert!(is_dedicated_server());
+        // The mock sends only the auth reply and the authority event. The latter
+        // may already have arrived during the handshake, before the worker started.
+        let prefetched = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner())
+            .prefetched_udp_frames.len();
+        if prefetched == 0 {
+            wait_for_datagrams(1);
+        }
         let _ = tick_network_and_peers(&LocalCoopFrame {
             pos: [10.0, 20.0, 5.0],
             ..LocalCoopFrame::default()
@@ -30873,7 +30880,7 @@ mod tests {
             message: "Kicked by server admin".into(),
         };
         mock_srv.send_to(&kick_rep.encode(), client_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
+        wait_for_datagrams(1);
         let kick_act = tick_network_and_peers(&LocalCoopFrame::default());
         assert!(!is_active(), "MYSA accepted=false must disconnect dedicated client cleanly");
         assert!(!is_world_sync_authority());

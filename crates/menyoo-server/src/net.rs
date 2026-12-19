@@ -4745,39 +4745,31 @@ mod tests {
         assert!(!admin_saw_bad_ws, "non-admin /weather must be rejected");
         drain(&c_guest);
 
-        // 3. Admin `/weather thunder` & `/time 22:15` immediately broadcast ServerWorldState to all!
-        send_chat(&c_admin, id_admin, "ServerOwner", "/weather thunder", 1);
-        send_chat(&c_admin, id_admin, "ServerOwner", "/time 22:15", 2);
-        let _ = c_guest.set_read_timeout(Some(Duration::from_millis(300)));
-        let mut guest_ws: Option<(i16, i8, i8)> = None;
-        let dl = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < dl {
-            match c_guest.recv_from(&mut buf) {
-                Ok((n, _)) => {
-                    if let Some(CoopEvent {
-                        peer_id: 0,
-                        kind:
-                            CoopEventKind::ServerWorldState {
-                                weather_idx,
-                                hour,
-                                minute,
-                            },
-                    }) = CoopEvent::decode(&buf[..n])
-                    {
-                        guest_ws = Some((weather_idx, hour, minute));
-                        if weather_idx == 7 && hour == 22 && minute == 15 {
-                            break;
-                        }
+        // 3. Check each broadcast before sending the next command. UDP does
+        // not guarantee ordering, even when both clients use loopback.
+        c_guest.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        for (seq, command, expected) in [
+            (1, "/weather thunder", (7, 12, 30)),
+            (2, "/time 22:15", (7, 22, 15)),
+        ] {
+            send_chat(&c_admin, id_admin, "ServerOwner", command, seq);
+            let mut guest_ws = None;
+            let deadline = Instant::now() + Duration::from_millis(500);
+            while Instant::now() < deadline {
+                let Ok((n, _)) = c_guest.recv_from(&mut buf) else { break };
+                if let Some(CoopEvent {
+                    peer_id: 0,
+                    kind: CoopEventKind::ServerWorldState { weather_idx, hour, minute },
+                }) = CoopEvent::decode(&buf[..n])
+                {
+                    guest_ws = Some((weather_idx, hour, minute));
+                    if guest_ws == Some(expected) {
+                        break;
                     }
                 }
-                Err(_) => break,
             }
+            assert_eq!(guest_ws, Some(expected), "admin {command} must broadcast immediately");
         }
-        assert_eq!(
-            guest_ws,
-            Some((7, 22, 15)),
-            "admin /weather & /time must broadcast immediately to connected clients"
-        );
 
         // 4. Late-joining client C3 IMMEDIATELY receives ServerWorldState(7, 22, 15) on join!
         let c_late = UdpSocket::bind("127.0.0.1:0").unwrap();
