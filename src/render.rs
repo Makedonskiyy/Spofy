@@ -254,6 +254,12 @@ fn face_chain(style: MenuFont, bold: bool) -> Vec<FaceChoice> {
             fc("House Script", normal, 0, 1.0),
             fc("Segoe Script", normal, 1, 1.0),
         ],
+        MenuFont::PlayerName => vec![
+            fc("Inter SemiBold", semibold, 0, 1.0),
+            fc("Inter", semibold, 0, 1.0),
+            fc("Segoe UI Semibold", semibold, 0, 1.0),
+            fc("Segoe UI", semibold, 0, 1.0),
+        ],
         MenuFont::Caps => vec![fc("Bahnschrift SemiCondensed", semibold, 0, 1.0)],
         // GTA font 0: Chalet London (values, option count, instructional buttons).
         MenuFont::Arial => vec![
@@ -1326,11 +1332,12 @@ impl TextRasterizer {
         // covers every non-ASCII script present in the string; otherwise fall back cleanly to
         // the built-in Windows/script-capable face so zero `.notdef` tofu boxes ever appear.
         if let Some(custom_face) = self.custom_font_face.as_deref()
+            && style != MenuFont::PlayerName
             && (script_mask & !self.custom_font_supported_scripts) == 0
         {
             let weight = match style {
                 MenuFont::Pricedown => FW_HEAVY.0 as i32,
-                MenuFont::Caps => FW_SEMIBOLD.0 as i32,
+                MenuFont::Caps | MenuFont::PlayerName => FW_SEMIBOLD.0 as i32,
                 MenuFont::Italic => FW_NORMAL.0 as i32,
                 MenuFont::Impact | MenuFont::Arial => {
                     if bold {
@@ -1351,7 +1358,11 @@ impl TextRasterizer {
             }
         }
         let need_cyrillic = (script_mask & SCRIPT_CYRILLIC) != 0;
-        let chain = face_chain(style, bold);
+        let chain = if style == MenuFont::PlayerName && script_mask & SCRIPT_CJK != 0 {
+            vec![FaceChoice { face: "Microsoft YaHei UI", weight: 600, italic: 0, scale: 1.0 }]
+        } else {
+            face_chain(style, bold)
+        };
         let mut chosen = HFONT::default();
         for (i, choice) in chain.iter().enumerate() {
             let px = ((px_h as f32) * choice.scale).round().max(1.0) as i32;
@@ -4762,8 +4773,7 @@ impl MenyooRenderer {
             && hud.active
         {
             if super::coop::should_draw_nametags() && !hud.nametags.is_empty() {
-                coop_onscreen_peers =
-                    self.draw_coop_nametag_list_scaled(&hud.nametags, &state.cfg, phase);
+                coop_onscreen_peers = self.draw_coop_nametag_list(&hud.nametags, &state.cfg);
                 self.canvas.commit_dirty_region();
             }
             if super::coop::should_draw_session_bar() {
@@ -8292,7 +8302,12 @@ impl MenyooRenderer {
             .strip_suffix("[IT]")
             .unwrap_or(base.strip_prefix("[IT]").unwrap_or(base).trim())
             .trim();
-        stripped.to_ascii_lowercase()
+        ["[PC] ", "[PS5] ", "[LNX] ", "[?] "]
+            .iter()
+            .find_map(|badge| stripped.strip_prefix(*badge))
+            .unwrap_or(stripped)
+            .trim()
+            .to_ascii_lowercase()
     }
 
     /// Unified 8-color Online player identity palette shared across Minimap Blips,
@@ -8323,51 +8338,30 @@ impl MenyooRenderer {
         )
     }
 
-    /// Draws floating 3D-projected nametags from the lock-free `CoopHudSnapshot`, scaling X cleanly
-    /// if the active logical canvas width differs from standard `1920` (e.g. Ultrawide Full-Edge).
-    fn draw_coop_nametag_list_scaled(
-        &mut self,
-        tags: &[super::coop::CoopNametag],
-        cfg: &super::config::MenyooConfig,
-        phase: f32,
-    ) -> Vec<String> {
-        let lw = self.canvas.logical_w();
-        if lw == CANVAS_W {
-            return self.draw_coop_nametag_list_animated(tags, cfg, phase);
-        }
-        let sx = (lw as f32) / (CANVAS_W as f32);
-        let scaled: Vec<super::coop::CoopNametag> = tags
-            .iter()
-            .cloned()
-            .map(|mut t| {
-                t.screen_x *= sx;
-                t
-            })
-            .collect();
-        self.draw_coop_nametag_list_animated(&scaled, cfg, phase)
-    }
-
-    #[cfg(test)]
+    // The canvas and text rasterizer scale these 1080p units once at draw time.
     fn draw_coop_nametag_list(
         &mut self,
         tags: &[super::coop::CoopNametag],
         cfg: &super::config::MenyooConfig,
-    ) -> Vec<String> {
-        self.draw_coop_nametag_list_animated(tags, cfg, 0.0)
-    }
-
-    fn draw_coop_nametag_list_animated(
-        &mut self,
-        tags: &[super::coop::CoopNametag],
-        cfg: &super::config::MenyooConfig,
-        phase: f32,
     ) -> Vec<String> {
         if tags.is_empty() {
             return Vec::new();
         }
         let cw = self.canvas.logical_w() as i32;
         let cw_f = cw as f32;
+        const FONT: MenuFont = MenuFont::PlayerName;
+        const SIZE: i32 = 20;
+        const HEIGHT: i32 = 40;
+        const PAD: i32 = 21;
+        const DOT: i32 = 10;
+        const GAP: i32 = 5;
+        let unit = match cfg.language.split(['-', '_']).next().unwrap_or("") {
+            "ru" | "uk" | "bg" => "м",
+            "zh" => "米",
+            _ => "m",
+        };
         let mut drawn_keys = Vec::with_capacity(tags.len());
+        let mut occupied: Vec<(i32, i32, i32)> = Vec::with_capacity(tags.len());
         for tag in tags {
             if !tag.screen_x.is_finite()
                 || !tag.screen_y.is_finite()
@@ -8387,184 +8381,50 @@ impl MenyooRenderer {
             } else {
                 0.0
             };
-            // Smooth Online distance fade so far-away nameplates stay unobtrusive.
-            let dist_alpha = if dist_m <= 80.0 {
-                1.0f32
-            } else {
-                (1.0 - ((dist_m - 80.0) / 220.0) * 0.45).clamp(0.55, 1.0)
-            };
-            let hp_pct = if tag.is_dead { 0 } else { tag.health_pct.min(100) };
-            let armor_pct = if tag.is_dead { 0 } else { tag.armor_pct.min(100) };
-            let show_armor = armor_pct > 0 && hp_pct > 0;
-            let clean_lbl: String = {
-                let t = tag.label.trim();
-                if t.is_empty() {
-                    "Peer".to_owned()
-                } else {
-                    t.chars().take(30).collect()
-                }
-            };
-            let host_prefix = if tag.is_host && !clean_lbl.contains("[HOST]") {
-                "★ "
-            } else {
-                ""
-            };
-            let partner_badge = if tag.is_story_partner && !clean_lbl.contains("[Partner]") {
-                " [Partner]"
-            } else {
-                ""
-            };
-            let passive_badge = if tag.is_passive { " [PASSIVE]" } else { "" };
-            let role_badge = if tag.in_vehicle {
-                if tag.seat_idx >= 1 {
-                    " [PSG]"
-                } else {
-                    " [DRV]"
-                }
-            } else {
-                ""
-            };
-            let typing_badge = if tag.is_typing {
-                match ((phase * 3.0) as u32) % 3 {
-                    0 => " [.]",
-                    1 => " [..]",
-                    _ => " [...]",
-                }
-            } else {
-                ""
-            };
-            let wanted_badge = if tag.wanted_level > 0 {
-                format!(" ★{}", tag.wanted_level.min(6))
-            } else {
-                String::new()
-            };
-            let caption = format!(
-                "{host_prefix}{clean_lbl}{partner_badge}{passive_badge}{role_badge}{typing_badge}{wanted_badge}  {dist_m:.0}m"
+            let distance = format!("{dist_m:.0}{unit}");
+            let (dw, dh) = self.text.measure_volatile(&distance, FONT, SIZE, true);
+            let name = tag.label.trim();
+            let fallback = if name.is_empty() { Some(crate::i18n::tr("Player")) } else { None };
+            let name = fallback.as_deref().unwrap_or(name);
+            let fixed = PAD * 2 + DOT + GAP * 2 + dw;
+            let name = fit_text_ellipsis(&mut self.text, name, FONT, SIZE, true, cw / 4 - fixed);
+            let (nw, nh) = self.text.measure(&name, FONT, SIZE, true);
+            let width = fixed + nw;
+            let x = (tag.screen_x.round() as i32 - width / 2).clamp(8, cw - width - 8);
+            let bottom = CANVAS_H as i32 - HEIGHT - 8;
+            let anchor = (tag.screen_y.round() as i32 - HEIGHT - 6).clamp(8, bottom);
+            // Passengers can share the same vehicle anchor. Prefer a free slot above it.
+            let y = (0..=occupied.len() as i32)
+                .flat_map(|row| [anchor - row * (HEIGHT + 4), anchor + row * (HEIGHT + 4)])
+                .find(|&top| {
+                    (8..=bottom).contains(&top) && occupied.iter().all(|&(left, right, other_y)| {
+                        x + width <= left || x >= right || (top - other_y).abs() >= HEIGHT + 4
+                    })
+                })
+                .unwrap_or(anchor);
+            occupied.push((x, x + width, y));
+            self.canvas.fill_rounded_rect(
+                x, y, width, HEIGHT, HEIGHT as f32 / 2.0, Rgba::new(4, 4, 4, 153),
             );
-            let font_px = if dist_m > 180.0 { 13 } else { 14 };
-            let (tw, th) = self.text.measure_volatile(&caption, MenuFont::Arial, font_px, true);
-            let pill_w = (tw + 28).clamp(80, 440);
-            let pill_h = (th + if show_armor { 20 } else { 15 }).max(if show_armor { 34 } else { 29 });
-            let cx = tag.screen_x.round() as i32;
-            let cy = tag.screen_y.round() as i32;
-            let px = (cx - pill_w / 2).clamp(8, cw - pill_w - 8);
-            // Leave 14px bottom margin so the downward chevron at `py + pill_h + 4` never clips.
-            let py = (cy - pill_h - 6).clamp(8, CANVAS_H as i32 - pill_h - 14);
-            let r = 9.0f32.min((pill_h as f32) * 0.45);
-
-            // Unified peer identity color matching minimap blips, [Z] player list & feed!
-            let base_peer_col = if tag.peer_id != 0 {
-                Self::coop_peer_color(tag.peer_id)
-            } else {
-                Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, 255)
-            };
-            let border_col = if hp_pct == 0 {
-                Self::scale_alpha(Rgba::new(248, 113, 113, 225), dist_alpha)
+            let status = if tag.is_dead {
+                Rgba::new(239, 83, 80, 255)
             } else if tag.is_passive {
-                Self::scale_alpha(Rgba::new(148, 198, 228, 200), dist_alpha)
-            } else if tag.is_story_partner {
-                Self::scale_alpha(Rgba::new(56, 224, 255, 238), dist_alpha)
+                Rgba::new(173, 180, 190, 255)
             } else {
-                Self::scale_alpha(Rgba::new(base_peer_col.r, base_peer_col.g, base_peer_col.b, 225), dist_alpha)
+                Rgba::new(49, 195, 30, 255)
             };
-            let bg_a = ((if tag.is_passive { 172.0 } else { 218.0 }) * dist_alpha).round() as u8;
-            self.canvas
-                .fill_rounded_rect(px, py, pill_w, pill_h, r, Rgba::new(10, 14, 24, bg_a));
-            self.canvas
-                .stroke_rounded_rect(px, py, pill_w, pill_h, r, r, r, r, 1.25, border_col);
-
-            let dot_col = if hp_pct == 0 {
-                Self::scale_alpha(Rgba::new(248, 113, 113, 255), dist_alpha)
-            } else if tag.is_passive {
-                Self::scale_alpha(Rgba::new(148, 198, 228, 230), dist_alpha)
-            } else if tag.is_story_partner {
-                Self::scale_alpha(Rgba::new(56, 224, 255, 255), dist_alpha)
-            } else if tag.in_vehicle && tag.seat_idx >= 1 {
-                Self::scale_alpha(Rgba::new(250, 204, 21, 255), dist_alpha)
-            } else {
-                Self::scale_alpha(base_peer_col, dist_alpha)
-            };
-            let text_row_h = pill_h - if show_armor { 12 } else { 7 };
-            let dot_cx = (px + 12) as f32;
-            let dot_cy = py as f32 + (text_row_h as f32) * 0.52;
-            if tag.is_passive {
-                self.canvas.stroke_circle(dot_cx, dot_cy, 3.8, 1.4, dot_col);
-                self.canvas
-                    .draw_line(dot_cx - 2.6, dot_cy - 2.6, dot_cx + 2.6, dot_cy + 2.6, 1.3, dot_col);
-            } else if hp_pct == 0 {
-                self.canvas
-                    .draw_line(dot_cx - 3.2, dot_cy - 3.2, dot_cx + 3.2, dot_cy + 3.2, 1.6, dot_col);
-                self.canvas
-                    .draw_line(dot_cx - 3.2, dot_cy + 3.2, dot_cx + 3.2, dot_cy - 3.2, 1.6, dot_col);
-            } else {
-                self.canvas.fill_circle(dot_cx, dot_cy, 3.6, dot_col);
-            }
-            let shown = fit_text_ellipsis(
-                &mut self.text,
-                &caption,
-                MenuFont::Arial,
-                font_px,
-                true,
-                pill_w - 26,
+            self.canvas.fill_circle(
+                (x + PAD + DOT / 2) as f32, (y + HEIGHT / 2) as f32, DOT as f32 / 2.0, status,
             );
-            let txt_a = (255.0 * dist_alpha).round() as u8;
-            let sh_a = (185.0 * dist_alpha).round() as u8;
+            let left = x + PAD + DOT + GAP;
+            self.text.draw(
+                &mut self.canvas, &name, left, y + (HEIGHT - nh) / 2,
+                FONT, SIZE, true, Rgba::new(255, 255, 255, 255), None,
+            );
             self.text.draw_volatile(
-                &mut self.canvas,
-                &shown,
-                px + 20,
-                py + ((text_row_h - th) / 2).max(2),
-                MenuFont::Arial,
-                font_px,
-                true,
-                if tag.is_passive {
-                    Rgba::new(210, 228, 244, txt_a)
-                } else {
-                    Rgba::new(248, 252, 255, txt_a)
-                },
-                Some((Rgba::new(0, 0, 0, sh_a), 1)),
+                &mut self.canvas, &distance, left + nw + GAP, y + (HEIGHT - dh) / 2,
+                FONT, SIZE, true, Rgba::new(255, 255, 255, 128), None,
             );
-
-            // Crisp nested live Armor (light-blue when >0) + Health bars along the bottom edge.
-            let bar_x = px + 10;
-            let bar_w = (pill_w - 20).max(16);
-            let bar_h = 3i32;
-            let track_col = Rgba::new(255, 255, 255, (34.0 * dist_alpha).round() as u8);
-            if show_armor {
-                let armor_y = py + pill_h - 11;
-                self.canvas
-                    .fill_rounded_rect(bar_x, armor_y, bar_w, bar_h, 1.5, track_col);
-                let armor_w = ((bar_w as f32) * (f32::from(armor_pct) / 100.0))
-                    .round()
-                    .clamp(3.0, bar_w as f32) as i32;
-                let armor_col = Self::scale_alpha(Rgba::new(56, 189, 248, 242), dist_alpha);
-                self.canvas
-                    .fill_rounded_rect(bar_x, armor_y, armor_w, bar_h, 1.5, armor_col);
-            }
-            let bar_y = py + pill_h - 6;
-            self.canvas
-                .fill_rounded_rect(bar_x, bar_y, bar_w, bar_h, 1.5, track_col);
-            if hp_pct > 0 {
-                let fill_w = ((bar_w as f32) * (f32::from(hp_pct) / 100.0))
-                    .round()
-                    .clamp(3.0, bar_w as f32) as i32;
-                let hp_col = if tag.is_passive {
-                    Self::scale_alpha(Rgba::new(148, 198, 228, 225), dist_alpha)
-                } else if hp_pct >= 60 {
-                    Self::scale_alpha(Rgba::new(52, 211, 153, 235), dist_alpha)
-                } else if hp_pct >= 26 {
-                    Self::scale_alpha(Rgba::new(251, 191, 36, 235), dist_alpha)
-                } else {
-                    Self::scale_alpha(Rgba::new(248, 113, 113, 240), dist_alpha)
-                };
-                self.canvas
-                    .fill_rounded_rect(bar_x, bar_y, fill_w, bar_h, 1.5, hp_col);
-            }
-
-            let ptr_x = cx.clamp(px + 10, px + pill_w - 10) as f32;
-            self.canvas
-                .draw_chevron(ptr_x, (py + pill_h + 4) as f32, 4.2, 1, border_col);
-            // Commit each nametag as its own tight dirty rect so distant peers never union!
             self.canvas.commit_dirty_region();
         }
         drawn_keys
@@ -12701,7 +12561,7 @@ mod tests {
             assert!(r[1] < r[3] && r[3] <= CANVAS_H);
         }
 
-        // 4. Co-Op 3D nametags clamp NaN distance, empty label, bottom chevron & far-offscreen peers safely!
+        // 4. Clamp invalid distance and empty names at the bottom edge. Cull offscreen peers.
         let tags = vec![
             super::super::coop::CoopNametag {
                 label: "   ".to_owned(),
@@ -12728,7 +12588,7 @@ mod tests {
         renderer.canvas.dirty_rect = None;
         renderer.draw_coop_nametag_list(&tags, &state.cfg);
         let nr = renderer.canvas.dirty_rect.expect("visible clamped nametag rect");
-        assert!(nr[3] <= CANVAS_H, "chevron overflowed bottom canvas edge: {nr:?}");
+        assert!(nr[3] <= CANVAS_H, "nameplate overflowed bottom canvas edge: {nr:?}");
         assert!(nr[0] >= 800, "far-offscreen left peer (-180) should have been culled: {nr:?}");
     }
 
@@ -12958,14 +12818,43 @@ mod tests {
     }
 
     #[test]
-    fn v320_coop_v3_nametags_health_badges_and_chat_pills() {
+    fn nameplates_scale_and_separate_passengers() {
+        let _guard = crate::TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut renderer = MenyooRenderer::new();
+        let mut cfg = crate::config::MenyooConfig::default();
+        cfg.language = "ru-RU".into();
+        for (w, h, logical) in [(1920, 1080, 1920), (3440, 1440, 2580), (3840, 2160, 1920)] {
+            renderer.set_surface_dims(w, h, logical);
+            renderer.canvas.clear();
+            renderer.canvas.reset_dirty();
+            let tag = crate::coop::CoopNametag {
+                label: "Игрок".into(),
+                distance_m: 15.0,
+                screen_x: logical as f32 * 0.5,
+                screen_y: 540.0,
+                in_vehicle: true,
+                ..Default::default()
+            };
+            renderer.draw_coop_nametag_list(&[tag.clone(), tag], &cfg);
+            let [left, top, right, bottom] = renderer.canvas.dirty_rect.unwrap();
+            assert!((left + right).abs_diff(w) <= 3);
+            assert!((bottom - top).abs_diff(84 * h / 1080) <= 2);
+            let row = ((514 * h / 1080) * w) + left;
+            assert_eq!(renderer.canvas.pixels[row + 26 * h / 1080], pack_premul(49, 195, 30, 255));
+            assert_eq!(renderer.canvas.pixels[row + 12 * h / 1080], pack_premul(4, 4, 4, 153));
+        }
+        renderer.set_surface_dims(CANVAS_W, CANVAS_H, CANVAS_W);
+    }
+
+    #[test]
+    fn minimal_player_names_and_chat_pills() {
         let _guard = crate::TEST_INPUT_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let mut renderer = MenyooRenderer::new();
         let state = MenyooState::new();
 
-        // 1. Driver [DRV], Passenger [PSG], low-HP on-foot & downed nametags all render inside bounds!
+        // Role and health changes must not alter the nameplate.
         let render_tag_snap = |r: &mut MenyooRenderer, tag: super::super::coop::CoopNametag| -> ([usize; 4], Vec<u32>) {
             r.canvas.clear();
             r.canvas.dirty_rect = None;
@@ -13007,7 +12896,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_ne!(drv_full, drv_low, "health_pct bar must visually differ between 100% and 20%");
+        assert_eq!(drv_full, drv_low);
 
         let (_, psg_snap) = render_tag_snap(
             &mut renderer,
@@ -13022,7 +12911,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_ne!(drv_full, psg_snap, "[DRV] and [PSG] badges/dots must render distinctly");
+        assert_eq!(drv_full, psg_snap);
 
         let (_, downed_snap) = render_tag_snap(
             &mut renderer,
@@ -13033,6 +12922,7 @@ mod tests {
                 screen_y: 520.0,
                 in_vehicle: false,
                 seat_idx: -1,
+                is_dead: true,
                 health_pct: 0,
                 ..Default::default()
             },
@@ -13223,7 +13113,7 @@ mod tests {
         //     and any peer already rendered on-screen by `draw_coop_nametag_list` is deduplicated!
         let onscreen_keys = renderer.draw_coop_nametag_list(
             &[crate::coop::CoopNametag {
-                label: "[PS5] Sam [IT]".to_owned(),
+                label: "Sam".to_owned(),
                 screen_x: 960.0,
                 screen_y: 480.0,
                 distance_m: 12.0,
@@ -15053,7 +14943,7 @@ mod tests {
         ];
         renderer.canvas.clear();
         renderer.canvas.reset_dirty();
-        let keys = renderer.draw_coop_nametag_list_animated(&rich_tags, &cfg, 0.4);
+        let keys = renderer.draw_coop_nametag_list(&rich_tags, &cfg);
         assert_eq!(keys.len(), 2);
         assert!(renderer.canvas.dirty_rects.len() >= 2);
     }
@@ -15380,7 +15270,7 @@ mod tests {
             "Go to the impound lot and clear guards. Stay sharp."
         );
 
-        // 2. Nametags draw crisp light-blue Armor bar (`armor_pct > 0`) & `[Partner]` accent inside canvas!
+        // Armor and story roles do not change the floating nameplate.
         let partner_tag = crate::coop::CoopNametag {
             peer_id: 2,
             label: "PartnerOne".to_owned(),
@@ -15405,10 +15295,7 @@ mod tests {
         renderer.canvas.dirty_rect = None;
         renderer.draw_coop_nametag_list(&[partner_tag], &cfg);
         let dr_armor = renderer.canvas.dirty_rect.expect("armor+partner tag draws");
-        assert!(
-            (dr_armor[3] - dr_armor[1]) > (dr_plain[3] - dr_plain[1]),
-            "armor bar must cleanly expand nametag height above HP bar"
-        );
+        assert_eq!(dr_armor, dr_plain);
 
         // 3. All 7 `VEH_TYPE_ICON_*` minimap blips + Story Partner cyan ring draw safely inside radar!
         let icons = [

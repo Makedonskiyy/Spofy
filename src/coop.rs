@@ -4231,6 +4231,10 @@ fn publish_hud_snapshot_locked(rt: &mut CoopRuntime, now_ms: u64) {
     if let Some(cam) = cam_opt {
         let (sw, sh) = (1920.0f32, 1080.0f32);
         if should_draw_nametags() {
+            // Project at the actual HUD aspect ratio so horizontal offsets stay
+            // proportional to the camera's vertical FOV on ultrawide displays.
+            let sw = crate::render::active_logical_canvas_w() as f32;
+            let origin = if is_valid_world_pos(rt.local_last_pos) { rt.local_last_pos } else { cam.pos };
             for peer in &rt.peers {
                 if !peer.has_valid_pose {
                     continue;
@@ -4253,15 +4257,10 @@ fn publish_hud_snapshot_locked(rt: &mut CoopRuntime, now_ms: u64) {
                     } else {
                         raw_sy
                     };
-                    let dist = dist3(base, cam.pos);
+                    let dist = dist3(base, origin);
                     if dist <= 500.0 {
-                        let crown = if rt.tag.active && rt.tag.it_peer_id == peer.peer_id {
-                            " [IT]"
-                        } else {
-                            ""
-                        };
                         nametags.push(CoopNametag {
-                            label: format!("{} {}{}", peer.platform.badge(), peer.name, crown),
+                            label: peer.name.clone(),
                             screen_x: sx,
                             screen_y: sy,
                             distance_m: dist,
@@ -16556,8 +16555,7 @@ pub fn avoid_session_bar_overlap(
     screen_y.max(min_y)
 }
 
-/// Projects all active remote peers into 2D screen coordinates with `[PC]`/`[PS5]` & `[IT]` badges,
-/// anchored to actual rendered `v_ptr`/`p_ptr` world coordinates whenever live!
+/// Project plain player names at their live positions and measure distance from the local player.
 pub fn project_peer_nametags(screen_w: f32, screen_h: f32) -> Vec<CoopNametag> {
     if !should_draw_nametags() {
         return Vec::new();
@@ -16571,6 +16569,7 @@ pub fn project_peer_nametags(screen_w: f32, screen_h: f32) -> Vec<CoopNametag> {
     };
     let bar_visible = should_draw_session_bar();
     let now_ms = coop_now_ms();
+    let origin = if is_valid_world_pos(rt.local_last_pos) { rt.local_last_pos } else { cam.pos };
     let mut tags = Vec::with_capacity(rt.peers.len());
     for peer in &rt.peers {
         if !peer.has_valid_pose {
@@ -16594,19 +16593,10 @@ pub fn project_peer_nametags(screen_w: f32, screen_h: f32) -> Vec<CoopNametag> {
             } else {
                 raw_sy
             };
-            let dist = ((base[0] - cam.pos[0]).powi(2)
-                + (base[1] - cam.pos[1]).powi(2)
-                + (base[2] - cam.pos[2]).powi(2))
-            .sqrt();
+            let dist = dist3(base, origin);
             if dist <= 500.0 {
-                let crown = if rt.tag.active && rt.tag.it_peer_id == peer.peer_id {
-                    " [IT]"
-                } else {
-                    ""
-                };
-                let label = format!("{} {}{}", peer.platform.badge(), peer.name, crown);
                 tags.push(CoopNametag {
-                    label,
+                    label: peer.name.clone(),
                     screen_x: sx,
                     screen_y: sy,
                     distance_m: dist,

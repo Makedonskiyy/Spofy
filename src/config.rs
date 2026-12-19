@@ -895,6 +895,8 @@ pub enum MenuFont {
     Impact = 4,
     /// GTA Font 7 (`Pricedown` — classic GTA heavy display font)
     Pricedown = 7,
+    /// Dedicated HUD face, intentionally excluded from the menu theme picker.
+    PlayerName = 8,
 }
 
 impl MenuFont {
@@ -913,6 +915,7 @@ impl MenuFont {
             Self::Italic => "Italic (HouseScript)",
             Self::Pricedown => "Pricedown (GTA)",
             Self::Caps => "Caps (Display)",
+            Self::PlayerName => "Inter SemiBold",
         }
     }
 
