@@ -1,6 +1,8 @@
 //! Authoritative UDP `MYCP v3` dedicated server loop, master-list heartbeats, SQLite autosave,
 //! and interactive admin console command processing.
 
+mod vehicles;
+
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -368,6 +370,7 @@ struct ServerLoopCtx {
     clock_accum_secs: f64,
     world_policy_dirty: bool,
     world_sync_authority_id: u32,
+    vehicles: vehicles::Fleet,
     active_tag_active: bool,
     active_tag_it_peer_id: u32,
     resolved_master_relays: Arc<Mutex<Vec<SocketAddr>>>,
@@ -1528,6 +1531,9 @@ impl ServerLoopCtx {
             player
         };
         self.addr_to_id.remove(&removed.addr);
+        if let Some(release) = self.vehicles.retire(removed.id, Instant::now()) {
+            self.broadcast_except(removed.id, &release);
+        }
         self.aoi_far_last_tx
             .retain(|&(s, r), _| s != removed.id && r != removed.id);
         if self.active_tag_active && self.active_tag_it_peer_id == removed.id {
@@ -1832,10 +1838,39 @@ impl ServerLoopCtx {
         for bag in existing_bags {
             let _ = self.sock.send_to(&bag, src);
         }
+        if player.authenticated {
+            self.send_vehicle_snapshot(src);
+        }
 
         self.lua_rt.emit_player_join(&player, is_new);
         self.drain_actions();
         Ok((assigned_id, true))
+    }
+
+    fn send_vehicle_snapshot(&self, addr: SocketAddr) {
+        for packet in self.vehicles.snapshots() {
+            let _ = self.sock.send_to(&packet, addr);
+        }
+    }
+
+    fn broadcast_near_world(&self, sender: u32, packet: &[u8]) {
+        let targets: Vec<_> = {
+            let Ok(g) = self.shared.lock() else { return };
+            let Some(origin) = g.players.get(&sender) else { return };
+            g.players.values()
+                .filter(|p| p.authenticated && p.id != sender)
+                .filter(|p| {
+                    let dist_sq = (0..3).map(|i| (p.pos[i] - origin.pos[i]).powi(2)).sum::<f32>();
+                    // Include the client's extended story bubble plus its exit margin.
+                    let radius = 365.0;
+                    dist_sq <= radius * radius
+                })
+                .map(|p| p.addr)
+                .collect()
+        };
+        for dst in targets {
+            let _ = self.sock.send_to(packet, dst);
+        }
     }
 
     fn handle_datagram(&mut self, src: SocketAddr, buf: &[u8], now: Instant) {
@@ -1954,6 +1989,7 @@ impl ServerLoopCtx {
                 self.stamp_server_state_flags(&mut st, player_id, self.world_sync_authority_id);
                 let fwd_bytes = st.encode();
 
+                let mut release_driver = false;
                 let mut fire_move: Option<LivePlayer> = None;
                 let mut fire_veh: Option<(LivePlayer, u64)> = None;
                 let mut fire_death: Option<LivePlayer> = None;
@@ -1978,8 +2014,29 @@ impl ServerLoopCtx {
                         if !p.authenticated {
                             return;
                         }
+                        if pkt_kind == PKT_HELLO && p.last_state.as_ref().is_some_and(|s| s.kind == PKT_STATE) {
+                            // Discovery retries carry no seat or pose. They must not reset live state.
+                            return;
+                        }
+                        // Late snapshots can still help a client's interpolation, but cannot
+                        // roll the authority's driver/position/clock back to an older state.
+                        if let Some(prev) = p.last_state.as_ref()
+                            && prev.kind == PKT_STATE && st.kind == PKT_STATE
+                            && (st.seq.wrapping_sub(prev.seq) as i16) < 0
+                        {
+                            drop(guard);
+                            self.broadcast_state_aoi(player_id, st.pos, false, &fwd_bytes, now);
+                            return;
+                        }
                         let is_admin =
                             p.is_admin() || self.cfg.is_configured_admin(&p.uid, &p.name);
+                        // Recover when both explicit release datagrams were lost. A single
+                        // transient missing vehicle flag must never revoke a driver's lease.
+                        release_driver = pkt_kind == PKT_STATE
+                            && (!now_in_veh || now_dead || st.seat_idx > 0 || st.ride_host_peer_id != 0)
+                            && p.last_state.as_ref().is_some_and(|prev| prev.kind == PKT_STATE
+                                && prev.seq != st.seq
+                                && (!was_in_veh || was_dead || prev.seat_idx > 0 || prev.ride_host_peer_id != 0));
                         p.pos = st.pos;
                         p.heading = st.heading_deg;
                         if st.ped_model != 0 {
@@ -2096,6 +2153,9 @@ impl ServerLoopCtx {
                     }
                 }
 
+                if release_driver && let Some(release) = self.vehicles.retire(player_id, now) {
+                    self.broadcast_except(player_id, &release);
+                }
                 self.broadcast_state_aoi(
                     player_id,
                     st.pos,
@@ -2207,6 +2267,7 @@ impl ServerLoopCtx {
                                 }
                             }
                             if registered_ok {
+                                self.send_vehicle_snapshot(src);
                                 self.send_server_chat(
                                     src,
                                     "Account registered and logged in!".to_owned(),
@@ -2254,6 +2315,7 @@ impl ServerLoopCtx {
                                 }
                             }
                             if let Some(pos) = restored_pos {
+                                self.send_vehicle_snapshot(src);
                                 self.send_server_chat(src, "Login successful! Welcome back.".to_owned());
                                 self.send_restore_saved_position(src, pos);
                             } else if let Some(msg) = err_msg {
@@ -2323,6 +2385,20 @@ impl ServerLoopCtx {
                     self.world_sync_authority_id != 0 && player_id == self.world_sync_authority_id;
                 // Never allow clients to spoof `EVT_SERVER_*`, `WorldSyncAuthority`, or `PeerKicked`.
                 if let Some(mut evt) = CoopEvent::decode(buf) {
+                    if matches!(evt.kind, CoopEventKind::VehOwnership { .. }) {
+                        let approved = {
+                            let Ok(g) = self.shared.lock() else { return };
+                            self.vehicles.apply(player_id, &evt.kind, |id| {
+                                g.players.get(&id).is_some_and(|p| p.authenticated && p.in_vehicle
+                                    && !p.dead && p.last_state.as_ref().is_some_and(|s|
+                                        s.seat_idx <= 0 && s.ride_host_peer_id == 0))
+                            }, now)
+                        };
+                        for packet in approved {
+                            self.broadcast_except(player_id, &packet);
+                        }
+                        return;
+                    }
                     if matches!(
                         evt.kind,
                         CoopEventKind::ServerNotify { .. }
@@ -2345,6 +2421,7 @@ impl ServerLoopCtx {
                             | CoopEventKind::CutsceneEnd { .. }
                             | CoopEventKind::MissionObjective { .. }
                             | CoopEventKind::WorldNpcCombatState { .. }
+                            | CoopEventKind::WorldVehDamage { .. }
                     ) && !(is_admin || is_authority)
                     {
                         return;
@@ -2426,7 +2503,12 @@ impl ServerLoopCtx {
                     // spoof another peer's `peer_id` on relayed `PKT_EVENT` frames!
                     evt.peer_id = player_id;
                     let sanitized = evt.encode();
-                    self.broadcast_except(player_id, &sanitized);
+                    if matches!(evt.kind, CoopEventKind::WorldNpcCombatState { .. }
+                        | CoopEventKind::WorldVehDamage { .. }) {
+                        self.broadcast_near_world(player_id, &sanitized);
+                    } else {
+                        self.broadcast_except(player_id, &sanitized);
+                    }
                 }
             }
 
@@ -2447,8 +2529,11 @@ impl ServerLoopCtx {
                 }
                 // Only forward `PKT_WORLD_SYNC` from the single elected World-Sync authority so
                 // dedicated servers get clean 1:1 traffic & NPC sync with zero conflicts!
-                if self.world_sync_authority_id != 0 && player_id == self.world_sync_authority_id {
-                    self.broadcast_except(player_id, buf);
+                if self.world_sync_authority_id != 0 && player_id == self.world_sync_authority_id
+                    && let Some(world) = menyoo_mp_proto::WorldSyncPacket::decode(buf)
+                    && world.host_peer_id == player_id
+                {
+                    self.broadcast_near_world(player_id, buf);
                 }
             }
 
@@ -3036,6 +3121,7 @@ fn run_server_loop(
         clock_accum_secs: 0.0,
         world_policy_dirty: initial_empty_world,
         world_sync_authority_id: 0,
+        vehicles: vehicles::Fleet::default(),
         active_tag_active: false,
         active_tag_it_peer_id: 0,
         resolved_master_relays,
@@ -3386,8 +3472,11 @@ mod tests {
 
         // 2. PKT_WORLD_SYNC: forwarded from 1 (authority), dropped from 2 (non-authority)!
         drain(&c3);
-        let ws_from_202 = [COOP_MAGIC[0], COOP_MAGIC[1], COOP_MAGIC[2], COOP_MAGIC[3], COOP_PROTO_VER, PKT_WORLD_SYNC, 0x22, 0x22];
-        let ws_from_101 = [COOP_MAGIC[0], COOP_MAGIC[1], COOP_MAGIC[2], COOP_MAGIC[3], COOP_PROTO_VER, PKT_WORLD_SYNC, 0x11, 0x11];
+        // Use valid v3 world packets. Truncated headers and mismatched embedded IDs are invalid.
+        let ws_from_202 = menyoo_mp_proto::encode_world_sync(2, &[], &[]);
+        let ws_from_101 = menyoo_mp_proto::encode_world_sync(1, &[], &[]);
+        c1.send_to(&ws_from_101[..8], srv_addr).unwrap();
+        c1.send_to(&ws_from_202, srv_addr).unwrap();
         c2.send_to(&ws_from_202, srv_addr).unwrap();
         c1.send_to(&ws_from_101, srv_addr).unwrap();
         let mut saw_ws_202 = false;
@@ -3396,8 +3485,9 @@ mod tests {
         while Instant::now() < dl2 {
             match c3.recv_from(&mut buf) {
                 Ok((n, _)) if n >= 8 && buf[5] == PKT_WORLD_SYNC => {
-                    if buf[6] == 0x22 { saw_ws_202 = true; }
-                    if buf[6] == 0x11 { saw_ws_101 = true; break; }
+                    assert!(n > 8, "truncated world datagram was forwarded");
+                    if buf[..n] == ws_from_202 { saw_ws_202 = true; }
+                    if buf[..n] == ws_from_101 { saw_ws_101 = true; break; }
                 }
                 Ok(_) => {}
                 Err(_) => break,
@@ -3445,7 +3535,7 @@ mod tests {
         let dl4 = Instant::now() + Duration::from_millis(450);
         while Instant::now() < dl4 && (!c3_saw_202_ws_after || !c3_saw_202_host_after) {
             if let Ok((n, _)) = c3.recv_from(&mut buf) {
-                if n >= 8 && buf[5] == PKT_WORLD_SYNC && buf[6] == 0x22 {
+                if buf[..n] == ws_from_202 {
                     c3_saw_202_ws_after = true;
                 } else if let Some(st) = CoopStatePacket::decode(&buf[..n])
                     && st.peer_id == 2
