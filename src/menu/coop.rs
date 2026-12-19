@@ -87,11 +87,22 @@ impl MenyooState {
                 "Warps beside this friend! Walk up & press F / Y / Triangle to ride!",
                 true,
             ));
-            if row.in_vehicle {
+            #[cfg(feature = "coop")]
+            if let Some(token) = crate::coop::handoff::command(row.peer_id) {
+                let ru = crate::i18n::active_language().starts_with("ru");
+                let (title, help) = match (token == 0, ru) {
+                    (true, true) => ("Передать управление", "Пассажир должен подтвердить обмен местами в вашей карточке за 15 секунд."),
+                    (true, false) => ("Offer control", "The passenger has 15 seconds to accept the seat swap on your player card."),
+                    (false, true) => ("Принять управление", "Вы займёте место водителя, а он пересядет на ваше."),
+                    (false, false) => ("Accept control", "Swap seats with the driver and take control."),
+                };
+                items.push(MenuItem::option(title, Action::CoopDriverHandoff(row.peer_id, token), help, true));
+            }
+            if row.in_vehicle && row.seat_idx == 0 {
                 items.push(MenuItem::option(
                     &format!("Board {}'s Vehicle", truncate_menu_label(&row.name, 16)),
                     Action::CoopBoardFriendsCar(row.peer_id),
-                    "Warps into an open passenger seat in this friend's vehicle.",
+                    "Board an open passenger seat in this friend's vehicle.",
                     true,
                 ));
             }
@@ -2681,6 +2692,12 @@ impl MenyooState {
                         false,
                     );
                 }
+            }
+            Action::CoopDriverHandoff(peer_id, token) => {
+                #[cfg(feature = "coop")]
+                crate::coop::handoff::request(peer_id, token);
+                #[cfg(not(feature = "coop"))]
+                let _ = (peer_id, token);
             }
             Action::CoopBoardFriendsCar(peer_id) => {
                 if !crate::coop::is_active() {

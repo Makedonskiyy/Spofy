@@ -266,6 +266,41 @@ pub const MISSION_VEH_CLAIM_RELEASE: i8 = -2;
 pub const EVT_WORLD_VEH_DAMAGE: u8 = 28;
 /// `v4.2.6` Direct LAN Host -> Peer kick/ban notification (`5` B payload: `target_peer_id: u32, banned: u8`).
 pub const EVT_PEER_KICKED: u8 = 29;
+pub const EVT_DRIVER_HANDOFF: u8 = 30;
+
+/// Explicit two-party consent. Never serialize process-local entity handles.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum DriverStep {
+    Offer = 1,
+    Accept = 2,
+    Grant = 3,
+    Done = 4,
+    Abort = 5,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DriverHandoff {
+    pub driver: u32,
+    pub passenger: u32,
+    pub vehicle: u64,
+    pub epoch: u32,
+    pub token: u64,
+    pub seat: i8,
+}
+
+impl DriverHandoff {
+    pub fn valid_sender(self, step: DriverStep, sender: u32) -> bool {
+        self.driver != 0 && self.passenger != 0 && self.driver != self.passenger
+            && self.vehicle != 0 && self.token != 0 && (1..=7).contains(&self.seat)
+            && (1..=u32::MAX - 2).contains(&self.epoch)
+            && match step {
+                DriverStep::Offer | DriverStep::Grant => sender == self.driver,
+                DriverStep::Accept | DriverStep::Done => sender == self.passenger,
+                DriverStep::Abort => sender == self.driver || sender == self.passenger,
+            }
+    }
+}
 
 /// Maximum UTF-8 byte lengths for `EVT_SERVER_NOTIFY` toast fields (`1 + 48 + 1 + 160 = 210 <= 255` B).
 pub const MAX_SERVER_NOTIFY_TITLE_BYTES: usize = 48;
@@ -785,6 +820,7 @@ impl CoopStatePacket {
 /// Discrete event payload carried by `PKT_EVENT` (4).
 #[derive(Clone, Debug, PartialEq)]
 pub enum CoopEventKind {
+    DriverHandoff(DriverHandoff, DriverStep),
     WeaponShot {
         start: [f32; 3],
         end: [f32; 3],
@@ -1013,6 +1049,16 @@ impl CoopEvent {
         w.write_u8(0); // [7] payload_len
         w.write_u32(self.peer_id);
         match &self.kind {
+            CoopEventKind::DriverHandoff(h, step) => {
+                w.patch_u8(6, EVT_DRIVER_HANDOFF);
+                w.write_u8(*step as u8);
+                w.write_u32(h.driver);
+                w.write_u32(h.passenger);
+                w.write_u64(h.vehicle);
+                w.write_u32(h.epoch);
+                w.write_u64(h.token);
+                w.write_u8(h.seat as u8);
+            }
             CoopEventKind::WeaponShot {
                 start,
                 end,
@@ -1457,6 +1503,27 @@ impl CoopEvent {
         let peer_id = u32::from_le_bytes([buf[8], buf[9], buf[10], buf[11]]);
         let mut r = WireReader::new(&buf[12..12 + payload_len]);
         let kind = match evt_kind {
+            EVT_DRIVER_HANDOFF => {
+                if payload_len != 30 || buf.len() != 42 { return None; }
+                let step = match r.read_u8()? {
+                    1 => DriverStep::Offer,
+                    2 => DriverStep::Accept,
+                    3 => DriverStep::Grant,
+                    4 => DriverStep::Done,
+                    5 => DriverStep::Abort,
+                    _ => return None,
+                };
+                let h = DriverHandoff {
+                    driver: r.read_u32()?,
+                    passenger: r.read_u32()?,
+                    vehicle: r.read_u64()?,
+                    epoch: r.read_u32()?,
+                    token: r.read_u64()?,
+                    seat: r.read_i8()?,
+                };
+                if !h.valid_sender(step, peer_id) { return None; }
+                CoopEventKind::DriverHandoff(h, step)
+            }
             EVT_WEAPON_SHOT => {
                 let start = r.read_f32x3()?;
                 let end = r.read_f32x3()?;

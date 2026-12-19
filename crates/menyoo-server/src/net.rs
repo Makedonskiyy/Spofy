@@ -2385,6 +2385,11 @@ impl ServerLoopCtx {
                     self.world_sync_authority_id != 0 && player_id == self.world_sync_authority_id;
                 // Never allow clients to spoof `EVT_SERVER_*`, `WorldSyncAuthority`, or `PeerKicked`.
                 if let Some(mut evt) = CoopEvent::decode(buf) {
+                    if let CoopEventKind::DriverHandoff(ticket, step) = evt.kind
+                        && !ticket.valid_sender(step, player_id)
+                    {
+                        return;
+                    }
                     if matches!(evt.kind, CoopEventKind::VehOwnership { .. }) {
                         let approved = {
                             let Ok(g) = self.shared.lock() else { return };

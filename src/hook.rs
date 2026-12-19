@@ -32052,8 +32052,11 @@ fn resolve_driver_seat_idx(base: u64, rvas: &RvaTable, veh: u64) -> i32 {
             unsafe { std::mem::transmute((base + rvas.fn_get_veh_seat_mgr) as usize) };
         let sm = get_sm(ent_id);
         if sm > 0x10000
-            && let Some(ds) = trainer::safe_read::<i8>((sm + 0x40) as usize)
-            && (0..=16).contains(&ds)
+            && let Some(ds) = trainer::safe_read::<i8>((sm + match rvas.veh_seat_mgr_driver_seat_off {
+                0 => 0x40,
+                offset => offset,
+            }) as usize)
+            && (0..16).contains(&ds)
         {
             return i32::from(ds);
         }
@@ -90842,6 +90845,10 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     let cur_veh = read_current_vehicle(base, rvas).filter(|&v| {
         v > 0x10000 && trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, v)
     });
+    #[cfg(feature = "coop")]
+    crate::coop::handoff::drive(cur_veh.unwrap_or(0), |remote, seat, driving| {
+        boarding::exchange(base, rvas, cur_veh.unwrap_or(0), ped, remote, seat, driving)
+    });
     let now = Instant::now();
     // Prefer real engine physics velocity (zero finite-difference jitter on vehicle/ped motion!),
     // while keeping `COOP_PREV_LOCAL_POS` updated as a clean fallback.
@@ -91048,6 +91055,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         -1
     };
 
+    // A seat manager may lag the vehicle pointer during entry. Never
+    // broadcast an unconfirmed driver, especially on the first frame.
+    let in_vehicle = in_vehicle && seat_idx >= 0;
     // Derive live locomotion & combat action flags + broadcast local gunshots via `PKT_EVENT::WeaponShot`!
     let horiz_speed = vel[0].hypot(vel[1]);
     let mut action_flags = 0u16;
@@ -91506,7 +91516,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         if let Some(lv) = cur_veh {
             let (occ_mask, _max_s) = read_veh_occupied_seats_mask(base, rvas, lv, &[]);
             crate::coop::report_local_veh_occupied_seats(occ_mask);
-            if seat_idx <= 0 {
+            if seat_idx == 0 {
                 let prev_claimed = COOP_CLAIMED_LOCAL_VEH.load(Ordering::Acquire);
                 let last_claim_t = COOP_CLAIMED_LOCAL_VEH_TICK.load(Ordering::Relaxed);
                 if prev_claimed != lv {
@@ -91526,7 +91536,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     crate::coop::release_local_vehicle_ownership(prev_claimed);
                 }
             }
-            if seat_idx <= 0 && tick % 6 == 0 {
+            if seat_idx == 0 && tick % 6 == 0 {
                 let player_radio = read_local_player_radio_station_hash(base, rvas);
                 let radio_hash = if player_radio != 0 {
                     player_radio
@@ -92092,7 +92102,10 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     peer.seat_idx,
                     peer.ride_host_peer_id,
                     my_peer_id,
-                ) || (peer.spawned_ped_ptr > 0x10000
+                ) || (local_veh > 0x10000 && local_veh != veh_ptr && seat_idx > 0
+                    && ride_host_peer_id == peer.peer_id && local_veh_model != 0
+                    && local_veh_model == eff_model)
+                    || (peer.spawned_ped_ptr > 0x10000
                     && read_ped_vehicle_ptr(base, rvas, peer.spawned_ped_ptr).is_some_and(|cv| {
                         cv != veh_ptr
                             && cv != local_veh
@@ -93210,6 +93223,23 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         let p_live = p_ptr > 0x10000
             && p_ptr != ped
             && trainer::is_entity_live_in_pool(base, rvas, rvas.ped_pool, p_ptr);
+        // A late driver snapshot can arrive after adoption or while a spawn is pending.
+        // Match the explicit ride, never merely a nearby vehicle with an identical model.
+        if peer.in_vehicle && peer.seat_idx == 0 && peer.ride_host_peer_id == 0
+            && local_veh > 0x10000
+        {
+            if v_ptr == local_veh && seat_idx == 0 {
+                continue;
+            }
+            if seat_idx > 0 && ride_host_peer_id == peer.peer_id && local_veh_model != 0
+                && local_veh_model == peer.veh_model && (v_ptr == 0
+                    || !trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, v_ptr))
+            {
+                v_ptr = local_veh;
+                v_model = local_veh_model;
+                state_dirty = true;
+            }
+        }
         // `#1120`: Keep `v_live = true` while the local player rides as PASSENGER inside this peer's car
         // so the car keeps driving smoothly with the remote driver instead of freezing or duplicating!
         let local_riding_this_peer = local_veh > 0x10000
@@ -94244,7 +94274,11 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     })
                 })
                 .unwrap_or(false);
-            if seated_shared && !wrong_seat && (cur_seat_in_shared == target_seat || seat_cached) {
+            // If the engine picked a different valid passenger slot (e.g. a
+            // disabled seat), keep it until the requested seat actually changes.
+            if coop_seat_matches_target(
+                seated_shared, cur_seat_in_shared, target_seat, 8, seat_cached,
+            ) {
                 // Confirmed seated in the shared vehicle: clear any active natural-boarding timer and
                 // re-lock AI door/vehicle transition guards so the remote passenger stays seated cleanly!
                 let finished_natural = COOP_PEER_BOARDING_SINCE
@@ -106000,8 +106034,10 @@ pub(crate) fn resolve_stable_local_seat_idx(
     }
     if ride_host_peer_id != 0 {
         1
-    } else {
+    } else if cur_veh > 0x10000 && cur_veh == prev_veh && prev_seat == 0 && elapsed_ms <= 500 {
         0
+    } else {
+        -1
     }
 }
 
@@ -125246,7 +125282,9 @@ mod tests {
         // Group 1: Passenger Car Duplication on Host Exit (`resolve_stable_local_seat_idx`, `resolve_shared_vehicle_target_ex`).
         assert_eq!(resolve_stable_local_seat_idx(0x2000_0000, -1, 0, 0x2000_0000, 1, 120), 1);
         assert_eq!(resolve_stable_local_seat_idx(0x2000_0000, 2, 0, 0x2000_0000, 1, 120), 2);
-        assert_eq!(resolve_stable_local_seat_idx(0x2000_0000, -1, 0, 0x2000_0000, 1, 650), 0);
+        assert_eq!(resolve_stable_local_seat_idx(0x2000_0000, -1, 0, 0x2000_0000, 1, 650), -1);
+        assert_eq!(resolve_stable_local_seat_idx(0x2000_0000, -1, 0, 0, -1, 0), -1);
+        assert_eq!(resolve_stable_local_seat_idx(0x2000_0000, -1, 0, 0x2000_0000, 0, 100), 0);
         assert_eq!(resolve_stable_local_seat_idx(0x2000_0000, -1, 42, 0, -1, 0), 1);
 
         // `resolve_shared_vehicle_target_ex` matches `last_local_veh` when host just exited!

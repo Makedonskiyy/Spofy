@@ -12,6 +12,7 @@
 //!   4. Direct LAN / Global IPv6 P2P hosting, 1-click LAN discovery (`MYCB` UDP 27016), and `[::1]`
 //!      loopback testing — all speaking unified `MYCP` v3 (`160 B` fixed state + 9 packet families).
 
+pub(crate) mod handoff;
 mod routes;
 mod schedule;
 mod transport;
@@ -1835,6 +1836,8 @@ struct CoopRuntime {
     veh_ownership: Vec<VehOwnershipRecord>,
     pending_reliable_events: Vec<PendingReliableEvent>,
     local_veh_net_seq: u32,
+    handoff: Option<handoff::Pending>,
+    recent_swap: Option<handoff::Recent>,
     local_claimed_veh: Option<(u64, u64, u32)>,
     pending_tx_action_latch: u16,
     local_last_veh_pos: Option<[f32; 3]>,
@@ -2021,6 +2024,8 @@ impl CoopRuntime {
             veh_ownership: Vec::new(),
             pending_reliable_events: Vec::new(),
             local_veh_net_seq: 0,
+            handoff: None,
+            recent_swap: None,
             local_claimed_veh: None,
             pending_tx_action_latch: 0,
             local_last_veh_pos: None,
@@ -12462,6 +12467,8 @@ fn reset_runtime_session_fields(rt: &mut CoopRuntime) {
     COOP_HOST_SHARED_WANTED.store(false, Ordering::Release);
     rt.veh_ownership.clear();
     rt.pending_reliable_events.clear();
+    rt.handoff = None;
+    rt.recent_swap = None;
     rt.local_veh_net_seq = 0;
     rt.local_claimed_veh = None;
     rt.pending_tx_action_latch = 0;
@@ -18071,6 +18078,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 } else {
                     -1
                 };
+                if pkt.kind == PKT_STATE && handoff::hold_state(&rt, pkt.peer_id, eff_seat_idx, eff_ride_host, now_ms) {
+                    continue;
+                }
                 let raw_pose_valid = is_valid_world_pos(pkt.pos);
                 let veh_pose_valid = is_valid_world_pos(pkt.veh_pos);
                 let eff_ped_pos = if raw_pose_valid {
@@ -18749,6 +18759,11 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 if is_server_rpc && (!rt.is_dedicated_server || expected_ctrl_addr != Some(src)) {
                     continue;
                 }
+                if is_direct_host_relay && matches!(evt.kind, CoopEventKind::DriverHandoff(..))
+                    && !rt.peers.iter().any(|p| p.peer_id == evt.peer_id && p.addr == src)
+                {
+                    continue;
+                }
                 if !valid_ownership_event(&rt, &evt, src) {
                     continue;
                 }
@@ -18761,6 +18776,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     }
                 }
                 match &evt.kind {
+                    CoopEventKind::DriverHandoff(h, step) => {
+                        handoff::receive(&mut rt, *h, *step, now_ms);
+                    }
                     CoopEventKind::QuickChat { sender, text } => {
                         push_chat_locked(&mut rt, sender.clone(), text.clone());
                     }

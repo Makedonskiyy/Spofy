@@ -2542,6 +2542,7 @@ pub enum Action {
     CoopStopInfectedTag,
     CoopSyncSpoonerMap,
     CoopBoardFriendsCar(u32),
+    CoopDriverHandoff(u32, u64),
     // Wave 10 Community Part 2 (Schema v23 verified RE features)
     TriggerTransformedMeleeAttack,
     ToggleNpcAnimalAttackHotkey,
@@ -12262,6 +12263,7 @@ impl MenyooState {
             | Action::CoopStopInfectedTag
             | Action::CoopSyncSpoonerMap
             | Action::CoopBoardFriendsCar(_)
+            | Action::CoopDriverHandoff(..)
             | Action::CoopToggleProximityTrafficSync
             | Action::CoopToggleEmbeddedRelay
             | Action::CoopToggleLobbyPublic
@@ -24448,6 +24450,7 @@ impl MenyooState {
             | Action::CoopStopInfectedTag
             | Action::CoopSyncSpoonerMap
             | Action::CoopBoardFriendsCar(_)
+            | Action::CoopDriverHandoff(..)
             | Action::CoopAcceptTeleportInvite
             | Action::CoopToggleProximityTrafficSync
             | Action::CoopAdjustNpcSyncCap

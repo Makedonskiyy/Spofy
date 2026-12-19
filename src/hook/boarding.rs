@@ -181,6 +181,80 @@ pub(super) fn keep_entering(dist: f32, speed: f32, elapsed_ms: u64) -> bool {
         && elapsed_ms < ENTRY_MS
 }
 
+/// Swap the occupants in one game tick, without moving or respawning the vehicle.
+/// Never use the engine's "any passenger seat" fallback during a handoff.
+#[cfg(feature = "coop")]
+pub(super) fn exchange(
+    base: u64,
+    rvas: &RvaTable,
+    veh: u64,
+    local: u64,
+    peer: u64,
+    seat: i8,
+    driving: bool,
+) -> bool {
+    if veh <= 0x10000
+        || local == peer
+        || !(1..=7).contains(&seat)
+        || rvas.fn_set_ped_into_vehicle_direct == 0
+        || rvas.fn_get_ped_seat_warp_comp == 0
+        || rvas.fn_ped_detach_from_vehicle == 0
+        || !trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, veh)
+        || ![local, peer].into_iter().all(|ped| {
+            ped > 0x10000 && trainer::is_entity_live_in_pool(base, rvas, rvas.ped_pool, ped)
+        })
+    {
+        return false;
+    }
+    let (old, new) = if driving {
+        (peer, local)
+    } else {
+        (local, peer)
+    };
+    let seated = |ped, idx| {
+        read_ped_vehicle_ptr(base, rvas, ped) == Some(veh)
+            && read_ped_seat_index_in_veh(base, rvas, veh, ped) == idx
+    };
+    if !seated(old, 0) || !seated(new, seat) {
+        return false;
+    }
+    let driver = resolve_driver_seat_idx(base, rvas, veh);
+    let count = read_veh_max_seats(base, rvas, veh);
+    let Some(passenger) = seat_slot(i32::from(seat), driver, count) else {
+        return false;
+    };
+    // Same native ABI as warp_any_ped_into_vehicle. Exactly two known seats.
+    let set_into: extern "system" fn(u64, u64, u8, i32) =
+        unsafe { std::mem::transmute((base + rvas.fn_set_ped_into_vehicle_direct) as usize) };
+    detach_ped_from_vehicle(base, rvas, new);
+    detach_ped_from_vehicle(base, rvas, old);
+    set_into(new, veh, 0, driver);
+    if seated(new, 0) {
+        set_into(old, veh, 0, passenger);
+        if seated(old, seat) && seated(new, 0) {
+            if driving {
+                ensure_warped_vehicle_ready(base, rvas, veh);
+            }
+            if let Ok(mut slot) = COOP_LOCAL_NATURAL_BOARD.try_lock() {
+                *slot = None;
+            }
+            if let Ok(mut timers) = COOP_PEER_BOARDING_SINCE.try_lock() {
+                timers.retain(|t| t.1 != peer);
+            }
+            return true;
+        }
+    }
+    // A model may reject a particular slot. Restore the pilot first.
+    for ped in [old, new] {
+        if read_ped_vehicle_ptr(base, rvas, ped) == Some(veh) {
+            detach_ped_from_vehicle(base, rvas, ped);
+        }
+    }
+    set_into(old, veh, 0, driver);
+    set_into(new, veh, 0, passenger);
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

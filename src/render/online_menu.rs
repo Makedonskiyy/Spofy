@@ -445,7 +445,7 @@ fn row_icon(it: &MenuItem, page: usize) -> (Glyph, Rgba) {
         }
         CoopHostStoryCoop => (Book, ACCENT),
         CoopHostFreeRoam => (Road, TEAL),
-        CoopRideWithFriend | CoopBoardFriendsCar(_) | CoopAdjustVehSyncCap => (Car, TEAL),
+        CoopRideWithFriend | CoopBoardFriendsCar(_) | CoopDriverHandoff(..) | CoopAdjustVehSyncCap => (Car, TEAL),
         CoopBanPeer(_) => (Ban, DANGER),
         CoopStartStreetRace | CoopStopStreetRace => (Flag, TEAL),
         CoopStartChaosTogether | CoopStopChaosTogether => (Split, INDIGO),
