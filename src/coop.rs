@@ -4266,11 +4266,8 @@ fn publish_hud_snapshot_locked(rt: &mut CoopRuntime, now_ms: u64) {
     let mut nametags = Vec::new();
     let mut compass_markers = Vec::new();
     if let Some(cam) = cam_opt {
-        let (sw, sh) = (1920.0f32, 1080.0f32);
+        let (sw, sh) = (crate::render::active_logical_canvas_w() as f32, 1080.0f32);
         if should_draw_nametags() {
-            // Project at the actual HUD aspect ratio so horizontal offsets stay
-            // proportional to the camera's vertical FOV on ultrawide displays.
-            let sw = crate::render::active_logical_canvas_w() as f32;
             let origin = if is_valid_world_pos(rt.local_last_pos) { rt.local_last_pos } else { cam.pos };
             for peer in &rt.peers {
                 if !peer.has_valid_pose {
@@ -4347,7 +4344,7 @@ fn publish_hud_snapshot_locked(rt: &mut CoopRuntime, now_ms: u64) {
                         } else {
                             CompassMarkerKind::Peer
                         },
-                        label: format!("{} {}", peer.platform.badge(), peer.name),
+                        label: peer.name.clone(),
                         on_screen: p.on_screen,
                         screen_x: p.screen_x,
                         screen_y: sy,
@@ -4594,7 +4591,7 @@ fn publish_hud_snapshot_locked(rt: &mut CoopRuntime, now_ms: u64) {
         lobby_name,
         player_count,
         max_players,
-        rtt_ms: rt.last_rtt_ms,
+        rtt_ms: session_rtt(rt),
         jitter_ms: rt.last_jitter_ms,
         transport_tier_badge: tier_badge,
         session_pill_line,
@@ -6386,7 +6383,7 @@ fn build_scoreboard_rows_locked(rt: &CoopRuntime) -> Vec<CoopScoreboardRow> {
         platform: PlatformTag::PcWindows,
         is_local: true,
         is_host: rt.mode == COOP_MODE_HOST || rt.local_peer_id == rt.host_peer_id,
-        rtt_ms: rt.last_rtt_ms.unwrap_or(0).min(u32::from(u16::MAX)) as u16,
+        rtt_ms: session_rtt(rt).unwrap_or(0).min(u32::from(u16::MAX)) as u16,
         kills: rt.local_kills,
         deaths: rt.local_deaths,
         health_pct: rt.local_health_pct,
@@ -16648,10 +16645,8 @@ pub fn project_compass_markers(screen_w: f32, screen_h: f32) -> Vec<CoopCompassM
         let base = peer.effective_visual_pos(now_ms);
         let p = proj.project(&basis, [base[0], base[1], base[2] + 1.0]);
         // Only emit edge pointer when off-screen OR beyond 350 m (where 3D nametag fades/clips).
-        // Emit clean un-suffixed labels so `render.rs` formats `▶ [IT] [PC] Alex • 11m` once!
         if !p.on_screen || p.distance_m > 350.0 {
             let is_it = rt.tag.active && rt.tag.it_peer_id == peer.peer_id;
-            let name_badge = format!("{} {}", peer.platform.badge(), peer.name);
             let sy = if bar_visible {
                 avoid_session_bar_overlap(p.screen_x, p.screen_y, screen_w, screen_h, true)
             } else {
@@ -16663,7 +16658,7 @@ pub fn project_compass_markers(screen_w: f32, screen_h: f32) -> Vec<CoopCompassM
                 } else {
                     CompassMarkerKind::Peer
                 },
-                label: name_badge,
+                label: peer.name.clone(),
                 on_screen: p.on_screen,
                 screen_x: p.screen_x,
                 screen_y: sy,
@@ -23011,7 +23006,7 @@ mod tests {
             60.0,
         );
         let markers = project_compass_markers(1920.0, 1080.0);
-        assert!(markers.iter().any(|m| m.label.contains("[PS5]") && !m.on_screen));
+        assert!(markers.iter().any(|m| m.label == "AlexPS5" && !m.on_screen));
         assert!(markers.iter().any(|m| m.kind == CompassMarkerKind::StoryObjective));
         assert!(markers.iter().any(|m| m.kind == CompassMarkerKind::RaceFinish));
         let hud = party_hud_snapshot();

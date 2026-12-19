@@ -897,6 +897,8 @@ pub enum MenuFont {
     Pricedown = 7,
     /// Dedicated HUD face, intentionally excluded from the menu theme picker.
     PlayerName = 8,
+    /// Online HUD labels. The weight flag selects Regular or Medium.
+    HudText = 9,
 }
 
 impl MenuFont {
@@ -916,6 +918,7 @@ impl MenuFont {
             Self::Pricedown => "Pricedown (GTA)",
             Self::Caps => "Caps (Display)",
             Self::PlayerName => "Inter SemiBold",
+            Self::HudText => "Inter",
         }
     }
 

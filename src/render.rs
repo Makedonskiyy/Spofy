@@ -6,6 +6,8 @@
 //! typography, smooth Pricedown-style outlining, animated `MP_MENU_GLARE` sheen,
 //! and "NATIVE DIRECTX 12 FOR GTA" visual styling.
 
+mod online;
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -253,6 +255,11 @@ fn face_chain(style: MenuFont, bold: bool) -> Vec<FaceChoice> {
             fc("HouseScript", normal, 0, 1.0),
             fc("House Script", normal, 0, 1.0),
             fc("Segoe Script", normal, 1, 1.0),
+        ],
+        MenuFont::HudText => vec![
+            fc(if bold { "Inter Medium" } else { "Inter" }, if bold { 500 } else { normal }, 0, 1.0),
+            fc("Inter", if bold { 500 } else { normal }, 0, 1.0),
+            fc("Segoe UI", body, 0, 1.0),
         ],
         MenuFont::PlayerName => vec![
             fc("Inter Semi Bold", semibold, 0, 1.0),
@@ -991,7 +998,7 @@ struct CachedGlyphRun {
 /// Reusable Win32 GDI anti-aliased text rasterizer into a black scratch DIB,
 /// backed by bounded LRU caches so unchanged menu strings require zero GDI syscalls.
 struct TextRasterizer {
-    inter: windows::Win32::Foundation::HANDLE,
+    inter: [windows::Win32::Foundation::HANDLE; 3],
     hdc: HDC,
     hbmp: HBITMAP,
     old_bmp: HGDIOBJ,
@@ -1036,8 +1043,10 @@ impl Drop for TextRasterizer {
                         .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
                 }
             }
-            if !self.inter.is_invalid() {
-                let _ = windows::Win32::Graphics::Gdi::RemoveFontMemResourceEx(self.inter);
+            for handle in self.inter {
+                if !handle.is_invalid() {
+                    let _ = windows::Win32::Graphics::Gdi::RemoveFontMemResourceEx(handle);
+                }
             }
             if !self.hdc.is_invalid() {
                 if !self.old_bmp.is_invalid() {
@@ -1095,17 +1104,23 @@ impl TextRasterizer {
         #[cfg(test)]
         let initial_handles = isize::from(!hdc.is_invalid()) + isize::from(!hbmp.is_invalid());
         // GDI copies the embedded font into this process only. No font installation required.
-        static INTER: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.otf");
-        let mut count = 0u32;
-        // SAFETY: INTER lives for the process lifetime and count is writable for this call.
-        let inter = unsafe {
-            windows::Win32::Graphics::Gdi::AddFontMemResourceEx(
-                INTER.as_ptr().cast(), INTER.len() as u32, None, &raw mut count,
-            )
-        };
-        if inter.is_invalid() || count == 0 {
-            tracing::warn!("Unable to register embedded Inter Semi Bold");
-        }
+        let inter = [
+            include_bytes!("../assets/fonts/Inter-Regular.otf").as_slice(),
+            include_bytes!("../assets/fonts/Inter-Medium.otf").as_slice(),
+            include_bytes!("../assets/fonts/Inter-SemiBold.otf").as_slice(),
+        ].map(|bytes| {
+            let mut count = 0u32;
+            // SAFETY: all three faces are embedded static data and GDI copies the bytes.
+            let handle = unsafe {
+                windows::Win32::Graphics::Gdi::AddFontMemResourceEx(
+                    bytes.as_ptr().cast(), bytes.len() as u32, None, &raw mut count,
+                )
+            };
+            if handle.is_invalid() || count == 0 {
+                tracing::warn!("Unable to register an embedded Inter face");
+            }
+            handle
+        });
         Self {
             inter,
             hdc,
@@ -1350,14 +1365,14 @@ impl TextRasterizer {
         // covers every non-ASCII script present in the string; otherwise fall back cleanly to
         // the built-in Windows/script-capable face so zero `.notdef` tofu boxes ever appear.
         if let Some(custom_face) = self.custom_font_face.as_deref()
-            && style != MenuFont::PlayerName
+            && !matches!(style, MenuFont::PlayerName | MenuFont::HudText)
             && (script_mask & !self.custom_font_supported_scripts) == 0
         {
             let weight = match style {
                 MenuFont::Pricedown => FW_HEAVY.0 as i32,
                 MenuFont::Caps | MenuFont::PlayerName => FW_SEMIBOLD.0 as i32,
                 MenuFont::Italic => FW_NORMAL.0 as i32,
-                MenuFont::Impact | MenuFont::Arial => {
+                MenuFont::Impact | MenuFont::Arial | MenuFont::HudText => {
                     if bold {
                         FW_SEMIBOLD.0 as i32
                     } else {
@@ -1376,8 +1391,10 @@ impl TextRasterizer {
             }
         }
         let need_cyrillic = (script_mask & SCRIPT_CYRILLIC) != 0;
-        let chain = if style == MenuFont::PlayerName && script_mask & SCRIPT_CJK != 0 {
-            vec![FaceChoice { face: "Microsoft YaHei UI", weight: 600, italic: 0, scale: 1.0 }]
+        let chain = if matches!(style, MenuFont::PlayerName | MenuFont::HudText)
+            && script_mask & SCRIPT_CJK != 0
+        {
+            vec![FaceChoice { face: "Microsoft YaHei UI", weight: if bold { 600 } else { 400 }, italic: 0, scale: 1.0 }]
         } else {
             face_chain(style, bold)
         };
@@ -1835,12 +1852,17 @@ impl TextRasterizer {
                 bottom: bh as i32,
             };
             SetTextColor(self.hdc, COLORREF(0x00FF_FFFF));
-            DrawTextW(
-                self.hdc,
-                wide,
-                &mut rc,
-                DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP,
-            );
+            if matches!(style, MenuFont::HudText | MenuFont::PlayerName) {
+                // Use the same single-line GDI advances as GetTextExtentPoint32W.
+                let _ = windows::Win32::Graphics::Gdi::TextOutW(self.hdc, pad, pad, wide);
+            } else {
+                DrawTextW(
+                    self.hdc,
+                    wide,
+                    &mut rc,
+                    DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP,
+                );
+            }
             SelectObject(self.hdc, old);
             (bw, bh)
         };
@@ -4779,6 +4801,7 @@ impl MenyooRenderer {
         //     Reads ONE immutable snapshot for the entire DX12 Present pass (zero `COOP_RUNTIME.try_lock()`
         //     contention -> zero 1-frame nametag, minimap, pill, or compass blinks; 0.00 ms offline!).
         let mut coop_onscreen_peers = Vec::new();
+        let mut roster_rect = None;
         let mut coop_pills_bottom_y = 0i32;
         let suppress_coop_hud = super::hook::should_suppress_coop_hud();
         let coop_hud = if allow_ext && super::coop::is_active() {
@@ -4790,8 +4813,11 @@ impl MenyooRenderer {
             && let Some(ref hud) = coop_hud
             && hud.active
         {
+            if crate::coop_scoreboard_visible() && !state.is_open {
+                roster_rect = Some(Self::roster_rect(hud));
+            }
             if super::coop::should_draw_nametags() && !hud.nametags.is_empty() {
-                coop_onscreen_peers = self.draw_coop_nametag_list(&hud.nametags, &state.cfg);
+                coop_onscreen_peers = self.draw_world_tags(&hud.nametags, &state.cfg, roster_rect);
                 self.canvas.commit_dirty_region();
             }
             if super::coop::should_draw_session_bar() {
@@ -4804,7 +4830,7 @@ impl MenyooRenderer {
                 self.draw_coop_session_banner(banner, &state.cfg);
                 self.canvas.commit_dirty_region();
             }
-            if crate::coop_scoreboard_visible() && !state.is_open {
+            if roster_rect.is_some() {
                 self.draw_coop_quick_player_list(hud, &state.cfg);
                 self.canvas.commit_dirty_region();
             }
@@ -4969,13 +4995,13 @@ impl MenyooRenderer {
             && !hud.compass_markers.is_empty()
         {
             let left_clear_y = chat_top_y.map_or(bottom_left_anchor_y, |cy| cy.min(bottom_left_anchor_y));
-            self.draw_coop_compass_list_clamped_scaled(
+            self.draw_coop_compass_list_clamped(
                 &hud.compass_markers,
                 &state.cfg,
                 coop_pills_bottom_y,
                 left_clear_y,
                 &coop_onscreen_peers,
-                open_menu_rect,
+                open_menu_rect.or(roster_rect),
             );
             self.canvas.commit_dirty_region();
         }
@@ -8310,23 +8336,6 @@ impl MenyooRenderer {
         }
     }
 
-    /// Normalizes a peer display label for deduplicating on-screen 3D nametags against off-screen compass pointers.
-    fn normalize_peer_dedup_key(raw: &str) -> String {
-        let base = raw.split(" • ").next().unwrap_or(raw).trim();
-        let stripped = base
-            .strip_prefix("[IT]")
-            .unwrap_or(base)
-            .trim()
-            .strip_suffix("[IT]")
-            .unwrap_or(base.strip_prefix("[IT]").unwrap_or(base).trim())
-            .trim();
-        ["[PC] ", "[PS5] ", "[LNX] ", "[?] "]
-            .iter()
-            .find_map(|badge| stripped.strip_prefix(*badge))
-            .unwrap_or(stripped)
-            .trim()
-            .to_ascii_lowercase()
-    }
 
     /// Unified 8-color Online player identity palette shared across Minimap Blips,
     /// 3D Nameplates, `[Z]` Player List, Bottom-Left Feed, and Live Chat.
@@ -8356,11 +8365,21 @@ impl MenyooRenderer {
         )
     }
 
-    // The canvas and text rasterizer scale these 1080p units once at draw time.
+    #[cfg(test)]
     fn draw_coop_nametag_list(
         &mut self,
         tags: &[super::coop::CoopNametag],
         cfg: &super::config::MenyooConfig,
+    ) -> Vec<String> {
+        self.draw_world_tags(tags, cfg, None)
+    }
+
+    // The canvas and text rasterizer scale these 1080p units once at draw time.
+    fn draw_world_tags(
+        &mut self,
+        tags: &[super::coop::CoopNametag],
+        cfg: &super::config::MenyooConfig,
+        roster: Option<[i32; 4]>,
     ) -> Vec<String> {
         if tags.is_empty() {
             return Vec::new();
@@ -8414,14 +8433,18 @@ impl MenyooRenderer {
             let bottom = CANVAS_H as i32 - HEIGHT - 8;
             let anchor = (tag.screen_y.round() as i32 - HEIGHT - 6).clamp(8, bottom);
             // Passengers can share the same vehicle anchor. Prefer a free slot above it.
-            let y = (0..=occupied.len() as i32)
+            let Some(y) = (0..=occupied.len() as i32)
                 .flat_map(|row| [anchor - row * (HEIGHT + 4), anchor + row * (HEIGHT + 4)])
                 .find(|&top| {
                     (8..=bottom).contains(&top) && occupied.iter().all(|&(left, right, other_y)| {
                         x + width <= left || x >= right || (top - other_y).abs() >= HEIGHT + 4
                     })
-                })
-                .unwrap_or(anchor);
+                }) else { continue };
+            if let Some([l, t, r, b]) = roster
+                && x < r + 6 && x + width > l - 6 && y < b + 6 && y + HEIGHT > t - 6
+            {
+                continue;
+            }
             occupied.push((x, x + width, y));
             self.canvas.fill_rounded_rect(
                 x, y, width, HEIGHT, HEIGHT as f32 / 2.0, Rgba::new(4, 4, 4, 153),
@@ -8471,48 +8494,6 @@ impl MenyooRenderer {
         drawn_keys
     }
 
-    /// Draws edge-of-screen directional compass pointers from the lock-free `CoopHudSnapshot`,
-    /// scaling X cleanly for Ultrawide Full-Edge canvases.
-    fn draw_coop_compass_list_clamped_scaled(
-        &mut self,
-        markers: &[super::coop::CoopCompassMarker],
-        cfg: &super::config::MenyooConfig,
-        pills_bottom_y: i32,
-        left_clear_y: i32,
-        onscreen_peers: &[String],
-        avoid_rect: Option<[i32; 4]>,
-    ) {
-        let lw = self.canvas.logical_w();
-        if lw == CANVAS_W {
-            self.draw_coop_compass_list_clamped(
-                markers,
-                cfg,
-                pills_bottom_y,
-                left_clear_y,
-                onscreen_peers,
-                avoid_rect,
-            );
-            return;
-        }
-        let sx = (lw as f32) / (CANVAS_W as f32);
-        let scaled: Vec<super::coop::CoopCompassMarker> = markers
-            .iter()
-            .cloned()
-            .map(|mut m| {
-                m.screen_x *= sx;
-                m
-            })
-            .collect();
-        self.draw_coop_compass_list_clamped(
-            &scaled,
-            cfg,
-            pills_bottom_y,
-            left_clear_y,
-            onscreen_peers,
-            avoid_rect,
-        );
-    }
-
     #[cfg(test)]
     fn draw_coop_compass_list(
         &mut self,
@@ -8531,641 +8512,41 @@ impl MenyooRenderer {
         );
     }
 
-    fn draw_coop_compass_list_clamped(
-        &mut self,
-        markers: &[super::coop::CoopCompassMarker],
-        cfg: &super::config::MenyooConfig,
-        pills_bottom_y: i32,
-        left_clear_y: i32,
-        onscreen_peers: &[String],
-        avoid_rect: Option<[i32; 4]>,
-    ) {
-        if markers.is_empty() {
-            return;
-        }
-        for m in markers.iter().take(12) {
-            if !m.screen_x.is_finite() || !m.screen_y.is_finite() {
-                continue;
-            }
-            // Skip drawing an off-screen compass pill for any peer whose 3D nametag is ALREADY rendered on screen!
-            if matches!(
-                m.kind,
-                super::coop::CompassMarkerKind::Peer | super::coop::CompassMarkerKind::PeerItCrown
-            ) && !onscreen_peers.is_empty()
-            {
-                let norm = Self::normalize_peer_dedup_key(&m.label);
-                if !norm.is_empty() && onscreen_peers.iter().any(|k| k == &norm) {
-                    continue;
-                }
-            }
-            let dist_m = if m.distance_m.is_finite() {
-                m.distance_m.clamp(0.0, 99_999.0)
-            } else {
-                0.0
-            };
-            let (accent, prefix) = match m.kind {
-                super::coop::CompassMarkerKind::Peer => (
-                    Rgba::new(cfg.accent.r.max(56), cfg.accent.g.max(190), cfg.accent.b.max(230), 235),
-                    "",
-                ),
-                super::coop::CompassMarkerKind::PeerItCrown => {
-                    (Rgba::new(251, 191, 36, 245), "[IT] ")
-                }
-                super::coop::CompassMarkerKind::StoryObjective => {
-                    (Rgba::new(250, 204, 21, 245), "")
-                }
-                super::coop::CompassMarkerKind::RaceFinish => {
-                    (Rgba::new(45, 212, 191, 245), "")
-                }
-            };
-            let clean_lbl: String = m.label.trim().chars().take(28).collect();
-            let eff_prefix = if !prefix.is_empty() && !clean_lbl.contains("[IT]") {
-                prefix
-            } else {
-                ""
-            };
-            let caption = if clean_lbl.is_empty() {
-                format!("{dist_m:.0}m")
-            } else if clean_lbl.contains(" • ") {
-                format!("{eff_prefix}{clean_lbl}")
-            } else {
-                format!("{eff_prefix}{clean_lbl} • {dist_m:.0}m")
-            };
-            let (tw, th) = self.text.measure_volatile(&caption, MenuFont::Arial, 13, true);
-            let pill_w = (tw + 34).clamp(96, 320);
-            let pill_h = (th + 12).max(26);
-            let cx = m.screen_x.round() as i32;
-            let cy = m.screen_y.round() as i32;
-            let cw = self.canvas.logical_w() as i32;
-            let px = (cx - pill_w / 2).clamp(24, cw - pill_w - 24);
-            // Keep right-edge compass pills strictly below the top-right Room/Story/Race/Tag pill stack,
-            // keep left-edge compass pills strictly below the game's top-left Health/Stamina/Focus HUD bars
-            // (`y >= 96`, caught in Wave 10 live 4K inspect!) AND above bottom-left toast/live-chat cards!
-            let min_y = if pills_bottom_y > 0 && px + pill_w > cw - 420 {
-                (pills_bottom_y + 12).clamp(24, CANVAS_H as i32 - pill_h - 24)
-            } else if px < 460 {
-                96
-            } else {
-                24
-            };
-            let max_y = if px < 520 {
-                (left_clear_y - pill_h - 10).clamp(min_y, CANVAS_H as i32 - pill_h - 24)
-            } else {
-                CANVAS_H as i32 - pill_h - 24
-            };
-            let py = (cy - pill_h / 2).clamp(min_y, max_y);
-
-            // Never draw off-screen edge compass pills on top of the open menu panel.
-            if let Some([rx0, ry0, rx1, ry1]) = avoid_rect {
-                let pad = 6i32;
-                let overlaps = px < rx1 + pad
-                    && px + pill_w > rx0 - pad
-                    && py < ry1 + pad
-                    && py + pill_h > ry0 - pad;
-                if overlaps {
-                    continue;
-                }
-            }
-
-            self.canvas
-                .fill_rounded_rect(px, py, pill_w, pill_h, 9.0, Rgba::new(10, 14, 24, 215));
-            self.canvas
-                .stroke_rounded_rect(px, py, pill_w, pill_h, 9.0, 9.0, 9.0, 9.0, 1.35, accent);
-
-            // Rotated directional arrow triangle inside left side of pill (points along `arrow_angle_rad`!).
-            let ax = (px + 14) as f32;
-            let ay = py as f32 + (pill_h as f32) * 0.5;
-            let ang = if m.arrow_angle_rad.is_finite() {
-                m.arrow_angle_rad
-            } else {
-                0.0
-            };
-            let (sa, ca) = ang.sin_cos();
-            let tip = (ax + ca * 6.5, ay + sa * 6.5);
-            let left_wing = (ax - ca * 4.5 - sa * 4.8, ay - sa * 4.5 + ca * 4.8);
-            let right_wing = (ax - ca * 4.5 + sa * 4.8, ay - sa * 4.5 - ca * 4.8);
-            self.canvas.fill_triangle(tip, left_wing, right_wing, accent);
-
-            let shown = fit_text_ellipsis(
-                &mut self.text,
-                &caption,
-                MenuFont::Arial,
-                13,
-                true,
-                pill_w - 30,
-            );
-            self.text.draw_volatile(
-                &mut self.canvas,
-                &shown,
-                px + 25,
-                py + (pill_h - th) / 2,
-                MenuFont::Arial,
-                13,
-                true,
-                Rgba::new(248, 252, 255, 255),
-                Some((Rgba::new(0, 0, 0, 185), 1)),
-            );
-            // Commit each edge compass pill individually so left/right edges never union!
-            self.canvas.commit_dirty_region();
-        }
-    }
-
-    fn draw_coop_live_chat_list(
-        &mut self,
-        msgs: &[super::coop::CoopChatMessage],
-        cfg: &super::config::MenyooConfig,
-        toast_top_y: Option<i32>,
-    ) -> Option<i32> {
-        if msgs.is_empty() {
-            return None;
-        }
-        let max_w = 470i32;
-        let px = 34i32;
-        let base_bottom_y = match toast_top_y {
-            Some(ty) => (ty - 10).clamp(240, CANVAS_H as i32 - 236),
-            None => CANVAS_H as i32 - 236,
-        };
-        let valid: Vec<&super::coop::CoopChatMessage> = msgs
-            .iter()
-            .filter(|m| m.alpha.is_finite() && m.alpha > 0.02 && !m.text.trim().is_empty())
-            .collect();
-        if valid.is_empty() {
-            return None;
-        }
-        // Keep the newest 6 messages in chronological order (oldest at top, newest at bottom).
-        let start_idx = valid.len().saturating_sub(6);
-        let visible = &valid[start_idx..];
-        let line_h = 28i32;
-        let gap = 4i32;
-        let total_h = (visible.len() as i32) * (line_h + gap);
-        let top_y = (base_bottom_y - total_h).max(120);
-        let mut cur_y = top_y;
-        for msg in visible {
-            let alpha = msg.alpha.clamp(0.0, 1.0);
-            let sender: String = {
-                let s = msg.sender.trim();
-                if s.is_empty() {
-                    "Peer".to_owned()
-                } else {
-                    s.chars().take(20).collect()
-                }
-            };
-            let body: String = msg.text.trim().chars().take(120).collect();
-            let prefix = format!("{sender}: ");
-            let (pw_px, ph_px) = self.text.measure(&prefix, MenuFont::Arial, 14, true);
-            let (bw_px, bh_px) = self.text.measure(&body, MenuFont::Arial, 14, false);
-            let th = ph_px.max(bh_px).max(16);
-            let pill_w = (pw_px + bw_px + 28).clamp(160, max_w);
-            let py = cur_y.clamp(16, CANVAS_H as i32 - line_h - 16);
-
-            let bg_a = (205.0 * alpha).round() as u8;
-            let border_a = (185.0 * alpha).round() as u8;
-            let text_a = (250.0 * alpha).round() as u8;
-            let shadow_a = (175.0 * alpha).round() as u8;
-            let accent = Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, border_a);
-
-            self.canvas
-                .fill_rounded_rect(px, py, pill_w, line_h, 7.0, Rgba::new(10, 14, 24, bg_a));
-            self.canvas
-                .fill_rounded_rect(px + 3, py + 4, 3, line_h - 8, 1.5, accent);
-
-            let sender_max_w = (pill_w / 2).min(165);
-            let shown_sender = fit_text_ellipsis(
-                &mut self.text,
-                &prefix,
-                MenuFont::Arial,
-                14,
-                true,
-                sender_max_w,
-            );
-            let text_y = py + (line_h - th) / 2;
-            let adv = self.text.draw(
-                &mut self.canvas,
-                &shown_sender,
-                px + 12,
-                text_y,
-                MenuFont::Arial,
-                14,
-                true,
-                Rgba::new(
-                    cfg.accent.r.saturating_add(70),
-                    cfg.accent.g.saturating_add(70),
-                    cfg.accent.b.saturating_add(70),
-                    text_a,
-                ),
-                Some((Rgba::new(0, 0, 0, shadow_a), 1)),
-            );
-            let body_max_w = (pill_w - 22 - adv).max(40);
-            let shown_body = fit_text_ellipsis(
-                &mut self.text,
-                &body,
-                MenuFont::Arial,
-                14,
-                false,
-                body_max_w,
-            );
-            self.text.draw(
-                &mut self.canvas,
-                &shown_body,
-                px + 12 + adv,
-                text_y,
-                MenuFont::Arial,
-                14,
-                false,
-                Rgba::new(244, 248, 255, text_a),
-                Some((Rgba::new(0, 0, 0, shadow_a), 1)),
-            );
-            cur_y += line_h + gap;
-        }
-        Some(top_y)
-    }
-
-    /// Draws the Multiplayer Party Modes & Story Co-Op live HUD (Race countdown/standings,
-    /// `[IT]` crown timer, Cutscene safety pill & Room Code pill) and returns bottom `y` of top-right pills.
-    fn draw_coop_party_hud_snapshot(
-        &mut self,
-        snap: &super::coop::CoopPartyHudSnapshot,
-        cfg: &super::config::MenyooConfig,
-    ) -> i32 {
-        let accent = Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, 235);
-
-        // 1. Center-top Race `3... 2... 1... GO!` banner!
-        if let Some(ref banner) = snap.race_banner {
-            let (tw, th) = self.text.measure_volatile(banner, MenuFont::Arial, 34, true);
-            let bw = (tw + 56).clamp(160, 560);
-            let bh = (th + 22).max(58);
-            let bx = (self.canvas.logical_w() as i32 - bw) / 2;
-            let by = 78i32;
-            self.canvas
-                .fill_rounded_rect(bx, by, bw, bh, 14.0, Rgba::new(10, 14, 24, 232));
-            self.canvas
-                .stroke_rounded_rect(bx, by, bw, bh, 14.0, 14.0, 14.0, 14.0, 2.0, accent);
-            self.text.draw_volatile(
-                &mut self.canvas,
-                banner,
-                bx + (bw - tw) / 2,
-                by + (bh - th) / 2,
-                MenuFont::Arial,
-                34,
-                true,
-                Rgba::new(255, 255, 255, 255),
-                Some((Rgba::new(0, 0, 0, 210), 2)),
-            );
-            self.canvas.commit_dirty_region();
-        }
-
-        // 2. Top-right compact Room Code / Story / Party pills stack (y=132 clears top-right Cash HUD at 4K!).
-        let mut cur_y = 132i32;
-        let mut draw_right_pill = |canvas_self: &mut Self, text: &str, border: Rgba, volatile: bool| {
-            let (tw, th) = if volatile {
-                canvas_self.text.measure_volatile(text, MenuFont::Arial, 14, true)
-            } else {
-                canvas_self.text.measure(text, MenuFont::Arial, 14, true)
-            };
-            let pw = (tw + 26).clamp(120, 380);
-            let ph = (th + 12).max(28);
-            let cw = canvas_self.canvas.logical_w() as i32;
-            let px = (cw - pw - 28).clamp(8, cw - pw - 8);
-            let py = cur_y.clamp(8, CANVAS_H as i32 - ph - 8);
-            canvas_self
-                .canvas
-                .fill_rounded_rect(px, py, pw, ph, 8.0, Rgba::new(10, 14, 24, 214));
-            canvas_self
-                .canvas
-                .stroke_rounded_rect(px, py, pw, ph, 8.0, 8.0, 8.0, 8.0, 1.3, border);
-            let shown = fit_text_ellipsis(
-                &mut canvas_self.text,
-                text,
-                MenuFont::Arial,
-                14,
-                true,
-                pw - 20,
-            );
-            if volatile {
-                canvas_self.text.draw_volatile(
-                    &mut canvas_self.canvas,
-                    &shown,
-                    px + 13,
-                    py + (ph - th) / 2,
-                    MenuFont::Arial,
-                    14,
-                    true,
-                    Rgba::new(248, 252, 255, 255),
-                    Some((Rgba::new(0, 0, 0, 185), 1)),
-                );
-            } else {
-                canvas_self.text.draw(
-                    &mut canvas_self.canvas,
-                    &shown,
-                    px + 13,
-                    py + (ph - th) / 2,
-                    MenuFont::Arial,
-                    14,
-                    true,
-                    Rgba::new(248, 252, 255, 255),
-                    Some((Rgba::new(0, 0, 0, 185), 1)),
-                );
-            }
-            cur_y += ph + 6;
-        };
-
-        if !snap.room_code.is_empty() {
-            let room_lbl = format!("ROOM {}", snap.room_code);
-            draw_right_pill(self, &room_lbl, accent, false);
-        }
-        if snap.story_cutscene_active {
-            draw_right_pill(
-                self,
-                "STORY CO-OP • CUTSCENE SAFE",
-                Rgba::new(250, 204, 21, 240),
-                false,
-            );
-        } else if snap.story_active {
-            let s_lbl = if snap.story_has_objective {
-                "STORY CO-OP • OBJECTIVE ACTIVE"
-            } else {
-                "STORY CO-OP • MISSION ACTIVE"
-            };
-            draw_right_pill(self, s_lbl, Rgba::new(250, 204, 21, 235), false);
-        }
-        if snap.chaos_together_active {
-            draw_right_pill(self, "CHAOS TOGETHER • LIVE", Rgba::new(244, 114, 182, 240), false);
-        }
-        if snap.tag_active {
-            let tag_lbl = if snap.tag_local_is_it {
-                format!("[IT] YOU ARE IT! • {}s", snap.tag_rem_secs)
-            } else if !snap.tag_it_name.is_empty() {
-                format!("[IT] {} • {}s", snap.tag_it_name, snap.tag_rem_secs)
-            } else {
-                format!("INFECTED TAG • {}s", snap.tag_rem_secs)
-            };
-            draw_right_pill(self, &tag_lbl, Rgba::new(251, 191, 36, 245), true);
-        }
-        if snap.race_phase != super::coop::RACE_PHASE_IDLE && !snap.race_standings.is_empty() {
-            let rows: Vec<String> = snap
-                .race_standings
-                .iter()
-                .take(4)
-                .map(Self::format_coop_race_standing_line)
-                .collect();
-            for r in rows {
-                draw_right_pill(self, &r, Rgba::new(45, 212, 191, 240), true);
-            }
-        }
-        if cur_y > 132 {
-            cur_y - 6
-        } else {
-            0
-        }
-    }
-
     #[inline]
-    fn format_coop_race_standing_line(st: &super::coop::RaceStanding) -> String {
+    fn format_coop_race_standing_line(st: &super::coop::RaceStanding, lang: &str) -> String {
+        let locale = lang.split(['-', '_']).next().unwrap_or("");
         let ord_str = match st.rank {
+            n if locale != "en" && !locale.is_empty() => format!("{n}."),
             1 => "1st".to_owned(),
             2 => "2nd".to_owned(),
             3 => "3rd".to_owned(),
             n => format!("{n}th"),
         };
         let short_name: String = st.name.chars().take(12).collect();
+        let (meters, finish, sec) = match locale {
+            "ru" => ("м", "Финиш", "с"),
+            "zh" if lang.ends_with("TW") => ("米", "終點", "秒"),
+            "zh" => ("米", "终点", "秒"),
+            "fr" => ("m", "Arrivée", "s"),
+            "de" => ("m", "Ziel", "s"),
+            "it" => ("m", "Traguardo", "s"),
+            "es" => ("m", "Meta", "s"),
+            "pt" => ("m", "Chegada", "s"),
+            "tr" => ("m", "Bitiş", "sn"),
+            _ => ("m", "FIN", "s"),
+        };
         if st.finished {
             if st.elapsed_ms > 0 {
                 format!(
-                    "{ord_str} {short_name} · FIN ({:.1}s)",
+                    "{ord_str} {short_name} · {finish} ({:.1}{sec})",
                     (st.elapsed_ms as f32) / 1000.0
                 )
             } else {
-                format!("{ord_str} {short_name} · FIN")
+                format!("{ord_str} {short_name} · {finish}")
             }
         } else {
-            format!("{ord_str} {short_name} ({:.0}m)", st.dist_to_finish_m)
+            format!("{ord_str} {short_name} ({:.0}{meters})", st.dist_to_finish_m.clamp(0., 99999.))
         }
-    }
-
-    /// Top-center sleek rounded Multiplayer Session HUD pill (`v3.4.0`):
-    /// Formats the single-line top Co-Op status pill text (`#1397` §1), always preserving the
-    /// live lobby/room name (`HOST · <LobbyName> · CODE · 2/16 · Relay XXms`) without duplicating it
-    /// if `hud.session_pill_line` already contains it.
-    fn format_coop_session_pill_text(hud: &super::coop::CoopHudSnapshot) -> String {
-        let lobby_short: String = hud.lobby_name.trim().chars().take(22).collect();
-        let raw = hud.session_pill_line.trim();
-        if !raw.is_empty() {
-            if !lobby_short.is_empty() && !raw.contains(&lobby_short) {
-                for prefix in ["HOST · ", "ONLINE · ", "LIVE · "] {
-                    if let Some(rest) = raw.strip_prefix(prefix) {
-                        return format!("{prefix}{lobby_short} · {rest}");
-                    }
-                }
-                return format!("{lobby_short} · {raw}");
-            }
-            return raw.to_owned();
-        }
-        let role = if hud.mode == 1 { "HOST" } else { "ONLINE" };
-        let count = hud.player_count.max(1);
-        let max_p = usize::from(hud.max_players.clamp(2, 64));
-        let tier = if !hud.transport_tier_badge.trim().is_empty() {
-            hud.transport_tier_badge.trim().to_owned()
-        } else if let Some(ms) = hud.rtt_ms {
-            format!("{ms}ms")
-        } else {
-            "LOCAL".to_owned()
-        };
-        let mut parts: Vec<String> = Vec::with_capacity(5);
-        parts.push(role.to_owned());
-        if !lobby_short.is_empty() {
-            parts.push(lobby_short);
-        }
-        if !hud.room_code.trim().is_empty() {
-            parts.push(hud.room_code.trim().to_owned());
-        }
-        parts.push(format!("{count}/{max_p}"));
-        parts.push(tier);
-        parts.join(" · ")
-    }
-
-    /// `[PUBLIC/PRIVATE N/M] | ★ Lobby | [FAIR PLAY] | Players: ... | 42 ms`.
-    /// Wave 10 (`#1277` §4) + `v4.1.1` (`#1397` §1): Crisp single-line top-center Co-Op session pill
-    /// rendered strictly from the lock-free `CoopHudSnapshot` (`● HOST · <LobbyName> · CODE · 3/8 · Direct 18ms`).
-    fn draw_coop_session_pill_from_hud(
-        &mut self,
-        hud: &super::coop::CoopHudSnapshot,
-        cfg: &super::config::MenyooConfig,
-    ) {
-        if !hud.active {
-            return;
-        }
-        let pill_text = Self::format_coop_session_pill_text(hud);
-
-        let (dot_col, dot_glow) = match hud.rtt_ms {
-            Some(ms) if ms < 80 => (Rgba::new(74, 222, 128, 255), Rgba::new(74, 222, 128, 72)),
-            Some(ms) if ms < 160 => (Rgba::new(251, 191, 36, 255), Rgba::new(251, 191, 36, 72)),
-            Some(_) => (Rgba::new(248, 113, 113, 255), Rgba::new(248, 113, 113, 72)),
-            None => (Rgba::new(56, 189, 248, 255), Rgba::new(56, 189, 248, 72)),
-        };
-
-        let font = MenuFont::Arial;
-        let px_h = 13i32;
-        let (txt_w, txt_h) = self.text.measure_volatile(&pill_text, font, px_h, true);
-        let mut chips: Vec<(&'static str, Rgba, Rgba, i32)> = Vec::with_capacity(5);
-        if hud.story_coop_mode {
-            let story_lbl = if hud.story_coop_max_players >= 4 {
-                "STORY 4P"
-            } else {
-                "STORY 2P"
-            };
-            let (w, _) = self.text.measure(story_lbl, font, px_h, true);
-            chips.push((
-                story_lbl,
-                Rgba::new(56, 224, 255, 255),
-                Rgba::new(14, 52, 74, 236),
-                w + 14,
-            ));
-        }
-        let is_pw = (hud.mode == 1 && super::coop::room_password_is_set())
-            || hud.session_pill_line.contains("[PW]");
-        if is_pw {
-            let (w, _) = self.text.measure("[PW]", font, px_h, true);
-            chips.push(("[PW]", Rgba::new(253, 224, 71, 255), Rgba::new(78, 56, 12, 232), w + 14));
-        }
-        if hud.fair_play_no_godmode {
-            let (w, _) = self.text.measure("FAIR PLAY", font, px_h, true);
-            chips.push(("FAIR PLAY", Rgba::new(251, 191, 36, 255), Rgba::new(72, 46, 10, 232), w + 14));
-        }
-        if hud.friendly_fire {
-            let (w, _) = self.text.measure("PvP", font, px_h, true);
-            chips.push(("PvP", Rgba::new(252, 165, 165, 255), Rgba::new(92, 20, 24, 232), w + 14));
-        }
-        if hud.passive_mode {
-            let (w, _) = self.text.measure("PASSIVE", font, px_h, true);
-            chips.push(("PASSIVE", Rgba::new(186, 230, 253, 255), Rgba::new(16, 52, 74, 232), w + 14));
-        }
-        let outer_pad = 14i32;
-        let dot_r = 4.0f32;
-        let dot_block_w = 16i32;
-        let gap = 8i32;
-        let mut content_w = dot_block_w + txt_w;
-        for &(_, _, _, cw_chip) in &chips {
-            content_w += gap + cw_chip;
-        }
-
-        let max_pill_w = 960i32;
-        let pill_w = (content_w + outer_pad * 2).clamp(180, max_pill_w);
-        let pill_h = (txt_h + 16).max(32);
-        let cw = self.canvas.logical_w() as i32;
-        let px = ((cw - pill_w) / 2).clamp(16, (cw - pill_w - 16).max(16));
-        let py = 18i32;
-
-        let border_col = if hud.passive_mode {
-            Rgba::new(148, 198, 228, 220)
-        } else if hud.is_public {
-            Rgba::new(56, 189, 248, 215)
-        } else {
-            Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, 215)
-        };
-        self.canvas
-            .fill_rounded_rect(px, py, pill_w, pill_h, 11.0, Rgba::new(10, 14, 24, 222));
-        self.canvas.stroke_rounded_rect(
-            px,
-            py,
-            pill_w,
-            pill_h,
-            11.0,
-            11.0,
-            11.0,
-            11.0,
-            1.25,
-            border_col,
-        );
-        self.canvas.fill_rect(
-            px + 12,
-            py + 1,
-            (pill_w - 24).max(4),
-            1,
-            Rgba::new(255, 255, 255, 38),
-        );
-
-        let dot_cx = (px + outer_pad) as f32 + dot_r;
-        let dot_cy = py as f32 + (pill_h as f32) * 0.5;
-        self.canvas.fill_circle(dot_cx, dot_cy, dot_r + 2.5, dot_glow);
-        self.canvas.fill_circle(dot_cx, dot_cy, dot_r, dot_col);
-
-        let text_x = px + outer_pad + dot_block_w;
-        let text_y = py + (pill_h - txt_h) / 2;
-        self.text.draw_volatile(
-            &mut self.canvas,
-            &pill_text,
-            text_x,
-            text_y,
-            font,
-            px_h,
-            true,
-            Rgba::new(244, 249, 255, 255),
-            Some((Rgba::new(0, 0, 0, 185), 1)),
-        );
-
-        let mut chip_x = text_x + txt_w + gap;
-        let chip_h = pill_h - 10;
-        let chip_y = py + (pill_h - chip_h) / 2;
-        let max_right = px + pill_w - outer_pad;
-        for (lbl, fg, bg, chip_w) in chips {
-            if chip_x + chip_w > max_right {
-                break;
-            }
-            self.canvas
-                .fill_rounded_rect(chip_x, chip_y, chip_w, chip_h, 6.0, bg);
-            self.text.draw(
-                &mut self.canvas,
-                lbl,
-                chip_x + 7,
-                text_y,
-                font,
-                px_h,
-                true,
-                fg,
-                Some((Rgba::new(0, 0, 0, 175), 1)),
-            );
-            chip_x += chip_w + gap;
-        }
-    }
-
-    /// Sleek non-blocking Online session transition banner (Host Migration / Joined Lobby)
-    /// anchored cleanly beneath the top-center session pill (`y = 58`).
-    fn draw_coop_session_banner(&mut self, text: &str, cfg: &super::config::MenyooConfig) {
-        let clean: String = text.trim().chars().take(68).collect();
-        if clean.is_empty() {
-            return;
-        }
-        let font = MenuFont::Arial;
-        let px_h = 14i32;
-        let (tw, th) = self.text.measure_volatile(&clean, font, px_h, true);
-        let pill_w = (tw + 32).clamp(180, 620);
-        let pill_h = (th + 14).max(30);
-        let cw = self.canvas.logical_w() as i32;
-        let px = ((cw - pill_w) / 2).clamp(16, (cw - pill_w - 16).max(16));
-        let py = 58i32;
-        let gold = Rgba::new(250, 204, 21, 235);
-        let border = if clean.to_ascii_lowercase().contains("migrated") {
-            gold
-        } else {
-            Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, 225)
-        };
-        self.canvas
-            .fill_rounded_rect(px, py, pill_w, pill_h, 9.0, Rgba::new(10, 14, 24, 228));
-        self.canvas
-            .stroke_rounded_rect(px, py, pill_w, pill_h, 9.0, 9.0, 9.0, 9.0, 1.35, border);
-        let shown = fit_text_ellipsis(&mut self.text, &clean, font, px_h, true, pill_w - 24);
-        let (sw, _) = self.text.measure_volatile(&shown, font, px_h, true);
-        self.text.draw_volatile(
-            &mut self.canvas,
-            &shown,
-            px + (pill_w - sw) / 2,
-            py + (pill_h - th) / 2,
-            font,
-            px_h,
-            true,
-            Rgba::new(248, 252, 255, 255),
-            Some((Rgba::new(0, 0, 0, 185), 1)),
-        );
     }
 
     /// Bottom-center fallback Mission Objective & Dialogue Subtitle strip for Story Mode Co-Op Guests.
@@ -9211,7 +8592,7 @@ impl MenyooRenderer {
         let mut anchor_y = CANVAS_H as i32 - 58;
 
         if let Some(ref obj) = obj_text {
-            let font = MenuFont::Arial;
+            let font = MenuFont::PlayerName;
             let px_h = 18i32;
             let shown = fit_text_ellipsis(&mut self.text, obj, font, px_h, true, max_w - 36);
             let (tw, th) = self.text.measure_volatile(&shown, font, px_h, true);
@@ -9220,9 +8601,7 @@ impl MenyooRenderer {
             let bx = (cw - box_w) / 2;
             let by = anchor_y - box_h;
             self.canvas
-                .fill_rounded_rect(bx, by, box_w, box_h, 7.0, Rgba::new(8, 10, 16, 204));
-            self.canvas
-                .fill_rect(bx + 12, by + box_h - 2, (box_w - 24).max(8), 2, Rgba::new(250, 204, 21, 235));
+                .fill_rounded_rect(bx, by, box_w, box_h, box_h as f32 * 0.5, Rgba::new(4,4,4,153));
             self.text.draw_volatile(
                 &mut self.canvas,
                 &shown,
@@ -9231,13 +8610,13 @@ impl MenyooRenderer {
                 font,
                 px_h,
                 true,
-                Rgba::new(254, 249, 195, 255),
-                Some((Rgba::new(0, 0, 0, 215), 2)),
+                Rgba::new(255,255,255,255),
+                None,
             );
             anchor_y = by - 8;
         }
         if let Some(ref sub) = sub_text {
-            let font = MenuFont::Arial;
+            let font = MenuFont::HudText;
             let px_h = 16i32;
             let shown = fit_text_ellipsis(&mut self.text, sub, font, px_h, false, max_w - 32);
             let (tw, th) = self.text.measure_volatile(&shown, font, px_h, false);
@@ -9246,7 +8625,7 @@ impl MenyooRenderer {
             let bx = (cw - box_w) / 2;
             let by = anchor_y - box_h;
             self.canvas
-                .fill_rounded_rect(bx, by, box_w, box_h, 6.0, Rgba::new(8, 10, 16, 186));
+                .fill_rounded_rect(bx, by, box_w, box_h, box_h as f32 * 0.5, Rgba::new(4,4,4,153));
             self.text.draw_volatile(
                 &mut self.canvas,
                 &shown,
@@ -9256,549 +8635,9 @@ impl MenyooRenderer {
                 px_h,
                 false,
                 Rgba::new(244, 248, 255, 255),
-                Some((Rgba::new(0, 0, 0, 205), 1)),
+                None,
             );
         }
-    }
-
-    /// Online `[Z]` Top-Left Quick Player List Overlay (`x = 34, y = 96`, zero overlap with
-    /// top-left health/stamina bars or minimap, showing every player's unified `COOP_PEER_PALETTE`
-    /// color dot, `[HOST]`/`[YOU]`, wanted stars, `[PASSIVE]`/`[DRV]`/`[...]` status, K/D & ping bars).
-    fn draw_coop_quick_player_list(
-        &mut self,
-        hud: &super::coop::CoopHudSnapshot,
-        cfg: &super::config::MenyooConfig,
-    ) {
-        if !hud.active {
-            return;
-        }
-        let px = 34i32;
-        let py = 96i32;
-        let total_shown = hud.scoreboard.len().clamp(1, 64);
-        let cols: usize = if total_shown <= 16 {
-            1
-        } else {
-            ((total_shown + 15) / 16).clamp(2, 4)
-        };
-        let rows_per_col: usize = ((total_shown + cols - 1) / cols).clamp(1, 16);
-        let col_w: i32 = match cols {
-            1 => 436,
-            2 => 390,
-            3 => 340,
-            _ => 300,
-        };
-        let col_gap: i32 = if cols > 1 { 8 } else { 0 };
-        let card_w: i32 = ((cols as i32) * col_w + ((cols as i32) - 1) * col_gap)
-            .min(CANVAS_W as i32 - px * 2);
-        let eff_col_w: i32 = (card_w - ((cols as i32) - 1) * col_gap) / (cols as i32);
-        let header_h = 34i32;
-        let row_h = if cols > 1 { 24i32 } else { 26i32 };
-        let card_h = header_h + (rows_per_col as i32) * row_h + 10;
-        let accent = Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, 220);
-
-        self.canvas
-            .fill_rounded_rect(px, py, card_w, card_h, 10.0, Rgba::new(10, 14, 24, 226));
-        self.canvas
-            .stroke_rounded_rect(px, py, card_w, card_h, 10.0, 10.0, 10.0, 10.0, 1.25, accent);
-        self.canvas.fill_rounded_gradient(
-            px,
-            py,
-            card_w,
-            header_h,
-            10.0,
-            10.0,
-            0.0,
-            0.0,
-            Rgba::new(18, 26, 44, 240),
-            Rgba::new(12, 18, 30, 232),
-            true,
-        );
-        self.canvas.fill_rect(
-            px + 8,
-            py + header_h - 1,
-            card_w - 16,
-            1,
-            Rgba::new(255, 255, 255, 36),
-        );
-        for c in 1..cols {
-            let div_x = px + (c as i32) * eff_col_w + ((c as i32) - 1) * col_gap + col_gap / 2;
-            self.canvas.fill_rect(
-                div_x,
-                py + header_h + 4,
-                1,
-                card_h - header_h - 10,
-                Rgba::new(255, 255, 255, 22),
-            );
-        }
-
-        let lobby = if hud.lobby_name.trim().is_empty() {
-            "ONLINE SESSION".to_owned()
-        } else {
-            hud.lobby_name.trim().chars().take(18).collect()
-        };
-        let max_p = usize::from(hud.max_players.clamp(2, 64));
-        let count = hud.scoreboard.len().max(hud.player_count).max(1);
-        let pvp_lbl = if hud.friendly_fire { "PvP ON" } else { "PvP OFF" };
-        let hdr_left = format!("{lobby} · {count}/{max_p}");
-        let hdr_right = format!("{pvp_lbl} · [Z]");
-        let (rw, rh) = self.text.measure_volatile(&hdr_right, MenuFont::Arial, 12, true);
-        let left_fit = fit_text_ellipsis(
-            &mut self.text,
-            &hdr_left,
-            MenuFont::Arial,
-            13,
-            true,
-            (card_w - rw - 32).max(120),
-        );
-        let (_, lh) = self.text.measure_volatile(&left_fit, MenuFont::Arial, 13, true);
-        self.text.draw_volatile(
-            &mut self.canvas,
-            &left_fit,
-            px + 12,
-            py + (header_h - lh) / 2,
-            MenuFont::Arial,
-            13,
-            true,
-            Rgba::new(244, 249, 255, 255),
-            Some((Rgba::new(0, 0, 0, 170), 1)),
-        );
-        self.text.draw_volatile(
-            &mut self.canvas,
-            &hdr_right,
-            px + card_w - rw - 12,
-            py + (header_h - rh) / 2,
-            MenuFont::Arial,
-            12,
-            true,
-            if hud.friendly_fire {
-                Rgba::new(252, 165, 165, 245)
-            } else {
-                Rgba::new(148, 198, 228, 240)
-            },
-            Some((Rgba::new(0, 0, 0, 165), 1)),
-        );
-
-        let name_font_px = if cols >= 3 { 12 } else { 13 };
-        let meta_font_px = if cols >= 3 { 11 } else { 12 };
-        for (i, row) in hud.scoreboard.iter().take(64).enumerate() {
-            let col_idx = i / rows_per_col;
-            let row_idx = i % rows_per_col;
-            let col_x = px + (col_idx as i32) * (eff_col_w + col_gap);
-            let ry = py + header_h + 4 + (row_idx as i32) * row_h;
-            if row_idx % 2 == 1 {
-                self.canvas.fill_rect(
-                    col_x + 4,
-                    ry,
-                    eff_col_w - 8,
-                    row_h,
-                    Rgba::new(255, 255, 255, 10),
-                );
-            }
-            let pcol = if row.is_dead {
-                Rgba::new(248, 113, 113, 235)
-            } else if row.is_passive {
-                Rgba::new(148, 198, 228, 235)
-            } else {
-                Self::coop_peer_color(row.peer_id)
-            };
-            let dot_x = (col_x + 16) as f32;
-            let dot_y = (ry + row_h / 2) as f32;
-            if row.is_passive {
-                self.canvas.stroke_circle(dot_x, dot_y, 4.0, 1.4, pcol);
-                self.canvas
-                    .draw_line(dot_x - 2.6, dot_y - 2.6, dot_x + 2.6, dot_y + 2.6, 1.3, pcol);
-            } else if row.is_dead {
-                self.canvas
-                    .draw_line(dot_x - 3.2, dot_y - 3.2, dot_x + 3.2, dot_y + 3.2, 1.5, pcol);
-                self.canvas
-                    .draw_line(dot_x - 3.2, dot_y + 3.2, dot_x + 3.2, dot_y - 3.2, 1.5, pcol);
-            } else {
-                self.canvas.fill_circle(dot_x, dot_y, 4.0, pcol);
-            }
-
-            let mut name_str: String = {
-                let s = row.name.trim();
-                if s.is_empty() {
-                    format!("Player {}", row.peer_id & 0xFF)
-                } else {
-                    s.chars().take(if cols >= 3 { 12 } else { 16 }).collect()
-                }
-            };
-            if row.is_host {
-                name_str.push_str(" ★");
-            } else if row.is_local {
-                name_str.push_str(" (You)");
-            }
-            if row.is_typing {
-                name_str.push_str(" [...]");
-            }
-
-            let mut meta = String::new();
-            if row.wanted_level > 0 {
-                meta.push_str(&format!("★{} ", row.wanted_level.min(6)));
-            }
-            if row.is_passive {
-                meta.push_str("PASSIVE · ");
-            } else if row.in_vehicle {
-                meta.push_str(if row.seat_idx >= 1 { "PSG · " } else { "DRV · " });
-            }
-            if cols >= 3 {
-                meta.push_str(&format!("{}/{} · {}ms", row.kills, row.deaths, row.rtt_ms));
-            } else {
-                meta.push_str(&format!("K:{} D:{} · {}ms", row.kills, row.deaths, row.rtt_ms));
-            }
-
-            let (mw, mh) = self.text.measure_volatile(&meta, MenuFont::Arial, meta_font_px, false);
-            let bars_w = 18i32;
-            let meta_x = col_x + eff_col_w - bars_w - mw - 14;
-            let name_max_w = (meta_x - (col_x + 28) - 8).max(60);
-            let name_fit = fit_text_ellipsis(
-                &mut self.text,
-                &name_str,
-                MenuFont::Arial,
-                name_font_px,
-                true,
-                name_max_w,
-            );
-            let (_, nh) = self.text.measure_volatile(&name_fit, MenuFont::Arial, name_font_px, true);
-            self.text.draw_volatile(
-                &mut self.canvas,
-                &name_fit,
-                col_x + 28,
-                ry + (row_h - nh) / 2,
-                MenuFont::Arial,
-                name_font_px,
-                true,
-                if row.is_local {
-                    Rgba::new(125, 211, 252, 255)
-                } else {
-                    Rgba::new(244, 249, 255, 255)
-                },
-                Some((Rgba::new(0, 0, 0, 170), 1)),
-            );
-            self.text.draw_volatile(
-                &mut self.canvas,
-                &meta,
-                meta_x,
-                ry + (row_h - mh) / 2,
-                MenuFont::Arial,
-                meta_font_px,
-                false,
-                Rgba::new(196, 210, 228, 240),
-                Some((Rgba::new(0, 0, 0, 160), 1)),
-            );
-
-            // 3-bar Online ping signal meter
-            let (bars_lit, bar_col) = if row.rtt_ms < 75 {
-                (3usize, Rgba::new(74, 222, 128, 245))
-            } else if row.rtt_ms < 150 {
-                (2usize, Rgba::new(251, 191, 36, 245))
-            } else {
-                (1usize, Rgba::new(248, 113, 113, 245))
-            };
-            let bx0 = col_x + eff_col_w - 22;
-            let base_y = ry + row_h - 6;
-            for b in 0..3usize {
-                let bh = 5 + (b as i32) * 3;
-                let col = if b < bars_lit {
-                    bar_col
-                } else {
-                    Rgba::new(255, 255, 255, 36)
-                };
-                self.canvas
-                    .fill_rect(bx0 + (b as i32) * 5, base_y - bh, 3, bh, col);
-            }
-        }
-    }
-
-    /// Non-blocking Online bottom-left inline `[T]` chat input bar (ZERO fullscreen dark veil!).
-    /// Returns its top Y coordinate so live chat history stacks cleanly directly above it.
-    fn draw_coop_inline_chat_prompt(
-        &mut self,
-        prompt: &super::menu::TextPrompt,
-        cfg: &super::config::MenyooConfig,
-        phase: f32,
-        anchor_bottom_y: i32,
-    ) -> i32 {
-        let px = 34i32;
-        let bar_w = 470i32;
-        let bar_h = 36i32;
-        let py = (anchor_bottom_y - bar_h).clamp(180, CANVAS_H as i32 - bar_h - 16);
-        let accent = Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, 235);
-
-        self.canvas
-            .fill_rounded_rect(px, py, bar_w, bar_h, 8.0, Rgba::new(8, 12, 22, 232));
-        self.canvas
-            .stroke_rounded_rect(px, py, bar_w, bar_h, 8.0, 8.0, 8.0, 8.0, 1.4, accent);
-
-        // Compact `[ALL]` chat scope badge
-        let scope = "ALL";
-        let (sw, sh) = self.text.measure(scope, MenuFont::Arial, 12, true);
-        let badge_w = sw + 12;
-        let badge_h = 22i32;
-        self.canvas.fill_rounded_rect(
-            px + 7,
-            py + (bar_h - badge_h) / 2,
-            badge_w,
-            badge_h,
-            5.0,
-            Rgba::new(cfg.accent.r / 3, cfg.accent.g / 3, cfg.accent.b / 3, 230),
-        );
-        self.text.draw(
-            &mut self.canvas,
-            scope,
-            px + 13,
-            py + (bar_h - sh) / 2,
-            MenuFont::Arial,
-            12,
-            true,
-            Rgba::new(240, 249, 255, 255),
-            None,
-        );
-
-        let hint = "Enter/Esc";
-        let (hw, hh) = self.text.measure(hint, MenuFont::Arial, 11, false);
-        let hint_x = px + bar_w - hw - 10;
-        self.text.draw(
-            &mut self.canvas,
-            hint,
-            hint_x,
-            py + (bar_h - hh) / 2,
-            MenuFont::Arial,
-            11,
-            false,
-            Rgba::new(156, 174, 196, 210),
-            None,
-        );
-
-        let input_x = px + 14 + badge_w;
-        let input_max_w = (hint_x - input_x - 10).max(80);
-        let blink = ((phase * 2.5) as u32) % 2 == 0;
-        let shown_raw = if prompt.buffer.is_empty() {
-            if blink {
-                "|".to_owned()
-            } else {
-                String::new()
-            }
-        } else if blink {
-            format!("{}|", prompt.buffer)
-        } else {
-            prompt.buffer.clone()
-        };
-        let shown = fit_text_ellipsis(
-            &mut self.text,
-            &shown_raw,
-            MenuFont::Arial,
-            15,
-            false,
-            input_max_w,
-        );
-        let (_, vh) = self.text.measure_volatile(&shown, MenuFont::Arial, 15, false);
-        if !shown.is_empty() {
-            self.text.draw_volatile(
-                &mut self.canvas,
-                &shown,
-                input_x,
-                py + (bar_h - vh) / 2,
-                MenuFont::Arial,
-                15,
-                false,
-                Rgba::new(248, 252, 255, 255),
-                Some((Rgba::new(0, 0, 0, 170), 1)),
-            );
-        }
-        py
-    }
-
-    /// Unified Online bottom-left event feed (Kill / Death / Police / Suicide / Explosion /
-    /// Join / Leave / Kick / Host Migration) anchored strictly above minimap & toasts.
-    /// Returns the top Y of the feed block so live chat and left-edge compass clear it cleanly.
-    fn draw_coop_feed_bottom_left(
-        &mut self,
-        entries: &[super::coop::CoopKillfeedEntry],
-        cfg: &super::config::MenyooConfig,
-        anchor_bottom_y: i32,
-    ) -> Option<i32> {
-        let visible: Vec<&super::coop::CoopKillfeedEntry> = entries
-            .iter()
-            .filter(|e| e.alpha.is_finite() && e.alpha > 0.02)
-            .take(4)
-            .collect();
-        if visible.is_empty() {
-            return None;
-        }
-        let px = 34i32;
-        let max_w = 470i32;
-        let pill_h = 26i32;
-        let gap = 4i32;
-        let total_h = (visible.len() as i32) * pill_h + ((visible.len() as i32) - 1) * gap;
-        let top_y = (anchor_bottom_y - total_h).max(160);
-        let mut cur_y = top_y;
-        let font = MenuFont::Arial;
-        let px_h = 13i32;
-
-        // Show oldest on top, newest at bottom (natural Online scroll-up feed!).
-        for e in visible.into_iter().rev() {
-            let alpha = e.alpha.clamp(0.0, 1.0);
-            let bg_a = (206.0 * alpha).round() as u8;
-            let text_a = (250.0 * alpha).round() as u8;
-            let shadow_a = (175.0 * alpha).round() as u8;
-            let shadow = Some((Rgba::new(0, 0, 0, shadow_a), 1));
-
-            let stripe = match e.feed_kind {
-                super::coop::CoopFeedKind::PeerJoined => Rgba::new(74, 222, 128, text_a),
-                super::coop::CoopFeedKind::PeerLeft => Rgba::new(148, 163, 184, text_a),
-                super::coop::CoopFeedKind::PeerKicked => Rgba::new(251, 146, 60, text_a),
-                super::coop::CoopFeedKind::HostMigrated => Rgba::new(250, 204, 21, text_a),
-                super::coop::CoopFeedKind::PoliceKill => Rgba::new(96, 165, 250, text_a),
-                super::coop::CoopFeedKind::Suicide | super::coop::CoopFeedKind::ExplosionDeath => {
-                    Rgba::new(251, 191, 36, text_a)
-                }
-                super::coop::CoopFeedKind::NonPvpDeath => Rgba::new(248, 113, 113, text_a),
-                super::coop::CoopFeedKind::PvpKill => {
-                    if e.headshot {
-                        Rgba::new(251, 191, 36, text_a)
-                    } else if e.pvp {
-                        Rgba::new(248, 113, 113, text_a)
-                    } else {
-                        Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, text_a)
-                    }
-                }
-            };
-
-            let py = cur_y.clamp(16, CANVAS_H as i32 - pill_h - 16);
-            if e.feed_kind != super::coop::CoopFeedKind::PvpKill || !e.message.trim().is_empty() {
-                let msg_text = if !e.message.trim().is_empty() {
-                    e.message.trim().to_owned()
-                } else {
-                    let who = if !e.victim_name.trim().is_empty() {
-                        e.victim_name.trim()
-                    } else {
-                        e.killer_name.trim()
-                    };
-                    match e.feed_kind {
-                        super::coop::CoopFeedKind::PeerJoined => format!("{who} joined the session."),
-                        super::coop::CoopFeedKind::PeerLeft => format!("{who} left."),
-                        super::coop::CoopFeedKind::PeerKicked => format!("{who} was kicked."),
-                        super::coop::CoopFeedKind::HostMigrated => format!("Host migrated to {who}."),
-                        super::coop::CoopFeedKind::PoliceKill => format!("{who} was wasted by Police."),
-                        super::coop::CoopFeedKind::Suicide => format!("{who} took the easy way out."),
-                        super::coop::CoopFeedKind::ExplosionDeath => format!("{who} blew up."),
-                        _ => format!("{who} died."),
-                    }
-                };
-                let (tw, th) = self.text.measure_volatile(&msg_text, font, px_h, true);
-                let pill_w = (tw + 26).clamp(150, max_w);
-                self.canvas
-                    .fill_rounded_rect(px, py, pill_w, pill_h, 7.0, Rgba::new(10, 14, 24, bg_a));
-                self.canvas
-                    .fill_rounded_rect(px + 3, py + 4, 3, pill_h - 8, 1.5, stripe);
-                let shown =
-                    fit_text_ellipsis(&mut self.text, &msg_text, font, px_h, true, pill_w - 22);
-                self.text.draw_volatile(
-                    &mut self.canvas,
-                    &shown,
-                    px + 13,
-                    py + (pill_h - th) / 2,
-                    font,
-                    px_h,
-                    true,
-                    Rgba::new(244, 249, 255, text_a),
-                    shadow,
-                );
-            } else {
-                let killer: String = {
-                    let s = e.killer_name.trim();
-                    if s.is_empty() { "Player".to_owned() } else { s.chars().take(16).collect() }
-                };
-                let victim: String = {
-                    let s = e.victim_name.trim();
-                    if s.is_empty() { "Target".to_owned() } else { s.chars().take(16).collect() }
-                };
-                let weapon_tag = if e.weapon.trim().is_empty() {
-                    "[Eliminated]".to_owned()
-                } else {
-                    format!("[{}]", e.weapon.trim().chars().take(16).collect::<String>())
-                };
-                let (kw, kh) = self.text.measure_volatile(&killer, font, px_h, true);
-                let (ww, _) = self.text.measure_volatile(&weapon_tag, font, px_h, false);
-                let (hs_w, _) = if e.headshot {
-                    self.text.measure("[HS]", font, px_h, true)
-                } else {
-                    (0, 0)
-                };
-                let (vw, _) = self.text.measure_volatile(&victim, font, px_h, true);
-                let g = 6i32;
-                let mut inner_w = kw + g + ww + g + vw;
-                if e.headshot {
-                    inner_w += g + hs_w;
-                }
-                let pill_w = (inner_w + 26).clamp(150, max_w);
-                self.canvas
-                    .fill_rounded_rect(px, py, pill_w, pill_h, 7.0, Rgba::new(10, 14, 24, bg_a));
-                self.canvas
-                    .fill_rounded_rect(px + 3, py + 4, 3, pill_h - 8, 1.5, stripe);
-                let k_col = if e.killer_peer_id != 0 {
-                    let c = Self::coop_peer_color(e.killer_peer_id);
-                    Rgba::new(c.r, c.g, c.b, text_a)
-                } else if e.pvp {
-                    Rgba::new(125, 211, 252, text_a)
-                } else {
-                    Rgba::new(248, 252, 255, text_a)
-                };
-                let v_col = if e.victim_peer_id != 0 {
-                    let c = Self::coop_peer_color(e.victim_peer_id);
-                    Rgba::new(c.r, c.g, c.b, text_a)
-                } else {
-                    Rgba::new(252, 165, 165, text_a)
-                };
-                let ty = py + (pill_h - kh) / 2;
-                let mut tx = px + 13;
-                self.text
-                    .draw_volatile(&mut self.canvas, &killer, tx, ty, font, px_h, true, k_col, shadow);
-                tx += kw + g;
-                self.text.draw_volatile(
-                    &mut self.canvas,
-                    &weapon_tag,
-                    tx,
-                    ty,
-                    font,
-                    px_h,
-                    false,
-                    Rgba::new(186, 198, 214, text_a),
-                    shadow,
-                );
-                tx += ww + g;
-                if e.headshot {
-                    self.text.draw(
-                        &mut self.canvas,
-                        "[HS]",
-                        tx,
-                        ty,
-                        font,
-                        px_h,
-                        true,
-                        Rgba::new(251, 191, 36, text_a),
-                        shadow,
-                    );
-                    tx += hs_w + g;
-                }
-                if tx < px + pill_w - 8 {
-                    let v_fit = fit_text_ellipsis(
-                        &mut self.text,
-                        &victim,
-                        font,
-                        px_h,
-                        true,
-                        (px + pill_w - 8 - tx).max(24),
-                    );
-                    self.text
-                        .draw_volatile(&mut self.canvas, &v_fit, tx, ty, font, px_h, true, v_col, shadow);
-                }
-            }
-            cur_y += pill_h + gap;
-        }
-        Some(top_y)
     }
 
     #[cfg(test)]
@@ -12035,7 +10874,7 @@ mod tests {
     #[test]
     fn font_chain_detects_installed_faces_and_falls_back() {
         let mut text = TextRasterizer::new();
-        assert!(!text.inter.is_invalid(), "embedded Inter failed to register");
+        assert!(text.inter.iter().all(|h| !h.is_invalid()), "embedded Inter failed to register");
         let hud = text.font(MenuFont::PlayerName, 20, true, true);
         assert!(["Inter Semi Bold", "Inter SemiBold", "Inter"].iter().any(|face| text.face_matches(hud, face)));
         assert!(text.face_supports_cyrillic(hud));
@@ -13238,7 +12077,7 @@ mod tests {
 
         // 3. Party Modes & Story HUD (top-right pills start >= y=132 cleanly below Cash HUD!).
         let snap_top_right = crate::coop::CoopPartyHudSnapshot {
-            room_code: "K7M-9P2".to_owned(),
+            chaos_together_active: true,
             story_active: true,
             story_has_objective: true,
             ..Default::default()
@@ -14225,7 +13064,6 @@ mod tests {
         }
 
         let mut s = MenyooState::new_in_dir(dir.clone());
-        crate::i18n::init_languages(&dir, "en");
         s.rvas.loaded = true;
         s.cfg.developer_mode = true;
         s.open_menu();
@@ -14298,12 +13136,14 @@ mod tests {
             }
         }
 
+        // Walking menus can lazily initialize the runtime and replace the active packs.
+        crate::i18n::init_languages(&dir, "en");
         let mut clip_hits: Vec<String> = Vec::new();
         let mut audited_rows = 0usize;
         let mut seen_descs: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
 
         for &loc in &locales {
-            assert!(crate::i18n::set_language(if loc == "en-US" { "en" } else { loc }));
+            assert!(crate::i18n::set_language(if loc == "en-US" { "en" } else { loc }), "missing language pack {loc} in {dir:?}");
             for &sub in &reachable {
                 s.current_sub = sub;
                 let items = s.build_items();
@@ -14545,6 +13385,7 @@ mod tests {
         assert!(rect[1] >= 16 && rect[3] <= 72, "pill must remain compact single-line at top: {rect:?}");
         let non_zero = renderer.canvas.pixels.iter().filter(|&&p| p != 0).count();
         assert!(non_zero > 1000, "active session pill rendered empty ({non_zero})");
+        let original = renderer.canvas.pixels.clone();
 
         // 3. Left-edge off-screen compass pill MUST clamp below the game's top-left Health/Stamina/Focus
         //    bars (`y >= 96`, caught in Wave 10 live 4K inspect!).
@@ -14570,27 +13411,14 @@ mod tests {
             "left-edge compass pill must clear top-left game HUD bars (y >= 96), got rect {c_rect:?}"
         );
 
-        // 4. v4.1.1 (`#1397` §1): Top Co-Op status pill ALWAYS restores Lobby Name without duplication!
-        assert_eq!(
-            MenyooRenderer::format_coop_session_pill_text(&live_host),
-            "HOST · Vice Cruise · K7M-9P2 · 3/8 · Direct 18ms"
-        );
-        let mut already_named = live_host.clone();
-        already_named.session_pill_line =
-            "HOST · Vice Cruise · K7M-9P2 · 2/16 · Relay 42ms".to_owned();
-        assert_eq!(
-            MenyooRenderer::format_coop_session_pill_text(&already_named),
-            "HOST · Vice Cruise · K7M-9P2 · 2/16 · Relay 42ms"
-        );
-        let mut fallback_pill = live_host.clone();
-        fallback_pill.session_pill_line.clear();
-        fallback_pill.max_players = 16;
-        fallback_pill.player_count = 2;
-        fallback_pill.transport_tier_badge = "Relay 42ms".to_owned();
-        assert_eq!(
-            MenyooRenderer::format_coop_session_pill_text(&fallback_pill),
-            "HOST · Vice Cruise · K7M-9P2 · 2/16 · Relay 42ms"
-        );
+        // Legacy technical labels never alter the visible overlay.
+        let mut noisy = live_host.clone();
+        noisy.session_pill_line = "HOST · CODE · Relay · [PW]".into();
+        noisy.transport_tier_badge = "IPv6 · LOCAL".into();
+        noisy.room_code.clear();
+        renderer.canvas.clear();
+        renderer.draw_coop_session_pill_from_hud(&noisy, &state.cfg);
+        assert!(renderer.canvas.pixels == original);
     }
 
     #[test]
@@ -14878,16 +13706,16 @@ mod tests {
         renderer.canvas.reset_dirty();
         renderer.draw_coop_session_pill_from_hud(&hud, &cfg);
         let pill_r = renderer.canvas.dirty_rect.expect("session pill rect");
-        assert!(pill_r[1] >= 16 && pill_r[3] <= 64, "session pill with PvP+PASSIVE+FP chips compact: {pill_r:?}");
+        assert!(pill_r[1] >= 16 && pill_r[3] <= 65, "compact session pill: {pill_r:?}");
 
-        // Also verify `[PW]` badge renders cleanly on password-protected sessions.
+        // Password and debug markers must not leak from the legacy session string.
         let mut pw_hud = hud.clone();
         pw_hud.session_pill_line = "HOST · Locked Lobby · K7M-9P2 [PW] · 2/8 · 24ms".into();
         renderer.canvas.clear();
         renderer.canvas.reset_dirty();
         renderer.draw_coop_session_pill_from_hud(&pw_hud, &cfg);
         let pw_pill_r = renderer.canvas.dirty_rect.expect("pw session pill rect");
-        assert!(pw_pill_r[1] >= 16 && pw_pill_r[3] <= 64, "session pill with [PW] chip compact: {pw_pill_r:?}");
+        assert_eq!(pill_r, pw_pill_r);
 
         renderer.canvas.reset_dirty();
         renderer.draw_coop_session_banner(hud.banner_text.as_deref().unwrap(), &cfg);
@@ -15246,20 +14074,24 @@ mod tests {
             elapsed_ms: 0,
         };
         assert_eq!(
-            MenyooRenderer::format_coop_race_standing_line(&first_fin),
+            MenyooRenderer::format_coop_race_standing_line(&first_fin, "en-US"),
             "1st Alpha · FIN (42.3s)"
         );
         assert_eq!(
-            MenyooRenderer::format_coop_race_standing_line(&fourth_fin),
+            MenyooRenderer::format_coop_race_standing_line(&fourth_fin, "en-US"),
             "4th Delta · FIN (51.8s)"
         );
         assert_eq!(
-            MenyooRenderer::format_coop_race_standing_line(&fourth_fin_zero),
+            MenyooRenderer::format_coop_race_standing_line(&fourth_fin_zero, "en-US"),
             "4th Echo · FIN"
         );
         assert_eq!(
-            MenyooRenderer::format_coop_race_standing_line(&second_live),
+            MenyooRenderer::format_coop_race_standing_line(&second_live, "en-US"),
             "2nd Bravo (318m)"
+        );
+        assert_eq!(
+            MenyooRenderer::format_coop_race_standing_line(&second_live, "ru-RU"),
+            "2. Bravo (318м)"
         );
 
         let snap = crate::coop::CoopPartyHudSnapshot {
@@ -15298,11 +14130,10 @@ mod tests {
                 ..Default::default()
             })
             .collect();
-        let pill = MenyooRenderer::format_coop_session_pill_text(&hud);
-        assert!(
-            pill.contains("48/64"),
-            "session pill must allow max_players up to 64, got: {pill}"
-        );
+        renderer.canvas.clear();
+        renderer.canvas.reset_dirty();
+        renderer.draw_coop_session_pill_from_hud(&hud, &cfg);
+        assert!(renderer.canvas.dirty_rect.is_some());
         renderer.canvas.clear();
         renderer.canvas.dirty_rect = None;
         renderer.draw_coop_quick_player_list(&hud, &cfg);

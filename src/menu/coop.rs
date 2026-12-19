@@ -705,6 +705,11 @@ impl MenyooState {
                 };
                 items.push(MenuItem::sep("---Connection Diagnostics---"));
                 connection_progress(&mut items);
+                if let Some(port) = crate::coop::actual_host_udp_port() {
+                    items.push(MenuItem::tag(
+                        "UDP", port.to_string(), "Local UDP port", true,
+                    ));
+                }
                 items.push(MenuItem::tag(
                     "Transport Tier",
                     truncate_menu_label(&tier_badge, 32),
