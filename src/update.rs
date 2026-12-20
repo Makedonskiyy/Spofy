@@ -1,5 +1,6 @@
 //! Startup UI is armed by the game proxy only. Neither previews nor tests contact GitHub.
 mod package;
+pub(crate) use package::{download_photos, photo_label, photos_result};
 use crate::menu::{MenyooState, online_panel::Rect};
 use std::sync::{
     OnceLock,

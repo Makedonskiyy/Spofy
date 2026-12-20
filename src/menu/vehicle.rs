@@ -432,6 +432,12 @@ impl MenyooState {
                             true,
                         ));
                     }
+                    items.push(MenuItem::option(
+                        crate::update::photo_label(&self.cfg.language),
+                        Action::DownloadVehiclePhotos,
+                        "GitHub / afkarxyz / 327 WebP / 5.2 MB",
+                        true,
+                    ));
                     items.push(MenuItem::submenu(
                         &format!("Saved Vehicles ({})", self.saved_vehicles.len()),
                         SubmenuId::SavedVehicles,

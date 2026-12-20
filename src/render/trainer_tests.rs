@@ -203,6 +203,10 @@ fn export_spofy_trainer() {
         }
         s.veh_spawner_folder = None;
         if name == "preview" {
+            if let Some(pack) = std::env::var_os("SPOFY_PREVIEW_ZIP") {
+                std::fs::copy(pack, s.stuff_dir.join("previews.zip")).unwrap();
+                crate::previews::vehicles::verify_local_pack(&s.stuff_dir);
+            }
             s.live_vehicles = vec![crate::trainer::CheatVehicleEntry {
                 name: "Truffade Thrax".into(),
                 model_name: "thrax".into(),
@@ -232,7 +236,66 @@ fn export_spofy_trainer() {
         }
         save(&r, name);
     }
+    s.is_open = false;
+    s.cfg.language = "ru-RU".into();
+    s.cfg.show_instructional = true;
+    let mut editor = MenyooRenderer::new();
+    editor.set_surface_dims(1920, 1080, 1920);
+    editor.editor_camera(&s, &dragging_car());
+    save(&editor, "editor");
     crate::i18n::set_language("en");
+}
+
+fn dragging_car() -> crate::hook::SpoonerAimState {
+    crate::hook::SpoonerAimState {
+        spooner_cam_active: true,
+        objects_count: 4,
+        peds_count: 1,
+        vehicles_count: 2,
+        total_count: 7,
+        hovered_ptr: 1,
+        hovered_kind: 1,
+        hovered_name: "Truffade Thrax".into(),
+        dragging: true,
+        drag_dist: 7.5,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn editor_and_flight_hints_fit_narrow_and_wide_screens() {
+    let _guard = crate::TEST_INPUT_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = sample(tmp.path());
+    s.is_open = false;
+    s.cfg.show_instructional = true;
+    let previous_width = active_logical_canvas_w();
+    for (w, h, lw, lang) in [(960, 720, 1440, "ru-RU"), (2560, 1080, 2560, "en")] {
+        s.cfg.language = lang.into();
+        for flight in [true, false] {
+            let mut r = MenyooRenderer::new();
+            r.set_surface_dims(w, h, lw);
+            if flight {
+                r.flight_hud(&s);
+            } else {
+                let mut aim = dragging_car();
+                aim.hovered_name = "Очень длинное имя ".repeat(20);
+                r.editor_camera(&s, &aim);
+            }
+            // Small displays use a downscaled 1080p backing surface.
+            let (w, h) = (r.canvas.phys_w, r.canvas.phys_h);
+            assert!(r.canvas.pixels[w * (h - h / 10)..].iter().any(|&p| p != 0));
+            assert!(
+                r.canvas
+                    .pixels
+                    .chunks_exact(w)
+                    .all(|row| row[0] == 0 && row[w - 1] == 0)
+            );
+        }
+    }
+    ACTIVE_LOGICAL_CANVAS_W.store(previous_width, Ordering::Relaxed);
 }
 
 #[test]

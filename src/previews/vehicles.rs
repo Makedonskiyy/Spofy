@@ -34,6 +34,16 @@ fn read_pack(root: &Path) -> Option<Pack> {
     (pack.len() <= 2048).then_some(pack)
 }
 
+pub(crate) fn has_photo_pack(root: &Path) -> bool {
+    read_pack(root).is_some_and(|pack| {
+        pack.file_names().any(|s| {
+            let name = s.rsplit('/').next().unwrap_or("");
+            name.strip_suffix(".webp")
+                .is_some_and(|id| id.len() == 16 && id.bytes().all(|c| c.is_ascii_hexdigit()))
+        })
+    })
+}
+
 fn decode(input: impl Read) -> Option<Image> {
     const LIMIT: u64 = 4 << 20;
     let mut bytes = Vec::new();
@@ -100,6 +110,23 @@ impl VehicleImages {
         let (w, h, pixels) = self.current.as_ref()?.1.as_ref()?;
         Some((*w, *h, pixels))
     }
+}
+
+#[cfg(test)]
+pub(crate) fn verify_local_pack(root: &Path) {
+    let catalog: serde_json::Value =
+        serde_json::from_slice(include_bytes!("../../config/names.json")).unwrap();
+    let mut images = VehicleImages::default();
+    let names = catalog["vehicles"].as_object().unwrap();
+    assert!(!names.is_empty());
+    for name in names.keys() {
+        let id = u64::from_str_radix(name.trim_start_matches("0x"), 16).unwrap();
+        let (w, h, pixels) = images
+            .resolve(root, id)
+            .unwrap_or_else(|| panic!("Missing image for {name}"));
+        assert_eq!(pixels.len(), w * h);
+    }
+    println!("Verified {} vehicle previews", names.len());
 }
 
 // Numerical observations for unambiguous base models only.

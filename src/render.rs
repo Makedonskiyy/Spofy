@@ -6,6 +6,7 @@
 //! typography, smooth Pricedown-style outlining, animated `MP_MENU_GLARE` sheen,
 //! and "NATIVE DIRECTX 12 FOR GTA" visual styling.
 
+mod editor;
 mod notices;
 mod trainer;
 #[cfg(all(test, feature="coop", not(feature="coop-standalone")))]
@@ -4801,7 +4802,8 @@ impl MenyooRenderer {
         }
 
         // 3. Live Custom Crosshair reticle.
-        if state.cfg.crosshair_style != 0 {
+        let spooner_cam_live = super::hook::is_spooner_cam_active();
+        if state.cfg.crosshair_style != 0 && !spooner_cam_live {
             self.draw_crosshair(state.cfg.crosshair_style, state.cfg.accent);
             self.canvas.commit_dirty_region();
         }
@@ -4917,8 +4919,7 @@ impl MenyooRenderer {
             });
             self.canvas.commit_dirty_region();
             if state.cfg.show_instructional
-                && !(super::hook::is_spooner_cam_active()
-                    && super::hook::spooner_aim_snapshot().preview_active)
+                && !(spooner_cam_live && super::hook::spooner_aim_snapshot().preview_active)
             {
                 self.draw_instructional_buttons(state, &menu_items);
                 self.canvas.commit_dirty_region();
@@ -4928,20 +4929,24 @@ impl MenyooRenderer {
             None
         };
 
-        // 4b. Optional hilarious Session Status Counter badge!
-        if state.cfg.uptime_badge {
-            self.draw_uptime_badge(state, phase);
+        // The session badge shares the bottom slot with navigation hints.
+        if state.cfg.uptime_badge && !state.is_open && !state.freecam_enabled
+            && !state.spooner_mode && !spooner_cam_live
+        {
+            self.draw_uptime_badge(state);
             self.canvas.commit_dirty_region();
         }
 
-        // 4c. Live Object Spooner HUD (Classic `F9` Spooner Crosshair/OBB/Counters/Bar OR legacy card)!
-        let spooner_cam_live = super::hook::is_spooner_cam_active();
+        // 4c. Object editor or character flight.
         if spooner_cam_live {
             let aspect = (self.canvas.logical_w() as f32) / (CANVAS_H as f32).max(1.0);
             super::hook::set_spooner_viewport_aspect(aspect);
         }
         if spooner_cam_live || (state.spooner_mode && state.spooner_box) {
             self.draw_spooner_hud(state);
+            self.canvas.commit_dirty_region();
+        } else if state.freecam_enabled && !state.is_open && state.cfg.show_instructional {
+            self.flight_hud(state);
             self.canvas.commit_dirty_region();
         }
 
@@ -5340,44 +5345,13 @@ impl MenyooRenderer {
         }
     }
 
-    /// Cheeky Session Status Counter HUD badge (opt-in inside Misc -> Studio Presets!).
-    fn draw_uptime_badge(&mut self, state: &MenyooState, phase: f32) {
-        let messages = [
-            "SPOFY FOR GTA  |  PURE RUST OVERLAY",
-            "DIRECTX 12 SWAPCHAIN OVERLAY  |  PRESS F7 TO TOGGLE",
-            "0.00ms GPU OVERHEAD WHEN CLOSED  |  16 BUILT-IN THEMES",
-            "3D OBJECT SPOONER  •  18 FUN GUNS  •  SCHEMA v12.0",
-        ];
-        let idx = ((phase as usize) / 6) % messages.len();
-        let text = if state.geofence_alert_mode {
-            "BOUNDARY MONITOR: ACTIVE  |  STAY INSIDE ZONE"
+    fn draw_uptime_badge(&mut self, state: &MenyooState) {
+        let label = if state.geofence_alert_mode {
+            if state.cfg.language.starts_with("ru") { "Контроль границ" } else { "Boundary monitor" }
         } else {
-            messages[idx]
+            concat!("Spofy v", env!("CARGO_PKG_VERSION"))
         };
-        let (tw, th) = self.text.measure(text, MenuFont::Arial, 15, true);
-        let bw = tw + 22;
-        let bh = th + 10;
-        let bx = (self.canvas.logical_w() as i32 - bw) / 2;
-        let by = CANVAS_H as i32 - 50;
-        self.canvas
-            .fill_rect(bx, by, bw, bh, Rgba::new(0, 0, 0, 165));
-        let bar_col = if state.geofence_alert_mode && ((phase * 3.0) as u32) % 2 == 0 {
-            Rgba::new(255, 72, 72, 255)
-        } else {
-            state.cfg.titlebox
-        };
-        self.canvas.fill_rect(bx, by + bh - 2, bw, 2, bar_col);
-        self.text.draw(
-            &mut self.canvas,
-            text,
-            bx + 11,
-            by + 5,
-            MenuFont::Arial,
-            15,
-            true,
-            Rgba::new(240, 244, 250, 245),
-            None,
-        );
+        self.editor_label(label, CANVAS_H as i32 - 51, Rgba::new(79, 181, 255, 255));
     }
 
     fn draw_top_right_hud(&mut self, state: &MenyooState) {
@@ -5391,27 +5365,27 @@ impl MenyooRenderer {
             let text = if is_live {
                 format!("{:.1} FPS  ({:.1} ms)", snap.fps, snap.frame_ms)
             } else {
-                "SPOFY  •  READY".to_owned()
+                "Spofy".to_owned()
             };
             let (w, h) = if is_live {
-                self.text.measure_volatile(&text, MenuFont::Impact, 26, true)
+                self.text.measure_volatile(&text, MenuFont::PlayerName, 26, true)
             } else {
-                self.text.measure(&text, MenuFont::Impact, 26, true)
+                self.text.measure(&text, MenuFont::PlayerName, 26, true)
             };
             let bx = (right - w - 22).max(8);
             self.canvas
-                .fill_rect(bx, y - 4, w + 22, h + 10, Rgba::new(8, 10, 16, 175));
+                .fill_rounded_rect(bx, y - 4, w + 22, h + 10, 12., Rgba::new(4, 7, 12, 222));
             if is_live {
                 self.text.draw_volatile(
                     &mut self.canvas,
                     &text,
                     bx + 11,
                     y,
-                    MenuFont::Impact,
+                    MenuFont::PlayerName,
                     26,
                     true,
-                    Rgba::new(112, 255, 145, 255),
-                    Some((Rgba::new(0, 0, 0, 210), 1)),
+                    Rgba::new(240, 246, 255, 255),
+                    None,
                 );
             } else {
                 self.text.draw(
@@ -5419,11 +5393,11 @@ impl MenyooRenderer {
                     &text,
                     bx + 11,
                     y,
-                    MenuFont::Impact,
+                    MenuFont::PlayerName,
                     26,
                     true,
-                    Rgba::new(112, 255, 145, 255),
-                    Some((Rgba::new(0, 0, 0, 210), 1)),
+                    Rgba::new(240, 246, 255, 255),
+                    None,
                 );
             }
             y += h + 16;
@@ -5449,17 +5423,16 @@ impl MenyooRenderer {
                     snap.ram_ws_mb as f64 / 1024.0,
                 )
             };
-            let (w, h) = self.text.measure_volatile(&line, MenuFont::Arial, 17, true);
+            let (w, h) = self.text.measure_volatile(&line, MenuFont::HudText, 17, true);
             let bx = (right - w - 20).max(8);
             self.canvas
-                .fill_rect(bx, y - 4, w + 20, h + 8, Rgba::new(8, 10, 16, 185));
-            self.canvas.fill_rect(bx, y - 4, 3, h + 8, state.cfg.accent);
+                .fill_rounded_rect(bx, y - 4, w + 20, h + 8, 12., Rgba::new(4, 7, 12, 222));
             self.text.draw_volatile(
                 &mut self.canvas,
                 &line,
                 bx + 10,
                 y,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 17,
                 true,
                 Rgba::new(225, 240, 255, 255),
@@ -5475,18 +5448,16 @@ impl MenyooRenderer {
                     state.world.vehs_active,
                     state.world.vehs_max,
                 );
-                let (ww, wh) = self.text.measure_volatile(&wline, MenuFont::Arial, 16, true);
+                let (ww, wh) = self.text.measure_volatile(&wline, MenuFont::HudText, 16, true);
                 let wbx = (right - ww - 20).max(8);
                 self.canvas
-                    .fill_rect(wbx, y - 4, ww + 20, wh + 8, Rgba::new(8, 10, 16, 185));
-                self.canvas
-                    .fill_rect(wbx, y - 4, 3, wh + 8, Rgba::new(82, 245, 145, 255));
+                    .fill_rounded_rect(wbx, y - 4, ww + 20, wh + 8, 12., Rgba::new(4, 7, 12, 222));
                 self.text.draw_volatile(
                     &mut self.canvas,
                     &wline,
                     wbx + 10,
                     y,
-                    MenuFont::Arial,
+                    MenuFont::HudText,
                     16,
                     true,
                     Rgba::new(210, 255, 224, 255),
@@ -5512,16 +5483,16 @@ impl MenyooRenderer {
                     state.world.heading_deg.rem_euclid(360.0),
                 )
             };
-            let (w, h) = self.text.measure_volatile(&text, MenuFont::Arial, 17, true);
+            let (w, h) = self.text.measure_volatile(&text, MenuFont::HudText, 17, true);
             let bx = (right - w - 20).max(8);
             self.canvas
-                .fill_rect(bx, y - 4, w + 20, h + 8, Rgba::new(0, 0, 0, 175));
+                .fill_rounded_rect(bx, y - 4, w + 20, h + 8, 12., Rgba::new(4, 7, 12, 222));
             self.text.draw_volatile(
                 &mut self.canvas,
                 &text,
                 bx + 10,
                 y,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 17,
                 true,
                 Rgba::new(255, 255, 255, 245),
@@ -5551,16 +5522,16 @@ impl MenyooRenderer {
                 };
                 format!("{h12:02}:{m:02} {ampm}")
             };
-            let (w, h) = self.text.measure_volatile(&clock, MenuFont::Impact, 24, true);
+            let (w, h) = self.text.measure_volatile(&clock, MenuFont::PlayerName, 24, true);
             let bx = (right - w - 20).max(8);
             self.canvas
-                .fill_rect(bx, y - 4, w + 20, h + 8, Rgba::new(8, 10, 16, 175));
+                .fill_rounded_rect(bx, y - 4, w + 20, h + 8, 12., Rgba::new(4, 7, 12, 222));
             self.text.draw_volatile(
                 &mut self.canvas,
                 &clock,
                 bx + 10,
                 y,
-                MenuFont::Impact,
+                MenuFont::PlayerName,
                 24,
                 true,
                 Rgba::new(255, 255, 255, 245),
@@ -5587,7 +5558,7 @@ impl MenyooRenderer {
             self.canvas.fill_circle(cx, cy, r + 3.0, Rgba::new(0, 0, 0, 210));
             self.canvas.fill_circle(cx, cy, r, Rgba::new(12, 16, 24, 215));
             // Single-pass analytical AA accent ring (replaces 48 per-segment `draw_line` calls!).
-            self.canvas.stroke_circle(cx, cy, r, 2.0, state.cfg.titlebox);
+            self.canvas.stroke_circle(cx, cy, r, 2.0, Rgba::new(79, 181, 255, 255));
             // 12 hour tick marks
             for i in 0..12 {
                 let ang = (i as f32 / 12.0) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
@@ -5610,8 +5581,8 @@ impl MenyooRenderer {
             let sa = (s as f32 / 60.0) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
             self.canvas.draw_line(cx, cy, cx + ha.cos() * (r * 0.50), cy + ha.sin() * (r * 0.50), 3.4, Rgba::new(255, 255, 255, 255));
             self.canvas.draw_line(cx, cy, cx + ma.cos() * (r * 0.72), cy + ma.sin() * (r * 0.72), 2.4, Rgba::new(220, 245, 255, 255));
-            self.canvas.draw_line(cx, cy, cx + sa.cos() * (r * 0.80), cy + sa.sin() * (r * 0.80), 1.4, state.cfg.accent);
-            self.canvas.fill_circle(cx, cy, 3.6, state.cfg.accent);
+            self.canvas.draw_line(cx, cy, cx + sa.cos() * (r * 0.80), cy + sa.sin() * (r * 0.80), 1.4, Rgba::new(79, 181, 255, 255));
+            self.canvas.fill_circle(cx, cy, 3.6, Rgba::new(79, 181, 255, 255));
         }
     }
 
@@ -5647,30 +5618,29 @@ impl MenyooRenderer {
             CANVAS_H as i32 - card_h - 32
         };
 
-        self.canvas.fill_rect(x, y, card_w, card_h, Rgba::new(10, 12, 18, 208));
-        self.canvas.fill_rect(x, y, 4, card_h, state.cfg.titlebox);
+        self.canvas.fill_rounded_rect(x, y, card_w, card_h, 17., Rgba::new(4, 7, 12, 222));
 
-        let num = format!("{:03}", speed.round() as u32);
+        let num = format!("{:03}", (speed.round() as u32).min(999));
         self.text.draw_volatile(
             &mut self.canvas,
             &num,
             x + 16,
             y + 6,
-            MenuFont::Pricedown,
-            46,
+            MenuFont::PlayerName,
+            42,
             true,
             Rgba::new(255, 255, 255, 255),
-            Some((Rgba::new(0, 0, 0, 220), 2)),
+            None,
         );
         self.text.draw(
             &mut self.canvas,
             unit,
-            x + 114,
+            x + 106,
             y + 30,
-            MenuFont::Caps,
+            MenuFont::HudText,
             20,
             true,
-            state.cfg.titlebox,
+            Rgba::new(79, 181, 255, 255),
             None,
         );
         if let Some(g) = live_gear {
@@ -5679,13 +5649,13 @@ impl MenyooRenderer {
                 super::hook::live_vehicle_first_forward_gear(),
                 state.veh_manual_transmission,
             );
-            let (gw, _) = self.text.measure(&gear_lbl, MenuFont::Caps, 14, true);
+            let (gw, _) = self.text.measure(&gear_lbl, MenuFont::HudText, 14, true);
             let pill_w = (gw + 12).max(28);
             let pill_h = 19i32;
             let pill_x = x + card_w - pill_w - 12;
             let pill_y = y + 7;
             let pill_bg = if state.veh_manual_transmission {
-                Rgba::new(state.cfg.accent.r, state.cfg.accent.g, state.cfg.accent.b, 210)
+                Rgba::new(79, 181, 255, 210)
             } else {
                 Rgba::new(255, 255, 255, 36)
             };
@@ -5701,7 +5671,7 @@ impl MenyooRenderer {
                 &gear_lbl,
                 pill_x + (pill_w - gw) / 2,
                 pill_y + 2,
-                MenuFont::Caps,
+                MenuFont::HudText,
                 14,
                 true,
                 pill_fg,
@@ -5709,36 +5679,26 @@ impl MenyooRenderer {
             );
         }
         let dir = state.world.compass_cardinal();
-        let (dw, _) = self.text.measure(dir, MenuFont::Caps, 16, true);
+        let (dw, _) = self.text.measure(dir, MenuFont::HudText, 16, true);
         self.text.draw(
             &mut self.canvas,
             dir,
             x + card_w - dw - 14,
             y + 32,
-            MenuFont::Caps,
+            MenuFont::HudText,
             16,
             true,
-            state.cfg.accent,
+            Rgba::new(79, 181, 255, 255),
             None,
         );
 
-        // Sleek horizontal speed gauge bar (single-pass gradient span — replaces 188 `fill_rect` calls!)
         let bar_x = x + 14;
-        let bar_y = y + card_h - 18;
+        let bar_y = y + card_h - 16;
         let bar_w = card_w - 28;
-        self.canvas.fill_rect(bar_x, bar_y, bar_w, 8, Rgba::new(255, 255, 255, 34));
-        let fill_w = ((bar_w as f32) * ratio).round() as i32;
-        if fill_w > 0 {
-            self.canvas.fill_horizontal_gradient_rect(
-                bar_x,
-                bar_y,
-                fill_w,
-                8,
-                bar_w,
-                state.cfg.titlebox,
-                state.cfg.accent,
-                245,
-            );
+        self.canvas.fill_rounded_rect(bar_x, bar_y, bar_w, 6, 3., Rgba::new(255,255,255,34));
+        let fill = (bar_w as f32 * ratio).round() as i32;
+        if fill > 0 {
+            self.canvas.fill_rounded_rect(bar_x, bar_y, fill, 6, 3., Rgba::new(79,181,255,255));
         }
     }
 
@@ -5764,11 +5724,11 @@ impl MenyooRenderer {
         } else {
             0.0
         };
-        let accent = cfg.accent;
+        let accent = Rgba::new(79, 181, 255, 255);
         self.canvas
             .draw_soft_shadow(x, y, bar_w, bar_h, r, 0, 5, 12.0, 140);
         self.canvas
-            .fill_rounded_rect(x, y, bar_w, bar_h, r, Rgba::new(10, 12, 22, 212));
+            .fill_rounded_rect(x, y, bar_w, bar_h, r, Rgba::new(4, 7, 12, 212));
 
         // Glowing neon progress bar along the bottom edge of the pill.
         let prog_h = ((5.0 * scale).round() as i32).clamp(4, 7);
@@ -5810,7 +5770,7 @@ impl MenyooRenderer {
         let font_px = ((14.0 * scale).round() as i32).clamp(11, 20);
         let rem_s = (hud.remaining_ms as f32) * 0.001;
         let right_lbl = format!("{rem_s:.1}s");
-        let (rw, rh) = self.text.measure(&right_lbl, MenuFont::Arial, font_px, true);
+        let (rw, rh) = self.text.measure(&right_lbl, MenuFont::HudText, font_px, true);
         let text_area_h = (prog_y - y).max(16);
         let ty = y + (text_area_h - rh) / 2 + 1;
         self.text.draw(
@@ -5818,7 +5778,7 @@ impl MenyooRenderer {
             &right_lbl,
             x + bar_w - rw - 12,
             ty,
-            MenuFont::Arial,
+            MenuFont::HudText,
             font_px,
             true,
             Rgba::new(accent.r, accent.g, accent.b, 255),
@@ -5829,7 +5789,7 @@ impl MenyooRenderer {
         let left_lbl = fit_text_ellipsis(
             &mut self.text,
             &raw_left,
-            MenuFont::Arial,
+            MenuFont::HudText,
             font_px,
             true,
             left_max_w,
@@ -5839,7 +5799,7 @@ impl MenyooRenderer {
             &left_lbl,
             x + 12,
             ty,
-            MenuFont::Arial,
+            MenuFont::HudText,
             font_px,
             true,
             Rgba::new(244, 248, 255, 250),
@@ -5880,7 +5840,7 @@ impl MenyooRenderer {
         };
         let a_u8 = |base: u8| ((base as f32 * alpha).round() as u32).min(255) as u8;
 
-        let accent = cfg.accent;
+        let accent = Rgba::new(79, 181, 255, 255);
         // Highlight in neon accent when switching to / active in Manual Shift, and cool cyan-slate
         // when switching to / active in Auto / Weapons.
         let target_manual = if is_holding { !shift_mode } else { shift_mode };
@@ -5912,7 +5872,7 @@ impl MenyooRenderer {
         self.canvas
             .draw_soft_shadow(x, y, bar_w, bar_h, r, 0, 4, 10.0, a_u8(135));
         self.canvas
-            .fill_rounded_rect(x, y, bar_w, bar_h, r, Rgba::new(10, 12, 22, a_u8(222)));
+            .fill_rounded_rect(x, y, bar_w, bar_h, r, Rgba::new(4, 7, 12, a_u8(222)));
         self.canvas.stroke_rounded_rect(
             x,
             y,
@@ -5952,7 +5912,7 @@ impl MenyooRenderer {
                 );
             }
             let pct_lbl = format!("{:.0}%", prog * 100.0);
-            let (rw, rh) = self.text.measure_volatile(&pct_lbl, MenuFont::Arial, font_px, true);
+            let (rw, rh) = self.text.measure_volatile(&pct_lbl, MenuFont::HudText, font_px, true);
             let text_area_h = (prog_y - y).max(16);
             let ty = y + (text_area_h - rh) / 2 + 1;
             self.text.draw_volatile(
@@ -5960,7 +5920,7 @@ impl MenyooRenderer {
                 &pct_lbl,
                 x + bar_w - rw - 12,
                 ty,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 font_px,
                 true,
                 Rgba::new(tint.r, tint.g, tint.b, a_u8(255)),
@@ -5976,7 +5936,7 @@ impl MenyooRenderer {
             let left_lbl = fit_text_ellipsis(
                 &mut self.text,
                 &raw_left,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 font_px,
                 true,
                 left_max_w,
@@ -5986,7 +5946,7 @@ impl MenyooRenderer {
                 &left_lbl,
                 x + 12,
                 ty,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 font_px,
                 true,
                 Rgba::new(244, 248, 255, a_u8(250)),
@@ -6003,12 +5963,12 @@ impl MenyooRenderer {
             let mode_lbl = fit_text_ellipsis(
                 &mut self.text,
                 &mode_raw,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 font_px,
                 true,
                 text_max_w,
             );
-            let (tw, th) = self.text.measure(&mode_lbl, MenuFont::Arial, font_px, true);
+            let (tw, th) = self.text.measure(&mode_lbl, MenuFont::HudText, font_px, true);
             let content_w = tw + (dot_r * 2.0).round() as i32 + 10;
             let start_x = x + (bar_w - content_w) / 2;
             self.canvas.fill_circle(
@@ -6022,7 +5982,7 @@ impl MenyooRenderer {
                 &mode_lbl,
                 start_x + (dot_r * 2.0).round() as i32 + 10,
                 y + (bar_h - th) / 2,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 font_px,
                 true,
                 Rgba::new(246, 250, 255, a_u8(252)),
@@ -6032,26 +5992,25 @@ impl MenyooRenderer {
     }
 
     fn draw_compass(&mut self, state: &MenyooState) {
-        let w = 340i32;
+        let w = 176i32;
         let h = 34i32;
         let x = (self.canvas.logical_w() as i32 - w) / 2;
         let y = 20i32;
-        self.canvas.fill_rect(x, y, w, h, Rgba::new(8, 10, 16, 185));
-        self.canvas.fill_rect(x, y + h - 2, w, 2, state.cfg.titlebox);
+        self.canvas.fill_rounded_rect(x, y, w, h, 17., Rgba::new(4,7,12,222));
 
         let deg = state.world.heading_deg.rem_euclid(360.0);
         let label = format!(
-            "◀   {}   {:03}°   ▶",
+            "{}    {:03}°",
             state.world.compass_cardinal(),
             deg.round() as u32 % 360
         );
-        let (lw, lh) = self.text.measure_volatile(&label, MenuFont::Caps, 18, true);
+        let (lw, lh) = self.text.measure_volatile(&label, MenuFont::HudText, 18, true);
         self.text.draw_volatile(
             &mut self.canvas,
             &label,
             x + (w - lw) / 2,
             y + (h - lh) / 2 - 1,
-            MenuFont::Caps,
+            MenuFont::HudText,
             18,
             true,
             Rgba::new(240, 248, 255, 250),
@@ -7082,8 +7041,8 @@ impl MenyooRenderer {
                 continue;
             }
             let prefix = format!("{sender}: ");
-            let (pw_px, ph_px) = self.text.measure_volatile(&prefix, MenuFont::Arial, 14, true);
-            let (bw_px, bh_px) = self.text.measure_volatile(&body, MenuFont::Arial, 14, false);
+            let (pw_px, ph_px) = self.text.measure_volatile(&prefix, MenuFont::HudText, 14, true);
+            let (bw_px, bh_px) = self.text.measure_volatile(&body, MenuFont::HudText, 14, false);
             let th = ph_px.max(bh_px).max(16);
             let pill_h = (th + 14).max(30);
             let pill_w = (pw_px + bw_px + 30).clamp(150, max_pill_w);
@@ -7092,24 +7051,21 @@ impl MenyooRenderer {
             let py = cur_y.clamp(8, CANVAS_H as i32 - pill_h - 8);
 
             let bg_a = (214.0 * alpha).round() as u8;
-            let border_a = (210.0 * alpha).round() as u8;
+            let border_a = (48.0 * alpha).round() as u8;
             let text_a = (250.0 * alpha).round() as u8;
             let shadow_a = (180.0 * alpha).round() as u8;
             let accent = Rgba::new(cfg.accent.r, cfg.accent.g, cfg.accent.b, border_a);
 
             self.canvas
-                .fill_rounded_rect(px, py, pill_w, pill_h, 9.0, Rgba::new(10, 14, 24, bg_a));
+                .fill_rounded_rect(px, py, pill_w, pill_h, 9.0, Rgba::new(4, 7, 12, bg_a));
             self.canvas
                 .stroke_rounded_rect(px, py, pill_w, pill_h, 9.0, 9.0, 9.0, 9.0, 1.25, accent);
-            // Left vertical accent bar inside the frosted chat pill.
-            self.canvas
-                .fill_rounded_rect(px + 4, py + 5, 3, pill_h - 10, 1.5, accent);
 
             let sender_max_w = (pill_w / 2).min(170);
             let shown_sender = fit_text_ellipsis(
                 &mut self.text,
                 &prefix,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 14,
                 true,
                 sender_max_w,
@@ -7120,7 +7076,7 @@ impl MenyooRenderer {
                 &shown_sender,
                 px + 14,
                 text_y,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 14,
                 true,
                 Rgba::new(
@@ -7135,7 +7091,7 @@ impl MenyooRenderer {
             let shown_body = fit_text_ellipsis(
                 &mut self.text,
                 &body,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 14,
                 false,
                 body_max_w,
@@ -7145,7 +7101,7 @@ impl MenyooRenderer {
                 &shown_body,
                 px + 14 + adv,
                 text_y,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 14,
                 false,
                 Rgba::new(244, 248, 255, text_a),
@@ -7155,252 +7111,6 @@ impl MenyooRenderer {
             cur_y = py + pill_h + 7;
             drawn += 1;
         }
-    }
-
-    /// Classic Object Spooner (`F9`) HUD (center crosshair, 12-edge 3D wireframe OBB, top-right
-    /// 4-line entity counter card, dynamic bottom hotkey bar) + compact legacy card when non-cam.
-    fn draw_spooner_hud(&mut self, state: &MenyooState) {
-        let aim = super::hook::spooner_aim_snapshot();
-        if aim.spooner_cam_active {
-            let cw = self.canvas.logical_w() as f32;
-            let ch = CANVAS_H as f32;
-            let cw_i = cw as i32;
-            let ch_i = CANVAS_H as i32;
-
-            // 1. 12-edge 3D wireframe OBB bounding box around hovered / selected / preview entity!
-            if aim.obb_valid && state.spooner_box {
-                const OBB_EDGES: [(usize, usize); 12] = [
-                    (0, 1), (2, 3), (0, 2), (1, 3),
-                    (4, 5), (6, 7), (4, 6), (5, 7),
-                    (0, 4), (1, 5), (2, 6), (3, 7),
-                ];
-                let wire_col = if aim.preview_active {
-                    Rgba::new(245, 250, 255, 225)
-                } else if aim.dragging {
-                    Rgba::new(255, 165, 42, 235)
-                } else {
-                    Rgba::new(46, 235, 138, 225)
-                };
-                for &(a, b) in &OBB_EDGES {
-                    let pa = aim.obb_corners_2d[a];
-                    let pb = aim.obb_corners_2d[b];
-                    if pa[0].is_finite()
-                        && pa[1].is_finite()
-                        && pb[0].is_finite()
-                        && pb[1].is_finite()
-                    {
-                        self.canvas.draw_line(
-                            pa[0] * cw,
-                            pa[1] * ch,
-                            pb[0] * cw,
-                            pb[1] * ch,
-                            2.0,
-                            wire_col,
-                        );
-                    }
-                }
-            }
-
-            // 2. Center Spooner Crosshair: white over empty world, green over entity, green+orange dot while dragging!
-            let cx = cw_i / 2;
-            let cy = ch_i / 2;
-            let cross_col = if aim.dragging || aim.hovered_ptr != 0 {
-                Rgba::new(48, 240, 128, 255)
-            } else {
-                Rgba::new(248, 252, 255, 245)
-            };
-            let outline = Rgba::new(8, 10, 14, 210);
-            let arm = 10i32;
-            let gap = 4i32;
-            // Thin black halo + crisp 2px crosshair arms
-            self.canvas.fill_rect(cx - arm - gap - 1, cy - 2, arm + 2, 4, outline);
-            self.canvas.fill_rect(cx + gap - 1, cy - 2, arm + 2, 4, outline);
-            self.canvas.fill_rect(cx - 2, cy - arm - gap - 1, 4, arm + 2, outline);
-            self.canvas.fill_rect(cx - 2, cy + gap - 1, 4, arm + 2, outline);
-            self.canvas.fill_rect(cx - arm - gap, cy - 1, arm, 2, cross_col);
-            self.canvas.fill_rect(cx + gap, cy - 1, arm, 2, cross_col);
-            self.canvas.fill_rect(cx - 1, cy - arm - gap, 2, arm, cross_col);
-            self.canvas.fill_rect(cx - 1, cy + gap, 2, arm, cross_col);
-            if aim.dragging {
-                self.canvas.fill_rect(cx - 4, cy - 4, 8, 8, outline);
-                self.canvas.fill_rect(cx - 3, cy - 3, 6, 6, Rgba::new(255, 148, 28, 255));
-            } else {
-                self.canvas.fill_rect(cx - 2, cy - 2, 4, 4, outline);
-                self.canvas.fill_rect(cx - 1, cy - 1, 2, 2, cross_col);
-            }
-
-            // Compact live target pill directly below center crosshair when hovering or dragging!
-            if aim.hovered_ptr != 0 || aim.dragging {
-                let kind_lbl = match aim.hovered_kind {
-                    1 => "VEH",
-                    2 => "PED",
-                    0 => "OBJ",
-                    _ => "ENT",
-                };
-                let db_tag = if aim.hovered_in_db { " [DB]" } else { "" };
-                let dist_tag = if aim.dragging {
-                    format!("  •  {:.1}m", aim.drag_dist)
-                } else {
-                    String::new()
-                };
-                let label = if !aim.hovered_name.is_empty() {
-                    format!("[{kind_lbl}] {}{db_tag}{dist_tag}", aim.hovered_name)
-                } else {
-                    format!("[{kind_lbl}] 0x{:08X}{db_tag}{dist_tag}", (aim.hovered_hash64 >> 32) as u32)
-                };
-                let fit = fit_text_ellipsis(&mut self.text, &label, MenuFont::Caps, 13, true, 360);
-                let (tw, _) = self.text.measure_volatile(&fit, MenuFont::Caps, 13, true);
-                let pw = tw + 20;
-                let px = cx - pw / 2;
-                let py = cy + 20;
-                self.canvas.fill_rect(px, py, pw, 24, Rgba::new(10, 12, 18, 205));
-                self.canvas.fill_rect(px, py, 3, 24, cross_col);
-                self.text.draw_volatile(
-                    &mut self.canvas,
-                    &fit,
-                    px + 10,
-                    py + 5,
-                    MenuFont::Caps,
-                    13,
-                    true,
-                    Rgba::new(245, 250, 255, 255),
-                    None,
-                );
-            }
-
-            // 3. Top-Right 4-Line Counter Card!
-            let card_w = 276i32;
-            let card_h = 98i32;
-            let card_x = cw_i - card_w - 28;
-            let card_y = 24i32;
-            self.canvas.fill_rect(card_x, card_y, card_w, card_h, Rgba::new(10, 12, 20, 212));
-            self.canvas.fill_rect(card_x, card_y, card_w, 3, state.cfg.titlebox);
-            let rows = [
-                format!("Total Entities Spawned: {}", aim.total_count),
-                format!("Objects Spawned: {}", aim.objects_count),
-                format!("Peds Spawned: {}", aim.peds_count),
-                format!("Vehicles Spawned: {}", aim.vehicles_count),
-            ];
-            for (idx, row) in rows.iter().enumerate() {
-                let col = if idx == 0 {
-                    Rgba::new(248, 252, 255, 255)
-                } else {
-                    Rgba::new(208, 222, 240, 245)
-                };
-                self.text.draw_volatile(
-                    &mut self.canvas,
-                    row,
-                    card_x + 12,
-                    card_y + 10 + (idx as i32) * 21,
-                    MenuFont::Caps,
-                    13,
-                    idx == 0,
-                    col,
-                    None,
-                );
-            }
-
-            // 4. Bottom Dynamic Instructional Hotkey Bar!
-            // Hide the closed-camera Spooner bar while the menu is open (unless actively previewing
-            // a crosshair spawn, in which case the menu's normal bottom legend yields cleanly to it)
-            // so the two bottom bars can never overlap!
-            if !state.is_open || aim.preview_active {
-                let bar_text = if aim.preview_active {
-                    "Back [Bksp]   |   Spawn [Enter]   |   Favourite [B]   |   Rotate [Q][E]"
-                } else if aim.dragging {
-                    "Roll [Q][E]   |   Pitch [Scroll]   |   Distance [Alt+Scroll]   |   Properties [RMB]   |   Main Menu [F]"
-                } else {
-                    "Add to Database [Up]   |   Delete [Del]   |   Copy [C]   |   Move (hold) [LMB]   |   Properties [RMB]   |   Marker [M]   |   Main Menu [F]"
-                };
-                let bar_fit = fit_text_ellipsis(&mut self.text, bar_text, MenuFont::Caps, 13, true, cw_i - 64);
-                let (bw, _) = self.text.measure_volatile(&bar_fit, MenuFont::Caps, 13, true);
-                let box_w = (bw + 36).min(cw_i - 32);
-                let box_h = 34i32;
-                let box_x = (cw_i - box_w) / 2;
-                let box_y = ch_i - box_h - 18;
-                self.canvas.fill_rect(box_x, box_y, box_w, box_h, Rgba::new(10, 12, 20, 218));
-                self.canvas.fill_rect(box_x, box_y, box_w, 2, state.cfg.accent);
-                self.text.draw_volatile(
-                    &mut self.canvas,
-                    &bar_fit,
-                    box_x + (box_w - bw) / 2,
-                    box_y + 9,
-                    MenuFont::Caps,
-                    13,
-                    true,
-                    Rgba::new(240, 246, 255, 255),
-                    None,
-                );
-            }
-            return;
-        }
-
-        let hud = super::hook::spooner_hud_snapshot();
-        let w = 520i32;
-        let h = 64i32;
-        let x = (self.canvas.logical_w() as i32 - w) / 2;
-        let y = if state.cfg.display_compass { 62 } else { 20 };
-
-        self.canvas.fill_rect(x, y, w, h, Rgba::new(10, 12, 20, 212));
-        self.canvas.fill_rect(x, y, w, 3, state.cfg.titlebox);
-        self.canvas.fill_rect(x, y + h - 2, w, 2, state.cfg.accent);
-
-        let status = if hud.pending_spawn {
-            "OBJECT SPOONER  •  STREAMING PROP MODEL...".to_owned()
-        } else if hud.total_count == 0 {
-            "OBJECT SPOONER  •  NO PROP SELECTED  (SPAWN OR GRAB IN MENU)".to_owned()
-        } else {
-            let flags = match (hud.frozen, hud.invincible, hud.attached) {
-                (_, _, true) => "ATTACHED",
-                (true, true, false) => "FROZEN | GOD",
-                (true, false, false) => "FROZEN",
-                (false, true, false) => "GOD",
-                (false, false, false) => "DYNAMIC",
-            };
-            format!(
-                "SPOONER #{}/{}  [0x{:08X}]  XYZ {:.1}, {:.1}, {:.1}  ({})",
-                hud.selected_idx + 1,
-                hud.total_count,
-                (hud.selected_hash64 >> 32) as u32,
-                hud.selected_pos[0],
-                hud.selected_pos[1],
-                hud.selected_pos[2],
-                flags
-            )
-        };
-        let status_fit = fit_text_ellipsis(&mut self.text, &status, MenuFont::Caps, 14, true, w - 24);
-        let (sw, _) = self.text.measure_volatile(&status_fit, MenuFont::Caps, 14, true);
-        self.text.draw_volatile(
-            &mut self.canvas,
-            &status_fit,
-            x + (w - sw) / 2,
-            y + 11,
-            MenuFont::Caps,
-            14,
-            true,
-            Rgba::new(245, 250, 255, 255),
-            None,
-        );
-        let keys = fit_text_ellipsis(
-            &mut self.text,
-            "KEYS (MENU CLOSED):  I/J/K/L MOVE   |   U/O HEIGHT   |   N/M YAW   |   DEL DELETE",
-            MenuFont::Caps,
-            12,
-            false,
-            w - 24,
-        );
-        let (kw, _) = self.text.measure(&keys, MenuFont::Caps, 12, false);
-        self.text.draw(
-            &mut self.canvas,
-            &keys,
-            x + (w - kw) / 2,
-            y + 38,
-            MenuFont::Caps,
-            12,
-            false,
-            state.cfg.accent,
-            None,
-        );
     }
 
     fn draw_crosshair(&mut self, style: usize, accent: Rgba) {

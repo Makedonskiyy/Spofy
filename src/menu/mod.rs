@@ -2349,6 +2349,7 @@ pub enum Action {
     ToggleMouseSupport,
     ToggleCategoryBanners,
     ToggleShowPreviews,
+    DownloadVehiclePhotos,
     SnapLivePreview,
     ToggleQuickHotkeys,
     CycleOpenKey,
@@ -9378,6 +9379,7 @@ impl MenyooState {
 
     pub fn has_visible_hud(&self) -> bool {
         self.is_open
+            || (self.freecam_enabled && self.cfg.show_instructional)
             || self.spooner_mode
             || hook::is_spooner_cam_active()
             || self.text_prompt.is_some()
@@ -20953,6 +20955,10 @@ impl MenyooState {
             Action::ToggleCategoryBanners => {
                 self.cfg.category_banners = !self.cfg.category_banners;
                 self.clamp_selection(true);
+            }
+            Action::DownloadVehiclePhotos => {
+                crate::update::download_photos(self.stuff_dir.clone());
+                self.dirty = true;
             }
             Action::ToggleShowPreviews => {
                 self.cfg.show_previews = !self.cfg.show_previews;

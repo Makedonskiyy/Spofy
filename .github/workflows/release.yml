@@ -456,7 +456,7 @@ jobs:
 
           **Compatibility fix for GTA VI 1.0.2.1** — Includes the Menyoo DX12 v4.3.2 game map and names catalog, with release DLL fallback for older installations. Game integration still depends on the loaded build. If the menu reports **Overlay only**, check the diagnostics before playing. Live gameplay has not been verified.
 
-          Larger single-line notices, updated password visibility controls and exact-ID WebP previews. Place your compatible [optional pack](https://github.com/joeplenty/menyoo-dx12/pull/170) at mods/Spofy/previews.zip. Selected base models include [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings. No third-party artwork is bundled.
+          Larger single-line notices, updated password visibility controls and exact-ID WebP previews. Choose **Vehicle → Spawner → Download vehicle photos** for the [optional pack by afkarxyz](https://github.com/joeplenty/menyoo-dx12/pull/170) (327 vehicle IDs, 5.2 MiB). Spofy verifies the download and enables previews. Press **F9** for the refreshed object editor and its contextual controls. Selected base models include [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings. No third-party artwork is bundled.
 
           Choose **Trainer**, **Online** or **Both** in Install-Spofy.cmd. The full ZIP includes each edition for mods, DXGI and version loaders. The agent can also install a specific stable tag. Existing clients can choose **Install** and restart.
 

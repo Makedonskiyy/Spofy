@@ -7529,6 +7529,21 @@ pub fn record_present_overlay(
     PREV_COOP_WAS_LIVE.store(coop::is_active() || coop_connecting, Ordering::Release);
     rt.state.tick_animations(now);
     let startup = update::poll(&mut rt.state, now);
+    if let Some(ok) = update::photos_result() {
+        if ok {
+            rt.renderer.clear_preview_cache();
+            rt.state.cfg.show_previews = true;
+        }
+        let ru = rt.state.cfg.language.starts_with("ru");
+        let body = match (ok, ru) {
+            (true, true) => "Фото машин готовы",
+            (false, true) => "Не удалось загрузить фото машин",
+            (true, false) => "Vehicle photos ready",
+            (false, false) => "Vehicle photo download failed",
+        };
+        rt.state.push_toast("Spofy", if ok { "" } else { "Error" }, body, std::time::Duration::from_secs(3), false);
+        rt.state.dirty = true;
+    }
     sync_capture_flags(&rt.state);
     LAST_CLOSED_TICK_MS.store(monotonic_ms(), Ordering::Relaxed);
     let scoreboard_now = coop_scoreboard_visible();
