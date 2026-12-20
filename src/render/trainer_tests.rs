@@ -317,3 +317,51 @@ fn panel_keeps_clear_of_guide_and_long_descriptions() {
         }
     }
 }
+
+#[test]
+fn photo_insets_are_equal_on_all_four_sides_at_native_and_scaled_dpi() {
+    let _guard = crate::TEST_INPUT_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let tmp = tempfile::tempdir().unwrap();
+    let s = sample(tmp.path());
+    let dir = s.stuff_dir.join("Previews/vehicles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut image = Vec::new();
+    image_webp::WebPEncoder::new(&mut image)
+        .encode(&[255; 16 * 9 * 3], 16, 9, image_webp::ColorType::Rgb8)
+        .unwrap();
+    std::fs::write(dir.join("1234567890abcdef.webp"), image).unwrap();
+    let spec = crate::previews::PreviewSpec {
+        kind: crate::previews::PreviewKind::Vehicle,
+        hash_hex: "1234567890abcdef".into(),
+        title: "Test".into(),
+        subtitle: String::new(),
+        badge: String::new(),
+        exact_slug: String::new(),
+        category_slug: String::new(),
+    };
+    let mut r = MenyooRenderer::new();
+    for (width, height, pad) in [(1920, 1080, 6), (2560, 1440, 8), (3840, 2160, 12)] {
+        r.set_surface_dims(width, height, 1920);
+        for menu in [320, 452, 600] {
+            r.canvas.clear();
+            r.draw_preview_card(&s, &spec, 115, 63, menu);
+            let w = (menu * 65 / 100).clamp(210, 390);
+            let h = ((w - 12) * 9 + 8) / 16 + 12;
+            let (x, y, w, h) = r.canvas.scale_rect(115 + menu + 20, 63, w, h);
+            for (dx, dy, sx, sy) in [
+                (0, h / 2, 1, 0),
+                (w - 1, h / 2, -1, 0),
+                (w / 2, 0, 0, 1),
+                (w / 2, h - 1, 0, -1),
+            ] {
+                let inset = (0..20).find(|n| {
+                    let i = (y + dy + sy * n) as usize * width + (x + dx + sx * n) as usize;
+                    r.canvas.pixels[i] == 0xffffffff
+                });
+                assert_eq!(inset, Some(pad), "{width} / {menu}, edge {dx},{dy}");
+            }
+        }
+    }
+}

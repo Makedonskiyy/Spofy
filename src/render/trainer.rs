@@ -650,8 +650,17 @@ impl MenyooRenderer {
             None => (16, 6, None),
         };
         let hide_image = spec.kind == PreviewKind::Vehicle && data.is_none();
+        // Size the actual photo first. Insetting an already 16:9 frame on
+        // both axes changes the aspect ratio and leaves two wider gutters.
+        const PAD: i32 = 6;
+        let photo = spec.kind == PreviewKind::Vehicle && data.is_some();
+        let inner_w = w - 2 * PAD;
+        let inner_h = (inner_w * sh as i32 + sw as i32 / 2) / sw.max(1) as i32;
+        let fit_photo = photo && (1..=600 - 2 * PAD).contains(&inner_h);
         let h = if hide_image {
             0
+        } else if fit_photo {
+            inner_h + 2 * PAD
         } else {
             (w * sh as i32 / sw.max(1) as i32).clamp(80, 600)
         };
@@ -661,7 +670,9 @@ impl MenyooRenderer {
             header_y,
             menu_w,
             w,
-            h + cap + 6 + if stats.is_some() { 129 } else { 0 },
+            h + cap
+                + if hide_image { 0 } else { PAD }
+                + if stats.is_some() { 124 + PAD } else { 0 },
             state.cfg.show_instructional,
             self.canvas.logical_w(),
         );
@@ -669,14 +680,18 @@ impl MenyooRenderer {
             self.canvas.fill_rounded_rect(x, y, w, h, 16., BLACK);
         }
         if let Some(px) = data {
-            let k = ((w - 8) as f32 / sw as f32).min((h - 8) as f32 / sh as f32);
-            let (iw, ih) = ((sw as f32 * k) as i32, (sh as f32 * k) as i32);
+            let (iw, ih, radius) = if fit_photo {
+                (inner_w, inner_h, 16. - PAD as f32)
+            } else {
+                let k = ((w - 8) as f32 / sw as f32).min((h - 8) as f32 / sh as f32);
+                ((sw as f32 * k) as i32, (sh as f32 * k) as i32, 12.)
+            };
             self.canvas.blit_argb_rounded_scaled(
                 x + (w - iw) / 2,
                 y + (h - ih) / 2,
                 iw,
                 ih,
-                12.,
+                radius,
                 sw,
                 sh,
                 px,
@@ -698,7 +713,7 @@ impl MenyooRenderer {
             self.canvas
                 .stroke_rounded_rect(x, y, w, h, 16., 16., 16., 16., 1., LINE);
         }
-        let by = if hide_image { y } else { y + h + 6 };
+        let by = if hide_image { y } else { y + h + PAD };
         self.canvas.fill_rounded_rect(x, by, w, cap, 14., BLACK);
         let title = tr(&spec.title);
         let price = stats.as_ref().and_then(|v| v.price);
@@ -763,7 +778,7 @@ impl MenyooRenderer {
             let speed = format!("{}{}{} / 10", stats.speed / 10, sep, stats.speed % 10);
             let inset = w / 20;
             let col = (w - inset * 3) / 2;
-            let top = by + cap + 5;
+            let top = by + cap + PAD;
             self.canvas.fill_rounded_rect(x, top, w, 124, 14., BLACK);
             let icons = [
                 MenuIcon::Speed,
