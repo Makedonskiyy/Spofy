@@ -145,8 +145,8 @@ jobs:
         with:
           name: windows-x64-zips
           path: |
-            release-dist/Menyoo-DX12-*-Windows-x64.zip
-            release-dist/Menyoo-Online-*-Windows-x64.zip
+            release-dist/Spofy-*-Windows-x64.zip
+            release-dist/Spofy-Online-*-Windows-x64.zip
           if-no-files-found: error
 
   build-linux-musl:
@@ -307,6 +307,6 @@ jobs:
           else
             gh release create "$VER" release-assets/* \
               --repo "${{ github.repository }}" \
-              --title "Menyoo DX12 ${VER}" \
+              --title "Spofy ${VER}" \
               --generate-notes
           fi

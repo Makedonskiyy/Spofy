@@ -363,7 +363,7 @@ function Test-IsRunningInsideZipTemp {
 }
 
 function Throw-MissingDxgiDiagnosis {
-    $releasesUrl = "https://github.com/Makedonskiyy/menyoo-dx12/releases/latest"
+    $releasesUrl = "https://github.com/Makedonskiyy/Spofy/releases/latest"
     if (Test-IsRunningInsideZipTemp) {
         Write-Host ""
         Write-Host "  ==========================================================================" -ForegroundColor Red
@@ -407,7 +407,7 @@ function Throw-MissingDxgiDiagnosis {
     Write-Host "   archive instead of the prebuilt Release .zip. No Rust or Cargo.toml is needed!" -ForegroundColor White
     Write-Host ""
     Write-Host "   Download the prebuilt Release archive from Releases instead:" -ForegroundColor Gray
-    Write-Host "     -> Menyoo-DX12-$SCRIPT_VERSION-Windows-x64.zip  (no Rust/Cargo.toml required!)" -ForegroundColor Cyan
+    Write-Host "     -> Spofy-$SCRIPT_VERSION-Windows-x64.zip  (no Rust/Cargo.toml required!)" -ForegroundColor Cyan
     Write-Host "     -> $releasesUrl" -ForegroundColor Cyan
     Write-Host ""
     if (-not $NonInteractive) {
@@ -416,7 +416,7 @@ function Throw-MissingDxgiDiagnosis {
             try { Start-Process $releasesUrl } catch {}
         }
     }
-    throw "Missing prebuilt dxgi.dll in '$RepoRoot'. Do NOT use GitHub's green 'Code -> Download ZIP' button -- no Rust or Cargo.toml is needed! Download 'Menyoo-DX12-$SCRIPT_VERSION-Windows-x64.zip' from $releasesUrl and extract it first."
+    throw "Missing prebuilt dxgi.dll in '$RepoRoot'. Do NOT use GitHub's green 'Code -> Download ZIP' button -- no Rust or Cargo.toml is needed! Download 'Spofy-$SCRIPT_VERSION-Windows-x64.zip' from $releasesUrl and extract it first."
 }
 
 function Assert-PrebuiltInstallReady {
@@ -1193,7 +1193,7 @@ OPTION B: NATIVE 64-BIT .dll PLUGINS (Rust or C/C++, SDK v2)
   or Unload All Plugins to unload them cleanly. Diagnostics go to menyooStuff\plugins.log.
 - When this folder contains zero *.dll files, the plugin runtime adds 0.00 ms overhead.
 - Build the Rust SDK v2 template (`crates/menyoo-plugin-sdk` + `examples/hello-plugin`
-  in https://github.com/Makedonskiyy/menyoo-dx12):
+  in https://github.com/Makedonskiyy/Spofy):
     cargo build --release -p hello-plugin
   Then copy `target\release\hello_plugin.dll` into `menyooStuff\plugins\`.
 - Only load plugin DLLs from authors you trust -- native DLLs run in-process.
@@ -4092,7 +4092,7 @@ function Write-UpdateMenyooCmd([string]$DstPath) {
         '    ) else (',
         '        echo.',
         '        echo [!] Could not locate scripts\install.ps1 or menyooStuff\install.ps1 next to Update-Menyoo.cmd.',
-        '        echo     Download the latest Release .zip from https://github.com/Makedonskiyy/menyoo-dx12/releases/latest',
+        '        echo     Download the latest Release .zip from https://github.com/Makedonskiyy/Spofy/releases/latest',
         '        cmd /c exit 1',
         '    )',
         '    if errorlevel 1 (',
@@ -4113,7 +4113,7 @@ function Write-UpdateMenyooCmd([string]$DstPath) {
 
 function Test-OfficialMenyooReleaseUrl([string]$Url) {
     if (-not $Url) { return $false }
-    return ($Url -match '^https://github\.com/Makedonskiyy/menyoo-dx12/releases/download/[^/\s]+/Menyoo-DX12-v\d+\.\d+\.\d+-Windows-x64\.zip$')
+    return ($Url -match '^https://github\.com/Makedonskiyy/Spofy/releases/download/[^/\s]+/Spofy-v\d+\.\d+\.\d+-Windows-x64\.zip$')
 }
 
 function Find-ExtractedMenyooPackageRoot([string]$ExtractDir) {
@@ -4306,7 +4306,7 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     }
 
     $localVer = Get-LocalMenyooVersion $resolvedTarget
-    $apiUrl = "https://api.github.com/repos/Makedonskiyy/menyoo-dx12/releases/latest"
+    $apiUrl = "https://api.github.com/repos/Makedonskiyy/Spofy/releases/latest"
     $headers = @{
         "User-Agent" = "Menyoo-DX12-Updater"
         "Accept"     = "application/vnd.github+json"
@@ -4315,12 +4315,12 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     try {
         $release = Invoke-RestMethod -Uri $apiUrl -Headers $headers -Method Get -TimeoutSec 20 -ErrorAction Stop
     } catch {
-        throw "Could not reach GitHub Releases API ($apiUrl): $($_.Exception.Message). Check your internet connection or download manually from https://github.com/Makedonskiyy/menyoo-dx12/releases/latest."
+        throw "Could not reach GitHub Releases API ($apiUrl): $($_.Exception.Message). Check your internet connection or download manually from https://github.com/Makedonskiyy/Spofy/releases/latest."
     }
 
     $latestTag = "$($release.tag_name)".Trim()
     if (-not $latestTag) {
-        throw "GitHub Releases API returned an empty release tag. Download manually from https://github.com/Makedonskiyy/menyoo-dx12/releases/latest."
+        throw "GitHub Releases API returned an empty release tag. Download manually from https://github.com/Makedonskiyy/Spofy/releases/latest."
     }
 
     Write-Host "  Current version : $localVer" -ForegroundColor White
@@ -4341,17 +4341,17 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     }
 
     $asset = @($release.assets | Where-Object {
-        $_.name -match '^Menyoo-DX12-v\d+\.\d+\.\d+-Windows-x64\.zip$'
+        $_.name -match '^Spofy-v\d+\.\d+\.\d+-Windows-x64\.zip$'
     } | Select-Object -First 1)
     if ($asset.Count -eq 0 -or (-not $asset[0].browser_download_url)) {
-        throw "No official Menyoo-DX12-v*-Windows-x64.zip asset found on release $latestTag."
+        throw "No official Spofy-v*-Windows-x64.zip asset found on release $latestTag."
     }
     $downloadUrl = "$($asset[0].browser_download_url)".Trim()
     $assetName   = "$($asset[0].name)".Trim()
     $assetSizeMb = if ($asset[0].size -gt 0) { [math]::Round($asset[0].size / 1MB, 1) } else { 0 }
 
     if (-not (Test-OfficialMenyooReleaseUrl $downloadUrl)) {
-        throw "Refusing to download from non-official URL: '$downloadUrl'. Official releases are hosted strictly under https://github.com/Makedonskiyy/menyoo-dx12/releases/download/."
+        throw "Refusing to download from non-official URL: '$downloadUrl'. Official releases are hosted strictly under https://github.com/Makedonskiyy/Spofy/releases/download/."
     }
 
     # Stage download strictly in a temporary folder (preferring same drive as target/repo, fallback %TEMP%).
@@ -4394,7 +4394,7 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
 
         $pkgRoot = Find-ExtractedMenyooPackageRoot $extractDir
         if (-not $pkgRoot) {
-            throw "Extracted archive does not contain 'dxgi.dll'! Windows Defender / your antivirus may have quarantined 'dxgi.dll' during extraction, or the download was truncated. Check Windows Security -> Protection history, or download manually from https://github.com/Makedonskiyy/menyoo-dx12/releases/latest."
+            throw "Extracted archive does not contain 'dxgi.dll'! Windows Defender / your antivirus may have quarantined 'dxgi.dll' during extraction, or the download was truncated. Check Windows Security -> Protection history, or download manually from https://github.com/Makedonskiyy/Spofy/releases/latest."
         }
         $integrity = Test-ExtractedMenyooPackageIntegrity $pkgRoot
         if (-not $integrity.Ok) {

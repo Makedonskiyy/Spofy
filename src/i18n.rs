@@ -1225,7 +1225,7 @@ mod tests {
             "Search",
             "Search every option across all Menyoo submenus instantly (or press Ctrl+F)!",
             "Remember Last Page",
-            "Reopens Menyoo at your exact last page & cursor row when closed with F7 / combo!",
+            "Reopens Spofy at your exact last page & cursor row when closed with F7 / combo!",
             "Repair Combat Focus",
             "Repairs locked Combat Focus / Deadeye bar & restores full focus charge cleanly!",
             "Custom 3rd-Person Camera",
@@ -1257,7 +1257,7 @@ mod tests {
             "Live Co-Op status, Direct P2P / Relay link badge, NAT type & ping!",
             "Auto picks lowest-ping region with automatic Direct P2P hole-punching!",
             "Chugged a Sprunk & topped off your gear. Health & car restored!",
-            "Menyoo DX12 Overlay — Pure-Rust DirectX 12 Mod Menu",
+            "Spofy Overlay — Pure-Rust DirectX 12 Mod Menu",
             "God Mode ON — Native DPF_NotDamagedByAnything + health/armor lock.",
         ];
         for s in cases {
@@ -1343,7 +1343,7 @@ mod tests {
             "Search",
             "Search every option across all Menyoo submenus instantly (or press Ctrl+F)!",
             "Remember Last Page",
-            "Reopens Menyoo at your exact last page & cursor row when closed with F7 / combo!",
+            "Reopens Spofy at your exact last page & cursor row when closed with F7 / combo!",
             "Repair Combat Focus",
             "Repairs locked Combat Focus / Deadeye bar & restores full focus charge cleanly!",
             "Custom 3rd-Person Camera",

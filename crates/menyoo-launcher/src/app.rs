@@ -462,7 +462,7 @@ impl MenyooLauncherApp {
             #[cfg(windows)]
             {
                 let _ = std::process::Command::new("cmd.exe")
-                    .args(["/C", "start", "", "https://github.com/Makedonskiyy/menyoo-dx12/releases/latest"])
+                    .args(["/C", "start", "", "https://github.com/Makedonskiyy/Spofy/releases/latest"])
                     .spawn();
             }
             self.set_toast(
@@ -562,7 +562,7 @@ impl MenyooLauncherApp {
                     theme::draw_brand_emblem(ui, 30.0);
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new("MENYOO ONLINE")
+                        RichText::new("SPOFY ONLINE")
                             .color(TEXT_PRIMARY)
                             .strong()
                             .size(16.0),
@@ -2279,7 +2279,7 @@ impl MenyooLauncherApp {
                                         if cand.has_menyoo_installed {
                                             theme::badge_pill(
                                                 ui,
-                                                "MENYOO",
+                                                "SPOFY",
                                                 ACCENT,
                                                 ACCENT_SOFT_BG,
                                                 ACCENT,

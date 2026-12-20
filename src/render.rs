@@ -5552,7 +5552,7 @@ impl MenyooRenderer {
                 .fill_rect(menu_x, footer_y, menu_w, 1, Rgba::new(255, 255, 255, 255));
         }
 
-        // --- FOOTER / SCROLLER BAR (clean by default; keeps `MENYOO DX12` credited when custom header active) ---
+        // --- FOOTER / SCROLLER BAR (clean by default; keeps `SPOFY` credited when custom header active) ---
         self.canvas.fill_gradient_nav(
             menu_x,
             footer_y + i32::from(cfg.thin_line_over_footer),
@@ -5563,7 +5563,7 @@ impl MenyooRenderer {
         );
 
         if has_custom_header {
-            let credit = "MENYOO DX12";
+            let credit = "SPOFY";
             let credit_px = (m.font_footer_px - 1).clamp(11, 15);
             let (_, ch) = self.text.measure(credit, MenuFont::Arial, credit_px, true);
             self.text.draw(
@@ -7607,7 +7607,7 @@ impl MenyooRenderer {
     /// Cheeky Session Status Counter HUD badge (opt-in inside Misc -> Studio Presets!).
     fn draw_uptime_badge(&mut self, state: &MenyooState, phase: f32) {
         let messages = [
-            "MENYOO DX12 FOR GTA  |  PURE RUST OVERLAY",
+            "SPOFY FOR GTA  |  PURE RUST OVERLAY",
             "DIRECTX 12 SWAPCHAIN OVERLAY  |  PRESS F7 TO TOGGLE",
             "0.00ms GPU OVERHEAD WHEN CLOSED  |  16 BUILT-IN THEMES",
             "3D OBJECT SPOONER  •  18 FUN GUNS  •  SCHEMA v12.0",
@@ -7655,7 +7655,7 @@ impl MenyooRenderer {
             let text = if is_live {
                 format!("{:.1} FPS  ({:.1} ms)", snap.fps, snap.frame_ms)
             } else {
-                "MENYOO DX12  •  READY".to_owned()
+                "SPOFY  •  READY".to_owned()
             };
             let (w, h) = if is_live {
                 self.text.measure_volatile(&text, MenuFont::Impact, 26, true)
@@ -10157,15 +10157,15 @@ fn compute_modern_footer_layout(
     let toggle_word = crate::i18n::tr("TOGGLE");
     let badge_text = if custom_header_active {
         // Attribution invariant: whenever a custom header banner is active, ALWAYS keep
-        // `MENYOO DX12` clearly visible in the footer bar!
-        let full_credit = format!("{key_lbl} {toggle_word} · MENYOO DX12");
-        let compact_credit = format!("{key_lbl} · MENYOO DX12");
+        // `SPOFY` clearly visible in the footer bar!
+        let full_credit = format!("{key_lbl} {toggle_word} · SPOFY");
+        let compact_credit = format!("{key_lbl} · SPOFY");
         if text_rast.measure(&full_credit, MenuFont::Arial, 13, true).0 <= max_badge_w {
             full_credit
         } else if text_rast.measure(&compact_credit, MenuFont::Arial, 13, true).0 <= max_badge_w {
             compact_credit
         } else {
-            "MENYOO DX12".to_owned()
+            "SPOFY".to_owned()
         }
     } else {
         let full_badge = format!("{key_lbl} {toggle_word}  •  DX12");
@@ -13624,7 +13624,7 @@ mod tests {
                 for modern in [true, false] {
                     let lay = layout_header_title_scaled(
                         &mut tr,
-                        "MENYOO v4.1.5",
+                        "SPOFY v4.1.5",
                         MenuFont::Pricedown,
                         menu_x,
                         menu_w,
@@ -14012,7 +14012,7 @@ mod tests {
             "Fallback (Invalid)"
         );
 
-        // 4. Attribution Rule invariant: footer MUST ALWAYS contain `MENYOO DX12` when custom header is active!
+        // 4. Attribution Rule invariant: footer MUST ALWAYS contain `SPOFY` when custom header is active!
         let mut tr = TextRasterizer::new();
         for vk in [0x76u8, 0x77, 0x2D, 0x91, 0x21] {
             for (using_ctrl, use_ps) in [(false, false), (true, false), (true, true)] {
@@ -14029,8 +14029,8 @@ mod tests {
                         true,
                     );
                     assert!(
-                        foot.badge_text.contains("MENYOO DX12"),
-                        "custom header footer must ALWAYS credit MENYOO DX12 (vk=0x{vk:02X}, ctrl={using_ctrl}): {:?}",
+                        foot.badge_text.contains("SPOFY"),
+                        "custom header footer must ALWAYS credit SPOFY (vk=0x{vk:02X}, ctrl={using_ctrl}): {:?}",
                         foot.badge_text
                     );
                     assert!(

@@ -914,7 +914,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Scan / Refresh Nearby LAN Hosts",
                     Action::CoopRefreshLanHosts,
-                    "Scans Wi-Fi/LAN for active Menyoo hosts (zero IP typing).",
+                    "Scans Wi-Fi/LAN for active Spofy hosts (zero IP typing).",
                     true,
                 ));
                 if self.coop_lan_hosts.is_empty() {

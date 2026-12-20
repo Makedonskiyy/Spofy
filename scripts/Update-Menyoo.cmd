@@ -12,7 +12,7 @@ title Menyoo DX12 - 1-Click Auto-Updater
     ) else (
         echo.
         echo [!] Could not locate scripts\install.ps1 or menyooStuff\install.ps1 next to Update-Menyoo.cmd.
-        echo     Download the latest Release .zip from https://github.com/Makedonskiyy/menyoo-dx12/releases/latest
+        echo     Download the latest Release .zip from https://github.com/Makedonskiyy/Spofy/releases/latest
         cmd /c exit 1
     )
     if errorlevel 1 (

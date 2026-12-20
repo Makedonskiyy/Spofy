@@ -641,7 +641,7 @@ impl MenyooRenderer {
             let xx = (x + 10 * k) as f32;
             self.canvas.draw_line(xx, 149., xx + 10., 117., 7., ACCENT);
         }
-        let w = self.panel_text("Menyoo", x + 46, 132, 160, 38, true, INK);
+        let w = self.panel_text("Spofy", x + 46, 132, 160, 38, true, INK);
         let badge = Rect(x + 58 + w, 118, 74, 29);
         self.panel_fill(badge, 6., ACCENT);
         self.panel_center("ONLINE", badge, 14, BG);
@@ -1009,7 +1009,7 @@ impl MenyooRenderer {
         self.panel_outline(g.dialog, 22., LINE);
         self.panel_close(g.dismiss, hover(g.dismiss));
         self.panel_text(
-            "MENYOO  /  ONLINE",
+            "SPOFY  /  ONLINE",
             x + 40,
             y + 41,
             w - 120,

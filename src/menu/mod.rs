@@ -1381,7 +1381,7 @@ pub(crate) fn migrate_legacy_favourite<'a>(
     match (sub_key, label) {
         // MainMenu -> SettingsAbout / punchy Option 2 labels
         ("main_menu", "Join Discord") => ("settings_about", "Join Discord"),
-        ("main_menu", "Menyoo Version") => ("settings_about", "Menyoo Version"),
+        ("main_menu" | "settings_about", "Menyoo Version") | ("main_menu", "Spofy Version") => ("settings_about", "Spofy Version"),
         ("main_menu", "Misc Options") => ("main_menu", "World"),
         ("main_menu", "Teleport & Waypoints") => ("main_menu", "Teleport"),
         ("main_menu", "World & Weather") => ("main_menu", "World"),
@@ -1559,7 +1559,7 @@ pub(crate) fn parse_menu_favourites_tsv(raw: &str) -> Vec<MenuFavourite> {
 }
 
 pub(crate) fn format_menu_favourites_tsv(favs: &[MenuFavourite]) -> String {
-    let mut s = String::from("# Menyoo DX12 Persistent Menu Favourites (sub_key<TAB>label)\n");
+    let mut s = String::from("# Spofy Persistent Menu Favourites (sub_key<TAB>label)\n");
     for f in favs.iter().take(MAX_MENU_FAVOURITES) {
         let clean_k: String = f.sub_key.chars().filter(|&c| c != '\t' && c != '\r' && c != '\n').collect();
         let clean_l: String = f.label.chars().filter(|&c| c != '\t' && c != '\r' && c != '\n').collect();
@@ -5255,9 +5255,9 @@ impl MenyooState {
                     state.cfg.pad_open_combo_trigger,
                     use_ps,
                 );
-                format!("Menyoo PC (Metro) loaded. Press {key} or {combo}. (Still not F8!)")
+                format!("Spofy loaded. Press {key} or {combo}.")
             } else {
-                format!("Menyoo PC (Metro) loaded. Press {key}. (Still not F8!)")
+                format!("Spofy loaded. Press {key}.")
             };
             state.push_toast(
                 "",
@@ -7207,7 +7207,7 @@ impl MenyooState {
                     self.push_toast(
                         "Menu Header Banner",
                         "Default Header",
-                        "Restored the default Menyoo menu header.",
+                        "Restored the default Spofy menu header.",
                         Duration::from_secs(3),
                         false,
                     );
@@ -9415,7 +9415,10 @@ impl MenyooState {
             self.toasts.remove(0);
         }
         self.toasts.push(FeedToast {
-            sender: sender.to_owned(),
+            sender: match sender.strip_prefix("Menyoo") {
+                Some(suffix) if suffix.is_empty() || suffix.starts_with(' ') => format!("Spofy{suffix}"),
+                _ => sender.to_owned(),
+            },
             subtitle: subtitle.to_owned(),
             body: body.to_owned(),
             created_at: Instant::now(),
@@ -10278,7 +10281,7 @@ impl MenyooState {
             self.push_toast(
                 "",
                 "",
-                "Menyoo DX12 Overlay — Pure-Rust DirectX 12 Mod Menu",
+                "Spofy Overlay — Pure-Rust DirectX 12 Mod Menu",
                 Duration::from_secs(7),
                 true,
             );
@@ -11299,15 +11302,15 @@ impl MenyooState {
             SubmenuId::MainMenu => {
                 #[cfg(feature = "coop-standalone")]
                 {
-                    concat!("MENYOO ONLINE v", env!("CARGO_PKG_VERSION")).into()
+                    concat!("SPOFY ONLINE v", env!("CARGO_PKG_VERSION")).into()
                 }
                 #[cfg(not(feature = "coop"))]
                 {
-                    concat!("MENYOO TRAINER v", env!("CARGO_PKG_VERSION")).into()
+                    concat!("SPOFY TRAINER v", env!("CARGO_PKG_VERSION")).into()
                 }
                 #[cfg(all(feature = "coop", not(feature = "coop-standalone")))]
                 {
-                    concat!("MENYOO v", env!("CARGO_PKG_VERSION")).into()
+                    concat!("SPOFY v", env!("CARGO_PKG_VERSION")).into()
                 }
             }
             SubmenuId::Favourites => "Favourites".into(),
@@ -15904,7 +15907,7 @@ impl MenyooState {
                 self.push_toast(
                     "Muscle Memory",
                     "F7 vs F8",
-                    "10 years of pressing F8 dies hard. F7 = Menyoo here, F8 = Host shader capture!",
+                    "10 years of pressing F8 dies hard. F7 = Spofy here, F8 = Host shader capture!",
                     Duration::from_secs(6),
                     false,
                 );
@@ -20997,7 +21000,7 @@ impl MenyooState {
                         self.push_toast(
                             "Menu Header Banner",
                             "Default Header",
-                            "Restored default Menyoo menu header.",
+                            "Restored default Spofy menu header.",
                             Duration::from_secs(3),
                             false,
                         );
@@ -21029,7 +21032,7 @@ impl MenyooState {
                         self.push_toast(
                             "Menu Header Banner",
                             "Default Header",
-                            "Restored default Menyoo menu header.",
+                            "Restored default Spofy menu header.",
                             Duration::from_secs(2),
                             false,
                         );
@@ -22246,7 +22249,7 @@ impl MenyooState {
                         "Full Input Block OFF"
                     },
                     if self.cfg.block_all_game_input_while_open {
-                        "Game movement, aim, mouse & controller blocked whenever Menyoo is open."
+                        "Game movement, aim, mouse & controller blocked whenever Spofy is open."
                     } else {
                         "Normal pass-through restored (you can walk/drive while menu is open)."
                     },
@@ -23775,7 +23778,7 @@ impl MenyooState {
                         "Passthrough OFF"
                     },
                     if self.cfg.controller_passthrough_while_open {
-                        "Controller controls the game while Menyoo is open (keyboard navigates menu)!"
+                        "Controller controls the game while Spofy is open (keyboard navigates menu)!"
                     } else {
                         "Controller navigates Menyoo normally while the menu is open."
                     },
@@ -28088,7 +28091,7 @@ mod tests {
         s.current_sub = SubmenuId::SettingsAbout;
         let about_items = s.build_items();
         assert!(about_items.iter().any(|it| it.label == "Join Discord"));
-        assert!(about_items.iter().any(|it| it.label == "Menyoo Version"));
+        assert!(about_items.iter().any(|it| it.label == "Spofy Version"));
         s.toasts.clear();
         s.execute(Action::OpenDiscordInvite, 0);
         assert!(s.toasts.iter().any(|t| t.body.contains(DISCORD_INVITE_URL)));
@@ -29795,8 +29798,8 @@ mod tests {
         );
         let about = s.build_items_for(SubmenuId::SettingsAbout);
         assert!(
-            about.iter().any(|it| it.label.contains("Menyoo DX12 Trainer")),
-            "Trainer-Only SettingsAbout must identify Menyoo DX12 Trainer"
+            about.iter().any(|it| it.label.contains("Spofy Trainer")),
+            "Trainer-Only SettingsAbout must identify Spofy Trainer"
         );
     }
 
@@ -29812,9 +29815,9 @@ mod tests {
         assert_eq!(
             labels,
             vec!["Online", "Settings"],
-            "Menyoo Online standalone must expose ONLY Online and Settings"
+            "Spofy Online standalone must expose ONLY Online and Settings"
         );
-        assert!(s.current_title().starts_with("MENYOO ONLINE"));
+        assert!(s.current_title().starts_with("SPOFY ONLINE"));
 
         // BFS from MainMenu must NEVER reach any solo trainer cheat submenu!
         let mut visited: Vec<SubmenuId> = vec![SubmenuId::MainMenu];
@@ -33578,12 +33581,8 @@ mod tests {
         let prev_det_vk = BRIDGE.detached_cam_hotkey_vk.load(Ordering::Relaxed);
         let prev_wp_pad = BRIDGE.waypoint_pad_combo.load(Ordering::Relaxed);
 
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("scratch")
-            .join(format!("test_v432_menu_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create D: scratch test dir");
+        let scratch = tempfile::tempdir().expect("create test directory");
+        let dir = scratch.path().to_path_buf();
 
         let mut s = MenyooState::new_in_dir(dir.clone());
         s.rvas.loaded = true;
@@ -33785,7 +33784,6 @@ mod tests {
         crate::config::set_disable_pad_shortcuts(prev_dis_pad);
         BRIDGE.detached_cam_hotkey_vk.store(prev_det_vk, Ordering::Relaxed);
         BRIDGE.waypoint_pad_combo.store(prev_wp_pad, Ordering::Relaxed);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(not(feature = "coop-standalone"))]
@@ -33806,12 +33804,8 @@ mod tests {
         assert_eq!(bodyguard_ped_candidate_tier("ig_shopkeeper_01", "Shopkeeper", false, PedCatalogCategory::Npc), 1);
 
         // 2. New v4.3.2 rows present in WeaponOptions & CashEditor submenus with <= 88 char descriptions.
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("scratch")
-            .join(format!("test_v432_core_menu_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create D: scratch test dir");
+        let scratch = tempfile::tempdir().expect("create test directory");
+        let dir = scratch.path().to_path_buf();
         let mut s = MenyooState::new_in_dir(dir.clone());
         s.rvas.loaded = true;
         s.current_sub = SubmenuId::WeaponCombatMod;
@@ -33829,6 +33823,5 @@ mod tests {
             .find(|it| it.label == "Repair BuckMe Accounts")
             .expect("missing Repair BuckMe Accounts row");
         assert!(buckme_row.description.chars().count() <= 88);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

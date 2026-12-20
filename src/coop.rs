@@ -15232,7 +15232,7 @@ pub fn start_auto_join_request_async(req: AutoJoinRequest) -> bool {
         };
         match res {
             Ok(_) => push_async_toast(
-                "Menyoo Online".to_owned(),
+                "Spofy Online".to_owned(),
                 format!("Auto-joined {label}!"),
             ),
             Err(e) => push_async_toast("Auto-Join Failed".to_owned(), e),
@@ -26200,7 +26200,7 @@ mod tests {
             sock.send_to(&pkt.encode(), hdst).expect("send initial state");
             peer_socks.push((pid, sock, ppos));
         }
-        std::thread::sleep(Duration::from_millis(25));
+        wait_for_datagrams(peer_socks.len());
         let act_full = tick_network_and_peers(&local);
         assert_eq!(act_full.peers.len(), 7, "8/8 full lobby must track all 7 remote peers");
         // Mark Peer 0's parked vehicle pointer too so WORLD_SYNC protects BOTH driven & parked cars!

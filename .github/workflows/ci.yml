@@ -61,6 +61,10 @@ jobs:
               Write-Host "AST OK: $f"
           }
 
+      - name: Test Spofy installer with temporary folders
+        shell: powershell
+        run: .\scripts\test-spofy-install.ps1
+
       - name: Check all single-role proxy flavors and workspace
         shell: pwsh
         env:

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Установка Spofy"
+  short_description: "Установить Spofy в папку mods раннера для Windows"
+  default_prompt: "Используй $install-spofy для установки Spofy в мой раннер."

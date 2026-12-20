@@ -35,9 +35,9 @@ PEER_TIMEOUT_SECS="60"
 EMPTY_ROOM_TIMEOUT_SECS="300"
 MAX_PPS_PER_IP="1200"
 METRICS_INTERVAL_SECS="60"
-REPO_URL="https://github.com/Makedonskiyy/menyoo-dx12.git"
+REPO_URL="https://github.com/Makedonskiyy/Spofy.git"
 REPO_REF="main"
-RELEASE_BIN_URL="https://github.com/Makedonskiyy/menyoo-dx12/releases/latest/download/menyoo-relay-linux-x86_64"
+RELEASE_BIN_URL="https://github.com/Makedonskiyy/Spofy/releases/latest/download/menyoo-relay-linux-x86_64"
 PREBUILT_BINARY=""
 SOURCE_BUILD="0"
 SSH_PORT=""
@@ -82,7 +82,7 @@ Options:
   --max-pps-per-ip <N>             Per-endpoint UDP packets/sec limit, 0=off (default: 1200)
   --metrics-interval-secs <S>      Journald metrics interval in seconds, 0=off (default: 60)
   --repo <url>                     Git repository URL for source build fallback
-                                   (default: https://github.com/Makedonskiyy/menyoo-dx12.git)
+                                   (default: https://github.com/Makedonskiyy/Spofy.git)
   --ref <branch|tag|sha>           Git ref for source build fallback (default: main)
   --release-url <url>              Override prebuilt static Linux x86_64 ELF download URL
   --source-build                   Force compiling from source instead of downloading prebuilt ELF
@@ -508,7 +508,7 @@ EOF
     cat >"$UNIT_FILE" <<EOF
 [Unit]
 Description=Menyoo Online UDP Rendezvous, NAT Hole-Punch & Relay Server (${REGION})
-Documentation=https://github.com/Makedonskiyy/menyoo-dx12
+Documentation=https://github.com/Makedonskiyy/Spofy
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=60

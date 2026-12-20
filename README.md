@@ -1,44 +1,60 @@
-# Menyoo DX12
+<div align="center">
 
-A modular DirectX 12 trainer, overlay, and 1:1 shared-world co-op mod menu for Windows.
+# Spofy Online
 
-[Download Latest](https://github.com/Makedonskiyy/menyoo-dx12/releases/latest) · [Install Guide](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Multiplayer](docs/MULTIPLAYER.md) · [Changelog](CHANGELOG.md) · [Discord](https://discord.gg/P5yrCNCDFT)
+**Кооператив для GTA VI на Windows**<br>
+Создайте сессию, отправьте другу короткий код и играйте вместе.
 
-<img src="docs/screenshots/ui_01_overview.png" alt="Menyoo DX12" width="100%"/>
+[Установка](#установка) · [Первая сессия](#первая-сессия) · [Диагностика](docs/diagnostics-ru.md) · [Сообщить об ошибке](https://github.com/Makedonskiyy/Spofy/issues)
 
-## Install
+![Spofy Online — выбор режима, размер группы и настройки приватности](docs/screenshots/spofy-play.png)
 
-1. Download **`Menyoo-DX12-v4.4.0-Windows-x64.zip`** from [Releases](https://github.com/Makedonskiyy/menyoo-dx12/releases/latest) (NOT GitHub's "Code -> Download ZIP" — no Rust or `Cargo.toml` needed) and extract it.
-2. Double-click **`Install-Menyoo.cmd`**, pick **`[1] Trainer`**, **`[2] Online Co-Op`**, or **`[3] Both`** (with optional Chaos & Fun Pack addon), and select your launcher / runner folder — or copy `dxgi.dll` as **`MenyooDX12.dll`** into a runner's `mods\` folder with `menyooStuff\`.
-3. Launch normally and press **`F7`** (or **`RB + D-Pad Down`** / **`R1 + D-Pad Down`** on controller).
+Windows x64 &nbsp; / &nbsp; DirectX 12 &nbsp; / &nbsp; Rust &nbsp; / &nbsp; [MIT](LICENSE)
 
-### Using alongside OptiScaler or another mod menu
-- Run **`Install-Menyoo.cmd`** and pick **`[1] Install as version.dll`** when prompted — it leaves your existing `dxgi.dll` (OptiScaler, ReShade, another mod menu, or multiplayer loader) untouched so both run together automatically.
-- **Never rename `dxgi.dll` to a random DLL name:** Windows checks DLL export tables, so arbitrary names will not load; always use **`version.dll`** (or **`mods\MenyooDX12.dll`** for `mods\` / ASI loaders) instead.
-- **`Update-Menyoo.cmd`** hot-swaps updates in 1 click (preserving mode & saves) and **`Uninstall-Menyoo.cmd`** automatically backs up your Menyoo saves/config to **`Menyoo-Backup-*`** before removing files and restoring chained DLLs.
-- **Manual ZIP updates keep your settings:** Release ZIPs ship `menyooStuff\menyooConfig.example.ini` instead of `menyooConfig.ini`, so extracting over an existing install never wipes your keybinds or settings (`Install-Menyoo.cmd` seeds `menyooConfig.ini` on fresh installs, or Menyoo creates it on first launch).
+</div>
 
-## Highlights
+## Установка
 
-- **Menyoo Online (Story Mode Co-Op, Shared World & Dedicated Servers):** 1-click 2-player Duo & 4-player Squad Story Mode Co-Op (native mission objectives, subtitles, blips, doors & interiors), standalone Desktop Server Browser Launcher (`menyoo-online-launcher.exe`), dedicated servers (`menyoo-server`) with SQLite + Lua 5.4 scripting, official US/EU/SA Relays, UPnP/NAT-PMP, IPv6, LAN, PvP, races, and inline `T` chat. See [Multiplayer](docs/MULTIPLAYER.md) · [Dedicated Servers](docs/DEDICATED_SERVERS.md).
-- **Native 4K / Ultrawide DX12 Overlay & Clean Menu:** Zero idle FPS/VRAM cost, HDR, unstretched 32:9 edge layout, top `Search` + `Favourites` navigation, live 3D hover preview, and zero AI clutter.
-- **Vehicles, Cash & Banking:** Mod-shop parts (`27,400` named items), manual transmission (cars & bikes), auto-drive, nitrous, RGB paint, neon, plus live Pocket, Checking, Phone Savings, and Safe balances.
-- **First-Person, Spooner, Plugins, Controllers & Languages:** Built-in first-person camera, classic `F9` Object Spooner, custom `Headers\` banners & `.ttf` fonts, opt-in Chaos & Fun Pack (`addons\menyoo_chaos_pack.dll`), Rust/C/C++ SDK v6 plugins, `.ms` scripts, `keybinds.ini` (`F1–F24`), native DualSense without DS4Windows, and 10 languages.
+> [!IMPORTANT]
+> Пока доступны **только исходники**. До первого [релиза Spofy](https://github.com/Makedonskiyy/Spofy/releases) для установки понадобится локальная сборка. Архив **Code → Download ZIP** содержит исходный код.
 
-## Controls
+### Через ИИ-агента
 
-| Action | Keyboard | Controller |
-| :--- | :--- | :--- |
-| Open / Close | `F7` | `RB + D-Pad Down` / `R1 + D-Pad Down` |
-| Navigate | Arrows / Numpad `8 2 4 6` | `D-Pad` |
-| Select / Back | `Enter` / `Backspace` | `A` / `B` · `Cross` / `Circle` |
-| Waypoint / FreeCam / Chat | `F6` / `WASD` + Mouse / `T` | Left Stick + Triggers |
+Скопируйте запрос целиком в чат агента с доступом к файлам вашего ПК.
 
-If your launcher already uses `F7`, change `open_key` under `[settings]` in `menyooStuff\menyooConfig.ini` (for example `open_key = F4` or `Insert`) or rebind it in-game under **Settings**.
+```text
+Установи Spofy в mods моего раннера на Windows. Прочитай и выполни инструкцию
+https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
+Спроси путь к игре, есть ли у меня раннер и где он установлен.
+Если релиза ещё нет, предложи локальную сборку и перечисли недостающие компоненты.
+```
 
-## Docs & Source
+Агент проверит папки и возможные дубликаты DLL. Перед установкой инструментов сборки он запросит согласие. Если навык уже установлен, достаточно написать `$install-spofy`.
 
-- Guides: [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Multiplayer](docs/MULTIPLAYER.md) · [Dedicated Servers](docs/DEDICATED_SERVERS.md) · [Lua Scripting](docs/LUA_SCRIPTING.md) · [Plugin SDK](docs/PLUGIN_SDK.md) · [Relay Hosting](docs/RELAY_HOSTING.md) · [Wire Protocol](docs/MP_WIRE_PROTOCOL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Addons](docs/ADDONS_AND_CUSTOMIZATION_GUIDE.md) · [Known Issues](docs/KNOWN_ISSUES.md)
-- Source & License: **100% open-source under the [MIT License](LICENSE)** — full Rust workspace including the DX12 overlay/trainer core (`src/`), universal proxy (`proxy/`), multiplayer protocol & relay (`crates/menyoo-mp-proto`, `crates/menyoo-relay`), dedicated server (`crates/menyoo-server`), standalone launcher (`crates/menyoo-launcher`), plugin SDK (`crates/menyoo-plugin-sdk`), installer, language packs, and docs.
+**[Установить вручную →](docs/INSTALL.md)** &nbsp; [Инструкция агента](skills/install-spofy/SKILL.md) · [Скрипт PowerShell](skills/install-spofy/scripts/Install-Spofy.ps1)
 
-Optional tips to support development: https://ko-fi.com/joetty
+## Первая сессия
+
+1. **Оба игрока** запускают игру через совместимый раннер с одной и той же версией Spofy. Откройте меню клавишей <kbd>F7</kbd> или сочетанием <kbd>RB / R1</kbd> + <kbd>↓</kbd> на крестовине. Если вы меняли привязки, действуют сохранённые настройки.
+2. **Хост** открывает **Online → Играть**, задаёт имя лобби и размер группы. Для игры с друзьями оставьте «Публичное лобби» выключенным. Выберите сюжетный кооператив или свободный режим и передайте код другу.
+3. **Гость** выбирает **Играть → Войти по коду** и вставляет код через <kbd>Ctrl</kbd> + <kbd>V</kbd>. Если установлен пароль, введите его по запросу.
+
+| Вход по коду | Карточка игрока |
+| :--- | :--- |
+| [![Ввод кода сессии](docs/screenshots/spofy-code.png)](docs/screenshots/spofy-code.png) | [![Пинг, напарник и посадка в транспорт](docs/screenshots/spofy-player.png)](docs/screenshots/spofy-player.png) |
+
+*Экраны отрисованы самим меню в 1920 × 1080 с тестовыми данными. Код на снимке демонстрационный.*
+
+## Если что-то пошло не так
+
+| Симптом | Что проверить |
+| --- | --- |
+| Меню не открывается | Папку `mods` у активного раннера, клавишу открытия и `menyoo_proxy.log` |
+| Сессия не найдена | Версии обоих клиентов, код и состояние сети у хоста. Для поиска по короткому коду нужна доступная служба поиска сессий |
+| Есть рывки или задержка | Сравните пинг в карточке игрока и время кадра в [журнале диагностики](docs/diagnostics-ru.md) |
+
+При сообщении об ошибке укажите коммит, версию раннера и шаги для воспроизведения. Уберите из журналов личные пути, адреса, коды и пароли.
+
+---
+
+Spofy — самостоятельный неофициальный проект на основе [Menyoo DX12](https://github.com/joeplenty/menyoo-dx12). История разработки и [лицензия MIT](LICENSE) сохранены. Имена `MenyooDX12.dll` и `menyooStuff` оставлены для совместимости. Шрифт [Inter](assets/fonts/Inter-OFL.txt) входит в проект. Игра и раннер распространяются отдельно.

@@ -159,7 +159,7 @@ if (-not $OnlineOnly) {
 $generatedArtifacts = New-Object System.Collections.ArrayList
 
 if (-not $OnlineOnly) {
-$pkgName = "Menyoo-DX12-$Version-Windows-x64"
+$pkgName = "Spofy-$Version-Windows-x64"
 $stage   = Join-Path $OutDir $pkgName
 $zipPath = Join-Path $OutDir "$pkgName.zip"
 
@@ -167,7 +167,7 @@ Remove-Item $stage, $zipPath -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path "$stage\scripts", "$stage\config", "$stage\config\languages", "$stage\config\scripts", "$stage\menyooStuff\Previews", "$stage\menyooStuff\Headers", "$stage\menyooStuff\Outfits", "$stage\menyooStuff\Vehicles", "$stage\menyooStuff\Loadouts", "$stage\menyooStuff\Spooner", "$stage\menyooStuff\Maps", "$stage\menyooStuff\Sounds", "$stage\menyooStuff\Fonts", "$stage\menyooStuff\Screenshots", "$stage\menyooStuff\plugins", "$stage\menyooStuff\languages", "$stage\menyooStuff\scripts" -Force | Out-Null
 
 @'
-MENYOO DX12 - Custom Menu Header Banners (menyooStuff\Headers\)
+SPOFY - Custom Menu Header Banners (menyooStuff\Headers\)
 ===============================================================
 
 Drop any .png or .jpg/.jpeg banner image directly into this folder.
@@ -180,15 +180,15 @@ HOW TO USE:
 3. Cycle `Header Banner File` Left/Right to preview and apply live
    (or click `Rescan Headers Folder` if you added a file while running).
 
-NOTE: When a custom header banner is active, `MENYOO DX12` stays
+NOTE: When a custom header banner is active, `SPOFY` stays
 credited in the menu footer bar.
 '@ | Set-Content -LiteralPath "$stage\menyooStuff\Headers\README.txt" -Encoding ASCII
 
 @'
-MENYOO DX12 - Plugins & Scripts Quick-Start Guide (menyooStuff\plugins\)
+SPOFY - Plugins & Scripts Quick-Start Guide (menyooStuff\plugins\)
 ========================================================================
 
-Want to add your own actions, macros, HUDs, or submenus to Menyoo DX12?
+Want to add your own actions, macros, HUDs, or submenus to Spofy?
 Pick whichever option fits you best:
 
 ------------------------------------------------------------------------
@@ -221,7 +221,7 @@ No compiler or coding tools needed!
 OPTION B: NATIVE 64-BIT .dll PLUGINS (Rust or C/C++, SDK v5 — v1-v4 compatible)
 ------------------------------------------------------------------------
 Drop any compiled 64-bit Windows *.dll into this folder (menyooStuff\plugins\).
-Menyoo DX12 auto-loads every *.dll here on startup (when [plugins] enabled = true
+Spofy auto-loads every *.dll here on startup (when [plugins] enabled = true
 in menyooStuff\menyooConfig.ini) and exposes their submenus under:
   Main Menu -> Plugins
 
@@ -230,7 +230,7 @@ Hot-reload / unload anytime without restarting:
 Diagnostics log to: menyooStuff\plugins.log  (0.00 ms overhead when empty!)
 
 B1. Build the Rust Template (Recommended -- Safe SDK v5):
-  1. Clone https://github.com/Makedonskiyy/menyoo-dx12 and install Rust (https://rustup.rs/).
+  1. Clone https://github.com/Makedonskiyy/Spofy and install Rust (https://rustup.rs/).
   2. Edit `examples/hello-plugin/src/lib.rs` (uses `crates/menyoo-plugin-sdk` v5:
      nested submenus, actions/toggles/sliders, live feature queries, lossless 64-bit
      action dispatch, JSON capability discovery, world/spawn/script APIs, 2D HUD overlays).
@@ -290,7 +290,7 @@ Copy-Item "$RepoRoot\scripts\Update-Menyoo.cmd"        "$stage\Update-Menyoo.cmd
 Copy-Item "$RepoRoot\scripts\Update-Menyoo.cmd"        "$stage\scripts\Update-Menyoo.cmd" -Force
 @"
 @echo off
-title Menyoo DX12 - Universal Uninstaller
+title Spofy - Universal Uninstaller
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install.ps1" -Uninstall
 if errorlevel 1 (
     echo.
@@ -355,7 +355,7 @@ if ($resolvedChaosDll -and (Test-Path -LiteralPath $resolvedChaosDll -PathType L
     New-Item -ItemType Directory -Path "$stage\addons" -Force | Out-Null
     Copy-Item -LiteralPath $resolvedChaosDll -Destination "$stage\addons\menyoo_chaos_pack.dll" -Force
     @'
-MENYOO DX12 - Optional Chaos & Fun Pack Addon (menyoo_chaos_pack.dll)
+SPOFY - Optional Chaos & Fun Pack Addon (menyoo_chaos_pack.dll)
 =====================================================================
 
 This official MIT plugin bundles optional novelty/chaos toys kept out of the
@@ -382,7 +382,7 @@ if (Test-Path -LiteralPath "$RepoRoot\target\release\menyoo-relay.exe" -PathType
         Copy-Item -LiteralPath "$RepoRoot\scripts\deploy-relay-ubuntu.sh" -Destination "$stage\relay\deploy-relay-ubuntu.sh" -Force
     }
     @'
-MENYOO DX12 / MENYOO ONLINE - Standalone UDP Relay Server (menyoo-relay)
+SPOFY / SPOFY ONLINE - Standalone UDP Relay Server (menyoo-relay)
 ========================================================================
 
 Zero-dependency UDP rendezvous, STUN / NAT hole-punching & fallback relay
@@ -567,11 +567,11 @@ if ($resolvedCardsZip -and ($resolvedCardsZip -ine "none")) {
         throw "CardsPackZip contained too few portrait card PNGs ($cardPngs): $resolvedCardsZip"
     }
     @'
-MENYOO DX12 - Vehicle & Weapon Portrait Info Cards (menyooStuff\Cards\)
+SPOFY - Vehicle & Weapon Portrait Info Cards (menyooStuff\Cards\)
 =======================================================================
 
 Contributed by NovoLokoLabs (600 vehicle PNGs + 207 weapon PNGs, 100% offline).
-Portrait Info Cards are enabled by default in Menyoo DX12 and can be toggled
+Portrait Info Cards are enabled by default in Spofy and can be toggled
 anytime in-game under: Settings -> Show Item Preview PNGs.
 
 - index.txt files map vehicle and weapon aliases to content-addressed PNGs.
@@ -590,14 +590,14 @@ Copy-Item -LiteralPath "$RepoRoot\README.md"           -Destination "$stage\READ
 Copy-Item -LiteralPath "$RepoRoot\CHANGELOG.md"        -Destination "$stage\CHANGELOG.md" -Force
 
 @"
-MENYOO DX12 ($Version) - All-In-One Quick Start (No Rust Needed!)
+SPOFY ($Version) - All-In-One Quick Start (No Rust Needed!)
 =================================================================
 
 EASIEST WAY (Automatic 3-Mode Installer):
 1. Unzip this entire folder anywhere on your PC.
 2. Double-click Install-Menyoo.cmd and pick your mode:
-     [1] Menyoo DX12 Trainer   (Solo mod menu)
-     [2] Menyoo Online Co-Op   (Pure 1:1 Shared World Co-Op)
+     [1] Spofy Trainer   (Solo mod menu)
+     [2] Spofy Online Co-Op   (Pure 1:1 Shared World Co-Op)
      [3] Both                  (Trainer + Online Co-Op)
 3. Select the folder that contains your Windows DirectX 12 engine or game .exe
    (NOT a game data folder, and NOT a desktop GUI launcher root -- if you pick
@@ -647,7 +647,7 @@ if (-not $shouldPackageOnline -and $BuildAllModes) {
 }
 
 if ($shouldPackageOnline) {
-    $onlinePkgName = "Menyoo-Online-$Version-Windows-x64"
+    $onlinePkgName = "Spofy-Online-$Version-Windows-x64"
     $onlineStage   = Join-Path $OutDir $onlinePkgName
     $onlineZipPath = Join-Path $OutDir "$onlinePkgName.zip"
 
@@ -656,13 +656,13 @@ if ($shouldPackageOnline) {
     $resolvedOnlineDll = if ($OnlineDll)  { $OnlineDll }   else { "$RepoRoot\target\release\variants\online\dxgi.dll" }
 
     if (-not (Test-Path -LiteralPath $resolvedLauncher -PathType Leaf)) {
-        throw "Menyoo Online launcher binary not found: $resolvedLauncher (build with: cargo build --release -p menyoo-launcher --bin menyoo-online-launcher)"
+        throw "Spofy Online launcher binary not found: $resolvedLauncher (build with: cargo build --release -p menyoo-launcher --bin menyoo-online-launcher)"
     }
     if (-not (Test-Path -LiteralPath $resolvedServer -PathType Leaf)) {
-        throw "Menyoo Online server binary not found: $resolvedServer (build with: cargo build --release -p menyoo-server --bin menyoo-server)"
+        throw "Spofy Online server binary not found: $resolvedServer (build with: cargo build --release -p menyoo-server --bin menyoo-server)"
     }
     if (-not (Test-Path -LiteralPath $resolvedOnlineDll -PathType Leaf)) {
-        throw "Menyoo Online zero-cheats dxgi.dll not found: $resolvedOnlineDll (build with: cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib)"
+        throw "Spofy Online zero-cheats dxgi.dll not found: $resolvedOnlineDll (build with: cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib)"
     }
 
     Remove-Item $onlineStage, $onlineZipPath -Recurse -Force -ErrorAction SilentlyContinue
@@ -694,7 +694,7 @@ if ($shouldPackageOnline) {
     Copy-Item -LiteralPath "$RepoRoot\assets\fonts\Inter-OFL.txt" -Destination "$onlineStage\Inter-OFL.txt" -Force
 
     @"
-MENYOO ONLINE ($Version) - Standalone Server Browser & Dedicated Server
+SPOFY ONLINE ($Version) - Standalone Server Browser & Dedicated Server
 =======================================================================
 
 WHAT IS INSIDE:

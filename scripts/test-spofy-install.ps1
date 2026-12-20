@@ -1,0 +1,96 @@
+# Local-only fixtures. Never fetch a release or launch the game.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$install = Join-Path $PSScriptRoot '..\skills\install-spofy\scripts\Install-Spofy.ps1'
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('SpofyTest-' + [guid]::NewGuid().ToString('N'))
+$game = Join-Path $fixture 'Game Data'
+$runner = Join-Path $fixture 'Runner'
+$mods = Join-Path $runner 'mods'
+$zipPath = Join-Path $fixture 'release.zip'
+$archive = 'Spofy-v1.2.3-Windows-x64.zip'
+$params = @{ GameDir = $game; RunnerDir = $runner }
+
+function Get-Process { param($Name, $ErrorAction) }
+function Invoke-RestMethod {
+    param($Uri, $TimeoutSec)
+    if ($Uri -cne 'https://api.github.com/repos/Makedonskiyy/Spofy/releases/latest') { throw 'Wrong repository' }
+    @{tag_name='v1.2.3'; assets=@(@{
+        name=$archive
+        digest="sha256:$fixtureHash"
+        browser_download_url="https://github.com/Makedonskiyy/Spofy/releases/download/v1.2.3/$archive"
+    })}
+}
+function Invoke-WebRequest {
+    param([switch]$UseBasicParsing, $Uri, $OutFile, $TimeoutSec)
+    [IO.File]::Copy($zipPath, $OutFile)
+}
+function Assert-SpofyFailure([string]$Expected) {
+    try { & $install @params } catch {
+        if ($_.Exception.Message -like "*$Expected*") { return }
+        throw
+    }
+    throw "Expected failure: $Expected"
+}
+try {
+    $null = [IO.Directory]::CreateDirectory($game)
+    $null = [IO.Directory]::CreateDirectory($runner)
+    [IO.File]::WriteAllText((Join-Path $game 'example.rpf'), 'untouched')
+    Assert-SpofyFailure 'vodka.exe'
+    [IO.File]::WriteAllText((Join-Path $runner 'vodka.exe'), 'fixture')
+    & $install @params -WhatIf
+    if (Test-Path -LiteralPath $mods) { throw 'WhatIf touched mods' }
+    $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
+    try {
+        foreach ($name in @('bins/both/MenyooDX12.dll','menyooStuff/languages/en-US.json',
+            'menyooStuff/languages/ru-RU.json','menyooStuff/plugins/extra.dll','../game.exe','dxgi.dll')) {
+            $writer = [IO.StreamWriter]::new($zip.CreateEntry("Spofy-v1.2.3-Windows-x64/$name").Open())
+            try { $writer.Write($name) } finally { $writer.Dispose() }
+        }
+    } finally { $zip.Dispose() }
+    $fixtureHash = '0' * 64
+    Assert-SpofyFailure 'SHA-256 mismatch'
+    if (Test-Path -LiteralPath $mods) { throw 'Wrote unverified files' }
+    $fixtureHash = (Get-FileHash -LiteralPath $zipPath).Hash
+    $null = [IO.Directory]::CreateDirectory((Join-Path $mods 'menyooStuff\languages'))
+    $ini = Join-Path $mods 'menyooStuff\menyooConfig.ini'
+    $translation = Join-Path $mods 'menyooStuff\languages\ru-RU.json'
+    [IO.File]::WriteAllText($ini, 'my settings')
+    [IO.File]::WriteAllText($translation, 'my translation')
+    & $install @params
+    Assert-SpofyFailure 'duplicate loader'
+    if ([IO.File]::ReadAllText((Join-Path $mods 'MenyooDX12.dll')) -cne 'bins/both/MenyooDX12.dll' -or
+        [IO.File]::ReadAllText($ini) -cne 'my settings' -or [IO.File]::ReadAllText($translation) -cne 'my translation' -or
+        !(Test-Path -LiteralPath (Join-Path $mods 'menyooStuff\languages\en-US.json')) -or
+        @(Get-ChildItem -LiteralPath $mods -Recurse -File).Count -ne 4 -or
+        @(Get-ChildItem -LiteralPath $game -File).Count -ne 1) { throw 'Unexpected installation contents' }
+    # Exercise the source path without a compiler or the real workspace.
+    $source = Join-Path $fixture 'Source'
+    $null = [IO.Directory]::CreateDirectory((Join-Path $source 'proxy'))
+    $null = [IO.Directory]::CreateDirectory((Join-Path $source 'config\languages'))
+    [IO.File]::WriteAllText((Join-Path $source 'proxy\Cargo.toml'), 'fixture')
+    foreach ($lang in @('ru-RU','en-US')) {
+        [IO.File]::WriteAllText((Join-Path $source "config\languages\$lang.json"), '{}')
+    }
+    function cargo {
+        if ($args -notcontains 'coop,proxy-asi' -or $args -notcontains '--no-default-features') {
+            throw 'Wrong proxy variant'
+        }
+        $out = Join-Path $source 'target\spofy-runner\x86_64-pc-windows-msvc\release'
+        $null = [IO.Directory]::CreateDirectory($out)
+        [IO.File]::WriteAllText((Join-Path $out 'dxgi.dll'), 'source fixture')
+        Set-Variable -Name LASTEXITCODE -Value 0 -Scope 1
+    }
+    $second = Join-Path $fixture 'Second Runner'
+    $null = [IO.Directory]::CreateDirectory($second)
+    [IO.File]::WriteAllText((Join-Path $second 'vodka.exe'), 'fixture')
+    & $install -SourceRoot $source -GameDir $game -RunnerDir $second -BuildFromSource
+    if ([IO.File]::ReadAllText((Join-Path $second 'mods\MenyooDX12.dll')) -cne 'source fixture') {
+        throw 'Missing source build'
+    }
+    Write-Output 'Spofy installer checks passed.'
+} finally {
+    $resolved = (Resolve-Path -LiteralPath $fixture).ProviderPath
+    if ($resolved -eq [IO.Path]::GetFullPath($fixture) -and (Split-Path $resolved -Leaf) -match '^SpofyTest-[0-9a-f]{32}$') {
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}

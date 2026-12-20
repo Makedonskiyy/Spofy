@@ -15,7 +15,7 @@ impl MenyooState {
                 items.push(MenuItem::submenu("Sound", SubmenuId::SettingsSound, "Volume, mute, audio cue tester & custom WAV folder!", true));
                 #[cfg(not(feature = "coop-standalone"))]
                 items.push(MenuItem::submenu("Persistent & Startup", SubmenuId::SettingsStartupPreset, "Pin persistent cheats under [Persistent] & auto-restore startup presets!", true));
-                items.push(MenuItem::submenu("About", SubmenuId::SettingsAbout, "Menyoo version badge, build edition, Discord & Fluxer community!", true));
+                items.push(MenuItem::submenu("About", SubmenuId::SettingsAbout, "Spofy version badge, build edition, Discord & Fluxer community!", true));
                 #[cfg(not(feature = "coop-standalone"))]
                 if self.cfg.developer_mode {
                     items.push(MenuItem::submenu("Developer Tools", SubmenuId::EngineTools, "Frame cap, screenshots, Session Info, Memory Scanner & Diagnostics!", true));
@@ -33,7 +33,7 @@ impl MenyooState {
                     "Remember Last Page",
                     self.cfg.remember_last_menu,
                     Action::ToggleRememberLastMenu,
-                    "Reopens Menyoo at your exact last page & cursor row when closed with F7 / combo!",
+                    "Reopens Spofy at your exact last page & cursor row when closed with F7 / combo!",
                     true,
                 ));
                 items.push(MenuItem::option("Save Config", Action::SaveConfigNow, "Write menyooStuff/menyooConfig.ini immediately!", true));
@@ -82,7 +82,7 @@ impl MenyooState {
                     "Remember Last Page",
                     self.cfg.remember_last_menu,
                     Action::ToggleRememberLastMenu,
-                    "Reopens Menyoo at your exact last page & cursor row when closed with F7 / combo!",
+                    "Reopens Spofy at your exact last page & cursor row when closed with F7 / combo!",
                     true,
                 ));
                 items.push(MenuItem::toggle("Gradients", self.cfg.gradients, Action::ToggleGradients, "Classic header & background gradient shading!", true));
@@ -94,7 +94,7 @@ impl MenyooState {
                 items.push(MenuItem::toggle("Shop Header Banners", self.cfg.category_banners, Action::ToggleCategoryBanners, "Classic Armory & Apex Customs shop banners on shop submenus!", true));
                 items.push(MenuItem::toggle("Show Item Preview PNGs", self.cfg.show_previews, Action::ToggleShowPreviews, "Floating visual preview cards for Vehicles, Weapons, Peds & Props!", true));
                 items.push(MenuItem::toggle("Show Description Bar", self.cfg.show_description_bar, Action::ToggleShowDescriptionBar, "Optional tooltip box beneath footer (OFF = pure classic look)!", true));
-                items.push(MenuItem::toggle("Sync Menyoo With Config File", self.cfg.sync_with_config, Action::ToggleSyncConfig, "Auto-save settings to menyooStuff/menyooConfig.ini every 30s!", true));
+                items.push(MenuItem::toggle("Sync Spofy With Config File", self.cfg.sync_with_config, Action::ToggleSyncConfig, "Auto-save settings to menyooStuff/menyooConfig.ini every 30s!", true));
             }
 
             SubmenuId::SettingsInput => {
@@ -178,7 +178,7 @@ impl MenyooState {
                     "Controller Open Combo",
                     self.cfg.pad_open_combo_enabled,
                     Action::TogglePadOpenCombo,
-                    "Enable/disable opening Menyoo via controller combo!",
+                    "Enable/disable opening Spofy via controller combo!",
                     true,
                 ));
                 items.push(MenuItem::slider(
@@ -209,7 +209,7 @@ impl MenyooState {
                     "Block ALL Game Input While Menu Open",
                     self.cfg.block_all_game_input_while_open,
                     Action::ToggleBlockAllGameInput,
-                    "ON: blocks movement, camera, shooting & controller while Menyoo is open!",
+                    "ON: blocks movement, camera, shooting & controller while Spofy is open!",
                     true,
                 ));
                 items.push(MenuItem::toggle(
@@ -316,25 +316,25 @@ impl MenyooState {
             SubmenuId::SettingsAbout => {
                 #[cfg(feature = "coop-standalone")]
                 let (about_sep, about_edition, about_desc) = (
-                    "---Menyoo Online---",
-                    "Menyoo Online (Co-Op Only)",
-                    "Installed Menyoo Online version — 1:1 Shared World Co-Op without trainer cheats!",
+                    "---Spofy Online---",
+                    "Spofy Online (Co-Op Only)",
+                    "Installed Spofy Online version — 1:1 Shared World Co-Op without trainer cheats!",
                 );
                 #[cfg(not(feature = "coop"))]
                 let (about_sep, about_edition, about_desc) = (
-                    "---Menyoo DX12 Trainer---",
-                    "Menyoo DX12 Trainer (Offline)",
-                    "Installed Menyoo DX12 Trainer version — solo DirectX 12 trainer with zero networking!",
+                    "---Spofy Trainer---",
+                    "Spofy Trainer (Offline)",
+                    "Installed Spofy Trainer version — solo DirectX 12 trainer with zero networking!",
                 );
                 #[cfg(all(feature = "coop", not(feature = "coop-standalone")))]
                 let (about_sep, about_edition, about_desc) = (
-                    "---Menyoo DX12---",
-                    "Menyoo DX12 (Trainer + Online)",
-                    "Installed Menyoo DX12 version — check Discord for the latest updates!",
+                    "---Spofy---",
+                    "Spofy (Trainer + Online)",
+                    "Spofy Overlay — Pure-Rust DirectX 12 Mod Menu",
                 );
                 items.push(MenuItem::sep(about_sep));
                 items.push(MenuItem::tag(
-                    "Menyoo Version",
+                    "Spofy Version",
                     format!("v{}", env!("CARGO_PKG_VERSION")),
                     about_desc,
                     true,
@@ -825,7 +825,7 @@ impl MenyooState {
                 } else {
                     "Universal DX12 Overlay"
                 };
-                items.push(MenuItem::tag("Overlay Mode", mode_str.into(), "Active Menyoo DX12 attachment mode", true));
+                items.push(MenuItem::tag("Overlay Mode", mode_str.into(), "Active Spofy attachment mode", true));
                 items.push(MenuItem::tag("Input Mode", if pad { "Gamepad Pad + KB/M" } else { "PC Keyboard & Mouse" }.into(), "Detected active input controller", true));
                 items.push(MenuItem::tag("Process Image Base", if base != 0 { format!("0x{base:X}") } else { "Preview Mode".into() }, "Mapped virtual base address for scanner / hooks", true));
                 items.push(MenuItem::tag("Presented Frames", format!("{}", BRIDGE.frame_count.load(Ordering::Relaxed)), "Live frames presented through DX12 swapchain", true));
@@ -874,7 +874,7 @@ impl MenyooState {
                     &attach_desc,
                     true,
                 ));
-                items.push(MenuItem::tag("Menyoo Version", concat!("v", env!("CARGO_PKG_VERSION"), " Universal DX12").into(), "Pure-Rust DirectX 12 Overlay, Vision Hax & Trainer", true));
+                items.push(MenuItem::tag("Spofy Version", concat!("v", env!("CARGO_PKG_VERSION"), " Universal DX12").into(), "Pure-Rust DirectX 12 Overlay, Vision Hax & Trainer", true));
                 items.push(MenuItem::option(
                     "Join Discord",
                     Action::OpenDiscordInvite,

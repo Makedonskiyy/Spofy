@@ -18598,12 +18598,8 @@ mod tests {
 
     #[test]
     fn v432_saved_vehicle_black_rgb_and_extras_roundtrip() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("scratch")
-            .join(format!("test_v432_saved_veh_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create D: scratch test dir");
+        let scratch = tempfile::tempdir().expect("create test directory");
+        let dir = scratch.path().to_path_buf();
         let mut v = SavedCustomVehicle::default();
         v.name = "MidnightBlack".to_owned();
         v.hash64 = 0x1122_3344_5566_7788;
@@ -18624,6 +18620,5 @@ mod tests {
         assert_eq!(loaded.extras_mask, 0x0014);
         assert!(loaded.extras_captured);
         assert_eq!(loaded.plate_text, "NIGHT01");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
