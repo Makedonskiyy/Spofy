@@ -4769,6 +4769,11 @@ impl MenyooRenderer {
         }
         let now = Instant::now();
         let phase = now.duration_since(state.start_time).as_secs_f32();
+        #[cfg(feature = "coop")]
+        if let Some(view) = crate::coop::loading::view() {
+            self.draw_loading(state, &view);
+            return;
+        }
         if state.online_open() {
             self.draw_online_menu(state, &state.panel_items(), phase);
             return;

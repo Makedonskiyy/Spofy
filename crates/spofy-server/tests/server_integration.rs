@@ -239,7 +239,7 @@ fn official_example_resources_e2e_udp_and_master_list_heartbeat() {
     assert!(master[0].has_lua());
     assert!(master[0].has_password());
     assert_eq!(master[0].max_players, 48);
-    assert_eq!(master[0].name, "Integration Freeroam & RP");
+    assert_eq!(master[0].name, "SP1/Integration Freeroam & RP");
     assert_eq!(master[0].server_addr, srv_addr.to_string());
 
     // 4. Client 1 with WRONG password is rejected cleanly.
@@ -459,6 +459,19 @@ fn official_example_resources_e2e_udp_and_master_list_heartbeat() {
         srv_addr,
     )
     .unwrap();
+    // A second customer in the same session has a separate wallet and inventory.
+    c2.send_to(
+        &ChatPacket {
+            sender_peer_id: p2_id,
+            platform: PlatformTag::PcWindows,
+            flags: 0,
+            seq: 5,
+            name: "DriverTwo".into(),
+            text: "/buy water 2".into(),
+        }
+        .encode(),
+        srv_addr,
+    ).unwrap();
     let p1_after_buy = recv_matching(&c1, Duration::from_millis(500), |b| {
         if let Some(CoopEvent {
             kind: CoopEventKind::ServerSetCash { cash, .. },
@@ -472,6 +485,13 @@ fn official_example_resources_e2e_udp_and_master_list_heartbeat() {
         }
     });
     assert_eq!(p1_after_buy, Some(3_250));
+    let p2_after_buy = recv_matching(&c2, Duration::from_millis(500), |b| {
+        match CoopEvent::decode(b)?.kind {
+            CoopEventKind::ServerSetCash { cash: 6_200, .. } => Some(6_200),
+            _ => None,
+        }
+    });
+    assert_eq!(p2_after_buy, Some(6_200));
 
     // /garage add 0xABCDEF01 MNY01
     c1.send_to(
@@ -531,7 +551,10 @@ fn official_example_resources_e2e_udp_and_master_list_heartbeat() {
     let p1 = db.get_player("uid_player_one").unwrap().unwrap();
     let p2 = db.get_player("uid_player_two").unwrap().unwrap();
     assert_eq!(p1.cash, 3_250);
-    assert_eq!(p2.cash, 6_250);
+    assert_eq!(p2.cash, 6_200);
+    assert_eq!(db.inventory_count("uid_player_two", "water").unwrap(), 2);
+    assert_eq!(db.inventory_count("uid_player_one", "water").unwrap(), 0);
+    assert_eq!(db.inventory_count("uid_player_two", "medkit").unwrap(), 0);
     assert_eq!(db.inventory_count("uid_player_one", "medkit").unwrap(), 2);
     let vehs = db.vehicles_list("uid_player_one").unwrap();
     assert_eq!(vehs.len(), 1);

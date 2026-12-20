@@ -1,5 +1,7 @@
 //! Full-screen Online, driven by the existing co-op action model.
 mod cache;
+#[cfg(feature = "coop")]
+mod loading;
 mod glyph;
 pub(super) use cache::PanelCache;
 #[cfg(all(test, feature = "coop"))]
@@ -1112,6 +1114,8 @@ impl MenyooRenderer {
         }
     }
 
+    pub(crate) fn loading_frame(&self) -> bool { self.panel_cache.loading }
+
     pub(crate) fn online_frame(&self) -> bool {
         self.panel_cache.active()
     }
@@ -1266,6 +1270,7 @@ impl MenyooRenderer {
         hud: &crate::coop::CoopHudSnapshot,
     ) {
         let cw = self.canvas.logical_w() as i32;
+        self.panel_cache.loading = false;
         let g = Layout::new(cw);
         let c = copybook(&s.cfg.language);
         let page = page_idx(s.current_sub);

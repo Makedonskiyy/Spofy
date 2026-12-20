@@ -1168,7 +1168,7 @@ impl ServerLoopCtx {
             max_players: self.cfg.max_players,
             game_port: self.local_addr.port(),
             room_code: RoomCode::ZERO,
-            name: self.cfg.name.clone(),
+            name: format!("{}{}", spofy_mp_proto::SPOFY_DIRECTORY_PREFIX, self.cfg.name),
             host_name: self.cfg.host_name.clone(),
             description: self.cfg.description.clone(),
             tags: self.cfg.tags.clone(),

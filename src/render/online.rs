@@ -17,7 +17,7 @@ const YELLOW: Rgba = Rgba::new(240, 205, 5, 255);
 const RED: Rgba = Rgba::new(255, 92, 86, 255);
 const IDLE: Rgba = Rgba::new(173, 180, 190, 255);
 
-fn accent(rtt: Option<u32>) -> Rgba {
+pub(super) fn accent(rtt: Option<u32>) -> Rgba {
     match rtt {
         Some(0..=74) => GREEN,
         Some(75..=149) => YELLOW,
@@ -133,7 +133,7 @@ fn words(cfg: &MenyooConfig) -> Words {
     }
 }
 
-fn ping_text(rtt: Option<u32>, unit: &str) -> String {
+pub(super) fn ping_text(rtt: Option<u32>, unit: &str) -> String {
     match rtt {
         Some(ms @ 0..=9999) => format!("{ms}{unit}"),
         Some(_) => format!("9999+{unit}"),
@@ -203,7 +203,7 @@ impl MenyooRenderer {
         );
     }
 
-    fn ping_chip(&mut self, text: &str, x: i32, mid: i32, size: i32, width: i32, color: Rgba) {
+    pub(super) fn ping_chip(&mut self, text: &str, x: i32, mid: i32, size: i32, width: i32, color: Rgba) {
         let h = size + 12;
         let y = mid - h / 2;
         let r = h as f32 * 0.5;

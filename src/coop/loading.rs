@@ -1,0 +1,547 @@
+//! Guest admission and a bounded, loss-tolerant proximity snapshot.
+use super::*;
+
+// Keep the 160-byte core intact, including all three extended action bits.
+pub(super) fn host_state(
+    core: &[u8; COOP_PACKET_SIZE],
+    traffic: bool,
+) -> [u8; COOP_PACKET_SIZE + 4] {
+    let mut raw = [0; COOP_PACKET_SIZE + 4];
+    raw[..COOP_PACKET_SIZE].copy_from_slice(core);
+    raw[COOP_PACKET_SIZE..].copy_from_slice(&[b'S', b'P', 1, u8::from(traffic)]);
+    raw
+}
+
+pub(super) fn traffic(raw: &[u8]) -> Option<bool> {
+    if raw.get(5) != Some(&PKT_STATE) {
+        return None;
+    }
+    match raw.get(COOP_PACKET_SIZE..)? {
+        [b'S', b'P', 1, flag @ 0..=1] => Some(*flag != 0),
+        _ => None,
+    }
+}
+
+const MAX_CHUNKS: usize = WORLD_SYNC_MAX_TOTAL.div_ceil(WORLD_SYNC_MAX_PER_PACKET);
+const _: () = assert!(MAX_CHUNKS <= 8 && 12 + WORLD_SYNC_MAX_PER_PACKET * 33 + 8 <= 1160);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Chunk {
+    seq: u32,
+    part: u8,
+    count: u8,
+}
+
+impl Chunk {
+    pub(super) fn read(raw: &[u8]) -> Option<Self> {
+        if raw.len() < 20 || raw[5] != PKT_WORLD_SYNC {
+            return None;
+        }
+        let n = usize::from(raw[6]) + usize::from(raw[7]);
+        if n > WORLD_SYNC_MAX_PER_PACKET || raw.len() != 20 + 33 * n {
+            return None;
+        }
+        let tail = &raw[raw.len() - 8..];
+        if &tail[..2] != b"SP" || tail[6] >= tail[7] || tail[7] as usize > MAX_CHUNKS {
+            return None;
+        }
+        Some(Self {
+            seq: u32::from_le_bytes(tail[2..6].try_into().ok()?),
+            part: tail[6],
+            count: tail[7],
+        })
+    }
+}
+
+/// Keep zero flag bytes explicit so older readers never mistake a trailer for flags.
+pub(super) fn label(raw: &mut Vec<u8>, seq: u32, part: usize, count: usize) {
+    raw.resize(12 + (usize::from(raw[6]) + usize::from(raw[7])) * 33, 0);
+    raw.extend_from_slice(b"SP");
+    raw.extend_from_slice(&seq.to_le_bytes());
+    raw.extend_from_slice(&[part as u8, count as u8]);
+}
+
+#[derive(Default)]
+pub(super) struct Baseline {
+    seq: Option<u32>,
+    count: u8,
+    seen: u8,
+}
+impl Baseline {
+    pub(super) const EMPTY: Self = Self {
+        seq: None,
+        count: 0,
+        seen: 0,
+    };
+    pub(super) fn accept(&mut self, c: Chunk) -> bool {
+        if self
+            .seq
+            .is_none_or(|old| (c.seq.wrapping_sub(old) as i32) > 0)
+        {
+            self.seq = Some(c.seq);
+            self.count = c.count;
+            self.seen = 0;
+        }
+        if self.seq != Some(c.seq) || self.count != c.count || self.seen & (1 << c.part) != 0 {
+            return false;
+        }
+        self.seen |= 1 << c.part;
+        true
+    }
+    fn complete(&self) -> bool {
+        self.count > 0 && self.seen.count_ones() == u32::from(self.count)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub(crate) enum Stage {
+    Connect,
+    Host,
+    Position,
+    Traffic,
+    Apply,
+    Ready,
+}
+#[derive(Clone, Debug, Hash)]
+pub(crate) struct View {
+    pub stage: Stage,
+    pub percent: u8,
+    pub seconds: Option<u64>,
+    pub name: String,
+    pub players: usize,
+    pub max: u8,
+    pub ping: Option<u32>,
+}
+
+struct Join {
+    started: Instant,
+    generation: Option<u64>,
+    stage: Stage,
+    percent: u8,
+    ready_at: Option<Instant>,
+    first_progress: Option<Instant>,
+    applying: Option<Instant>,
+}
+static JOIN: Mutex<Option<Join>> = Mutex::new(None);
+static VISIBLE: AtomicBool = AtomicBool::new(false);
+static CANCEL: AtomicBool = AtomicBool::new(false);
+pub(crate) fn visible() -> bool {
+    VISIBLE.load(Ordering::Acquire)
+}
+pub(super) fn check() -> Result<(), String> {
+    if CANCEL.load(Ordering::Acquire) {
+        Err("Join cancelled".into())
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) fn disconnected() {
+    if visible() {
+        let mut lock = JOIN.lock().unwrap();
+        if lock.as_ref().is_some_and(|j| j.generation.is_some()) {
+            *lock = None;
+            VISIBLE.store(false, Ordering::Release);
+        }
+    }
+}
+
+pub(super) fn notify(title: String, body: String) {
+    // Successful transport negotiation is still too early to announce entry.
+    if check().is_ok()
+        && !JOIN
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|j| j.generation.is_some())
+    {
+        push_async_toast(title, body);
+    }
+}
+pub(super) fn spawn(work: impl FnOnce() + Send + 'static) {
+    CANCEL.store(false, Ordering::Release);
+    *JOIN.lock().unwrap() = Some(Join {
+        started: Instant::now(),
+        generation: None,
+        stage: Stage::Connect,
+        percent: 0,
+        ready_at: None,
+        first_progress: None,
+        applying: None,
+    });
+    VISIBLE.store(true, Ordering::Release);
+    std::thread::spawn(move || {
+        work();
+        let mut lock = JOIN.lock().unwrap();
+        if let Some(join) = lock.as_mut() {
+            if join.generation.is_none() {
+                *lock = None;
+                VISIBLE.store(false, Ordering::Release);
+            }
+        }
+        CANCEL.store(false, Ordering::Release);
+        COOP_CONNECTING.store(false, Ordering::Release);
+    });
+}
+
+/// Called at publication, never infer success from the presence of an old session.
+pub(super) fn published() -> Result<(), String> {
+    let generation = current_session_gen();
+    let mut lock = JOIN.lock().unwrap();
+    if CANCEL.load(Ordering::Acquire) {
+        drop(lock);
+        queue_despawns(leave_lobby_if_gen(generation));
+        return Err("Join cancelled".into());
+    }
+    if let Some(j) = lock.as_mut() {
+        j.generation = Some(generation);
+        j.stage = Stage::Host;
+        j.percent = 25;
+        j.first_progress = Some(Instant::now());
+    }
+    Ok(())
+}
+
+pub(crate) fn view() -> Option<View> {
+    if !visible() {
+        return None;
+    }
+    let lock = JOIN.lock().unwrap();
+    let j = lock.as_ref()?;
+    let elapsed = j.first_progress.map_or(0, |t| t.elapsed().as_secs());
+    let seconds = if j.percent > 25 && j.percent < 100 && elapsed > 0 {
+        Some((elapsed * (100 - j.percent) as u64).div_ceil((j.percent - 25) as u64))
+    } else {
+        None
+    };
+    let active = j.generation.is_some();
+    let ping = COOP_RTT_MS.load(Ordering::Relaxed);
+    Some(View {
+        stage: j.stage,
+        percent: j.percent,
+        seconds,
+        name: if active {
+            COOP_SESSION_LOBBY_NAME
+                .try_lock()
+                .map(|n| n.clone())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        },
+        players: if active {
+            1 + COOP_PEER_COUNT.load(Ordering::Acquire) as usize
+        } else {
+            0
+        },
+        max: if active {
+            COOP_SESSION_MAX_PLAYERS.load(Ordering::Acquire)
+        } else {
+            0
+        },
+        ping: (active && ping != u32::MAX).then_some(ping),
+    })
+}
+
+// Only the game thread acknowledges a frame, after applying the tick's actions.
+pub(crate) fn applied(generation: u64, pending_models: bool) {
+    if !visible() {
+        return;
+    }
+    if let Some(j) = JOIN.lock().unwrap().as_mut()
+        && j.generation == Some(generation)
+        && j.stage == Stage::Apply
+    {
+        // Never block a session indefinitely on an unavailable cosmetic model.
+        let since = j.applying.get_or_insert_with(Instant::now);
+        if pending_models && since.elapsed() < Duration::from_secs(3) {
+            return;
+        }
+        j.stage = Stage::Ready;
+        j.percent = 100;
+        j.ready_at = Some(Instant::now());
+    }
+}
+pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
+    if !visible() || rt.mode != COOP_MODE_CLIENT {
+        return;
+    }
+    let mut lock = JOIN.lock().unwrap();
+    let Some(j) = lock.as_mut() else { return };
+    if j.generation != Some(current_session_gen()) || j.ready_at.is_some() {
+        return;
+    }
+    if !rt.is_dedicated_server {
+        if !rt.host_state_seen {
+            return;
+        }
+        let Some(host) = rt
+            .peers
+            .iter()
+            .find(|p| p.peer_id == rt.host_peer_id && p.has_valid_pose)
+        else {
+            return;
+        };
+        let hp = if host.in_vehicle {
+            host.interp_veh_pos
+        } else {
+            host.interp_pos
+        };
+        let near = dist3(hp, pos) <= WORLD_SYNC_PROXIMITY_M;
+        if paused
+            || rt.pending_auto_tp_to_host
+            || (COOP_AUTO_TP_HOST.load(Ordering::Relaxed) && !near)
+        {
+            j.stage = Stage::Position;
+            j.percent = 50;
+            return;
+        }
+        if near && rt.host_traffic == Some(true) && !rt.baseline.complete() {
+            j.stage = Stage::Traffic;
+            j.percent = 65 + (25 * rt.baseline.seen.count_ones() as u8) / rt.baseline.count.max(1);
+            return;
+        }
+    }
+    if !paused && is_valid_world_pos(pos) {
+        j.stage = Stage::Apply;
+        j.percent = 95;
+    }
+}
+
+pub(crate) fn cancel() {
+    end(false);
+}
+fn end(timeout: bool) {
+    let session = {
+        let mut lock = JOIN.lock().unwrap();
+        let Some(j) = lock.take() else { return };
+        if COOP_CONNECTING.load(Ordering::Acquire) {
+            CANCEL.store(true, Ordering::Release);
+        }
+        VISIBLE.store(false, Ordering::Release);
+        j.generation
+    };
+    if let Some(g) = session {
+        queue_despawns(leave_lobby_if_gen(g));
+    }
+    if timeout {
+        let msg = "World synchronization timed out".to_owned();
+        set_conn_error(Some(msg.clone()));
+        push_async_toast("Spofy Online".into(), msg);
+    }
+}
+
+/// Return true once to close the underlying menu after a successful join.
+pub(crate) fn poll() -> bool {
+    if !visible() {
+        return false;
+    }
+    let mut lock = JOIN.lock().unwrap();
+    let Some(j) = lock.as_ref() else { return false };
+    if j.generation
+        .is_some_and(|g| g != current_session_gen() || !is_active())
+    {
+        *lock = None;
+        VISIBLE.store(false, Ordering::Release);
+        return false;
+    }
+    if j.ready_at
+        .is_some_and(|t| t.elapsed() >= Duration::from_millis(220))
+    {
+        *lock = None;
+        VISIBLE.store(false, Ordering::Release);
+        return true;
+    }
+    if j.started.elapsed() > Duration::from_secs(40) {
+        drop(lock);
+        end(true);
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nearby_storefront_deltas_merge_without_duplicating_doors() {
+        let d = |door_key, open_ratio_q8| SyncedDoorEntry {
+            door_key,
+            pos: [25., 45., 1.],
+            model_hash: 9,
+            is_locked: false,
+            open_ratio_q8,
+        };
+        let mut doors = Vec::new();
+        merge_doors(&mut doors, &[d(1, 128), d(2, 128)]);
+        merge_doors(&mut doors, &[d(1, 255)]);
+        assert_eq!(doors, vec![d(2, 128), d(1, 255)]);
+        for id in 3..100 {
+            merge_doors(&mut doors, &[d(id, 128)]);
+        }
+        assert_eq!(doors.len(), STORY_MISSION_MAX_DOORS);
+        assert_eq!(doors.last().unwrap().door_key, 99);
+    }
+
+    #[test]
+    fn cancel_during_handshake_never_publishes_a_guest() {
+        let _guard = crate::TEST_INPUT_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _ = leave_lobby();
+        let (go, wait) = std::sync::mpsc::channel();
+        COOP_CONNECTING.store(true, Ordering::Release);
+        spawn(move || {
+            wait.recv().unwrap();
+            assert!(check().is_err());
+        });
+        assert!(visible());
+        cancel();
+        go.send(()).unwrap();
+        let t = Instant::now();
+        while is_connecting() && t.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!visible() && !is_connecting() && !is_active());
+    }
+
+    #[test]
+    fn discovery_rejects_unmarked_lan_and_public_rooms() {
+        let mut lan = encode_lan_beacon(42, 12345, 1, "Player", None);
+        assert!(decode_lan_beacon(&lan, Ipv4Addr::LOCALHOST.into()).is_some());
+        lan[..4].copy_from_slice(b"MYCB");
+        assert!(decode_lan_beacon(&lan, Ipv4Addr::LOCALHOST.into()).is_none());
+        for name in ["Other", "Night SP1/City", "SP2/Private"] {
+            assert!(
+                PublicLobbyEntry {
+                    name: name.into(),
+                    ..Default::default()
+                }
+                .spofy_only()
+                .is_none()
+            );
+        }
+        assert_eq!(
+            PublicLobbyEntry {
+                name: "SP1/Москва".into(),
+                ..Default::default()
+            }
+            .spofy_only()
+            .unwrap()
+            .name,
+            "Москва"
+        );
+    }
+
+    #[test]
+    fn reordered_snapshot_parts_survive_loss_and_reject_stale_replays() {
+        let mut baseline = Baseline::EMPTY;
+        let vehicles: Vec<_> = (1..=35)
+            .map(|id| WorldSyncEntity {
+                net_id: id,
+                is_veh: true,
+                model_hash: 3,
+                pos: [400., 80., 5.],
+                flags: 1,
+                ..Default::default()
+            })
+            .collect();
+        let mut chunks = encode_world_sync_chunks(12, &vehicles, &[]);
+        assert_eq!(chunks.len(), 2);
+        for (i, raw) in chunks.iter_mut().enumerate() {
+            label(raw, u32::MAX, i, 2);
+            assert!(raw.len() <= 1160);
+            let Some(MycpPacket::WorldSync(p)) = MycpPacket::decode(raw) else {
+                panic!()
+            };
+            assert!(p.entities.iter().all(|e| e.flags == 1));
+        }
+        let first = Chunk::read(&chunks[0]).unwrap();
+        let last = Chunk::read(&chunks[1]).unwrap();
+        assert!(baseline.accept(last));
+        assert!(!baseline.accept(last));
+        assert!(!baseline.complete());
+        assert!(baseline.accept(first));
+        assert!(baseline.complete());
+        assert!(baseline.accept(Chunk { seq: 0, ..first }));
+        assert!(!baseline.accept(last));
+        assert!(!baseline.complete());
+        assert!(baseline.accept(Chunk { seq: 0, ..last }));
+        assert!(baseline.complete());
+        let mut corrupt = chunks.remove(0);
+        *corrupt.last_mut().unwrap() = 255;
+        assert!(Chunk::read(&corrupt).is_none());
+    }
+
+    #[test]
+    fn guest_waits_for_host_snapshot_and_game_thread_and_can_cancel() {
+        let _guard = crate::TEST_INPUT_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _ = leave_lobby();
+        let old_auto = COOP_AUTO_TP_HOST.swap(false, Ordering::Relaxed);
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        assert!(start_join_lobby_async(
+            sock.local_addr().unwrap().to_string(),
+            "Guest".into()
+        ));
+        let (_, dst) = sock.recv_from(&mut [0u8; 512]).unwrap();
+        let start = Instant::now();
+        while is_connecting() && start.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(view().unwrap().stage, Stage::Host);
+        let local = LocalCoopFrame {
+            pos: [45., 50., 5.],
+            ..Default::default()
+        };
+        let raw = CoopPacket {
+            kind: PKT_STATE,
+            peer_id: 42,
+            flags: FLAG_IS_HOST | FLAG_WORLD_POLICY_AUTH | FLAG_SYNC_WORLD,
+            name: "Host".into(),
+            seq: 1,
+            pos: [43., 50., 5.],
+            ext_action_flags: EXT_ACT_MASK,
+            ..Default::default()
+        }
+        .encode();
+        assert_eq!(traffic(&raw), None);
+        let host = host_state(&raw, true);
+        assert_eq!(
+            CoopPacket::decode(&host).unwrap().ext_action_flags,
+            EXT_ACT_MASK
+        );
+        sock.send_to(&host, dst).unwrap();
+        let tick = || {
+            COOP_RUNTIME
+                .lock()
+                .unwrap()
+                .transport
+                .as_ref()
+                .unwrap()
+                .wait_for_input(1);
+            tick_network_and_peers(&local)
+        };
+        tick();
+        assert_eq!(view().unwrap().stage, Stage::Traffic);
+        for id in [88, 42] {
+            let mut ws = encode_world_sync_chunks(id, &[], &[]).remove(0);
+            label(&mut ws, 1, 0, 1);
+            sock.send_to(&ws, dst).unwrap();
+            tick();
+            if id == 88 {
+                assert_eq!(view().unwrap().stage, Stage::Traffic);
+            }
+        }
+        assert_eq!(view().unwrap().stage, Stage::Apply);
+        applied(current_session_gen(), true);
+        applied(current_session_gen().wrapping_sub(1), false);
+        assert_eq!(view().unwrap().percent, 95);
+        applied(current_session_gen(), false);
+        assert_eq!(view().unwrap().percent, 100);
+        cancel();
+        assert!(!visible() && !is_active());
+        set_auto_tp_host(old_auto);
+    }
+}

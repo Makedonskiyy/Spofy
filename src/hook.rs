@@ -5604,7 +5604,7 @@ static COOP_PEER_VEH_FLAGS: Mutex<Vec<(u32, u64, u16)>> = Mutex::new(Vec::new())
 static COOP_PEER_PARKED_DOOR_MASK: Mutex<Vec<(u32, u64, u8)>> = Mutex::new(Vec::new());
 static COOP_PEER_STANCE_RAG: Mutex<Vec<(u32, u8, bool, [f32; 3], u64, bool)>> = Mutex::new(Vec::new());
 static COOP_PEER_PREV_HP: Mutex<Vec<(u32, u64, f32)>> = Mutex::new(Vec::new());
-static COOP_PEER_LAST_SEAT: Mutex<Vec<(u32, u64, u64, i32)>> = Mutex::new(Vec::new());
+static COOP_PEER_LAST_SEAT: Mutex<Vec<(u32, u64, u64, i32, u64)>> = Mutex::new(Vec::new());
 static COOP_LAST_PORTAL_POS: Mutex<Vec<(u64, [f32; 3], i32)>> = Mutex::new(Vec::new());
 /// Per-peer last interior portal-warp tick `(peer_id, last_warp_tick)` enforcing `>= 30`-tick cooldown (`v4.2.6`).
 static COOP_PEER_PORTAL_WARP_TICK: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
@@ -80447,6 +80447,7 @@ static COOP_EXPLOSION_SCAN_SEEDED: AtomicBool = AtomicBool::new(false);
 static COOP_LOCAL_SEAT_CACHE: Mutex<(u64, i8, u64)> = Mutex::new((0, -1, 0));
 /// Delayed release queue `(spawn_key, release_after_tick)` holding world-sync vehicle pins for a 30-tick grace (`v4.2.6`).
 static COOP_WS_DEFERRED_PIN_RELEASES: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
+static NEXT_AMBIENT_SCAN_MS: AtomicU64 = AtomicU64::new(0);
 static COOP_HOST_PREVIOUS_WORLD_TICK: AtomicU64 = AtomicU64::new(0);
 
 /// World scans can skip over the exact 12th/24th frame, especially at high RTT.
@@ -80546,6 +80547,7 @@ fn clear_all_coop_runtime_caches(base: u64, rvas: &RvaTable, local_ped: u64) {
     if let Ok(mut wdp) = COOP_WS_DEFERRED_PIN_RELEASES.lock() {
         wdp.clear();
     }
+    NEXT_AMBIENT_SCAN_MS.store(0, Ordering::Relaxed);
     COOP_HOST_PREVIOUS_WORLD_TICK.store(0, Ordering::Relaxed);
     if let Ok(mut hl) = COOP_HOST_LAST_WS_VEH_IDS.lock() {
         hl.clear();
@@ -88171,7 +88173,8 @@ fn scan_local_active_explosions_for_coop(
         return;
     };
     let now = Instant::now();
-    let mut live_ptrs: Vec<u64> = Vec::with_capacity(32);
+    let mut slots = [0u64; 32];
+    let mut used = 0;
     for i in 0..32u64 {
         let Some(e_ptr) = reader.read::<u64>((arr_base + i * 8) as usize) else {
             break;
@@ -88183,21 +88186,24 @@ fn scan_local_active_explosions_for_coop(
             continue;
         };
         if active_timer.is_finite() && active_timer > 0.0 {
-            live_ptrs.push(e_ptr);
+            slots[used] = e_ptr;
+            used += 1;
         }
     }
+    let live_ptrs = &slots[..used];
     // Silent baseline seed on first scan after Co-Op start so pre-existing slots never trigger phantom audio!
     if !COOP_EXPLOSION_SCAN_SEEDED.swap(true, Ordering::AcqRel) {
         seen.clear();
-        for &e_ptr in &live_ptrs {
+        for &e_ptr in live_ptrs {
             seen.push((e_ptr, now));
         }
         return;
     }
     seen.retain(|&(p, seen_at)| {
-        live_ptrs.contains(&p) || now.saturating_duration_since(seen_at) < Duration::from_secs(8)
+        // The engine recycles the same 32 slots during a chain reaction.
+        live_ptrs.contains(&p) || now.saturating_duration_since(seen_at) < Duration::from_millis(150)
     });
-    for e_ptr in live_ptrs {
+    for &e_ptr in live_ptrs {
         if seen.iter().any(|&(p, _)| p == e_ptr) {
             continue;
         }
@@ -91636,6 +91642,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         }
     }
 
+    #[cfg(feature = "coop")]
+    let join_gen = crate::coop::current_session_gen();
     let mut actions = crate::coop::tick_network_and_peers(&local_frame);
     let tick_dt_s = clamp_coop_tick_dt_s(actions.tick_dt_s);
     // `v4.3.1` (`#1862` / `#1863` Bug #1): Suspend Co-Op entity/vehicle spawning, model streaming
@@ -93388,7 +93396,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             if p_ptr > 0x10000 {
                 let dead_p = p_ptr;
                 if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                    m.retain(|(id, _, _, _)| *id != peer.peer_id);
+                    m.retain(|(id, ..)| *id != peer.peer_id);
                 }
                 if let Ok(mut loco) = COOP_PEER_LOCO_STATE.try_lock() {
                     loco.retain(|e| e.peer_id != peer.peer_id);
@@ -93494,7 +93502,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         applied_wep = 0;
                         release_coop_ped_pin_for_peer(base, rvas, coop_peer_spawn_key(peer.peer_id));
                         if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                            m.retain(|(id, _, _, _)| *id != peer.peer_id);
+                            m.retain(|(id, ..)| *id != peer.peer_id);
                         }
                         if let Ok(mut loco) = COOP_PEER_LOCO_STATE.try_lock() {
                             loco.retain(|e| e.peer_id != peer.peer_id);
@@ -93907,7 +93915,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         p_ptr = fresh;
                         applied_wep = 0;
                         if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                            m.retain(|(id, _, _, _)| *id != peer.peer_id);
+                            m.retain(|(id, ..)| *id != peer.peer_id);
                         }
                         if let Ok(mut loco) = COOP_PEER_LOCO_STATE.try_lock() {
                             loco.retain(|e| e.peer_id != peer.peer_id);
@@ -93986,7 +93994,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 p_ptr = fresh;
                 applied_wep = 0;
                 if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                    m.retain(|(id, _, _, _)| *id != peer.peer_id);
+                    m.retain(|(id, ..)| *id != peer.peer_id);
                 }
                 if let Ok(mut loco) = COOP_PEER_LOCO_STATE.try_lock() {
                     loco.retain(|e| e.peer_id != peer.peer_id);
@@ -94318,9 +94326,10 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             let wrong_seat = seated_shared && cur_seat_in_shared >= 0 && cur_seat_in_shared != target_seat;
             let seat_cached = COOP_PEER_LAST_SEAT
                 .try_lock()
-                .map(|m| {
-                    m.iter().any(|&(id, pp, vp, s)| {
-                        id == peer.peer_id && pp == p_ptr && vp == shared_veh && s == target_seat
+                .map(|mut m| {
+                    m.iter_mut().any(|(id, pp, vp, s, last)| {
+                        *id == peer.peer_id && *pp == p_ptr && *vp == shared_veh && *s == target_seat
+                            && boarding::confirmed_recently(last, hook_monotonic_ms(), cur_seat_in_shared)
                     })
                 })
                 .unwrap_or(false);
@@ -94353,8 +94362,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         set_ko(p_ptr, 1);
                     }
                     if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                        m.retain(|(id, _, _, _)| *id != peer.peer_id);
-                        m.push((peer.peer_id, p_ptr, shared_veh, target_seat));
+                        m.retain(|(id, ..)| *id != peer.peer_id);
+                        m.push((peer.peer_id, p_ptr, shared_veh, target_seat, hook_monotonic_ms()));
                     }
                 } else if tick % 30 == 0 && rvas.fn_set_ped_can_be_knocked_off_vehicle != 0 {
                     let set_ko: extern "system" fn(u64, u32) = unsafe {
@@ -94405,7 +94414,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             } else {
                                 bs.retain(|(id, _, _, _, _)| *id != peer.peer_id);
                             }
-                        } else if should_use_natural_passenger_entry(sv_dist, sv_speed, 0) {
+                        } else if !seated_shared && peer.allow_natural_veh_boarding
+                            && should_use_natural_passenger_entry(sv_dist, sv_speed, 0)
+                        {
                             set_ped_config_flag(base, rvas, p_ptr, 41, false);
                             set_ped_config_flag(base, rvas, p_ptr, 223, false);
                             set_ped_config_flag(base, rvas, p_ptr, PCF_DISABLE_VEHICLE_TRANSITIONS, false);
@@ -94421,7 +94432,11 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         }
                     }
                 }
-                if !natural_entering {
+                // Aim/drive-by tasks interrupt the native entry animation.
+                if natural_entering {
+                    continue;
+                }
+                {
                     if let Ok(mut bs) = COOP_PEER_BOARDING_SINCE.try_lock() {
                         bs.retain(|(id, _, _, _, _)| *id != peer.peer_id);
                     }
@@ -94462,8 +94477,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             set_ko(p_ptr, 1);
                         }
                         if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                            m.retain(|(id, _, _, _)| *id != peer.peer_id);
-                            m.push((peer.peer_id, p_ptr, shared_veh, target_seat));
+                            m.retain(|(id, ..)| *id != peer.peer_id);
+                            m.push((peer.peer_id, p_ptr, shared_veh, target_seat, hook_monotonic_ms()));
                         }
                     }
                 }
@@ -95023,9 +95038,10 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 };
                 let seat_cached = COOP_PEER_LAST_SEAT
                     .try_lock()
-                    .map(|m| {
-                        m.iter().any(|&(id, pp, vp, s)| {
-                            id == peer.peer_id && pp == p_ptr && vp == v_ptr && s == target_seat
+                    .map(|mut m| {
+                        m.iter_mut().any(|(id, pp, vp, s, last)| {
+                            *id == peer.peer_id && *pp == p_ptr && *vp == v_ptr && *s == target_seat
+                                && boarding::confirmed_recently(last, hook_monotonic_ms(), actual_seat)
                         })
                     })
                     .unwrap_or(false);
@@ -95049,8 +95065,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                             set_ko(p_ptr, 1);
                         }
                         if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                            m.retain(|(id, _, _, _)| *id != peer.peer_id);
-                            m.push((peer.peer_id, p_ptr, v_ptr, target_seat));
+                            m.retain(|(id, ..)| *id != peer.peer_id);
+                            m.push((peer.peer_id, p_ptr, v_ptr, target_seat, hook_monotonic_ms()));
                         }
                     } else {
                         // Direct reliable seat-warp (`wsilentedits` fix + `P1-8` same-vehicle seat switch):
@@ -95105,8 +95121,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                                 set_ko(p_ptr, 1);
                             }
                             if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                                m.retain(|(id, _, _, _)| *id != peer.peer_id);
-                                m.push((peer.peer_id, p_ptr, v_ptr, target_seat));
+                                m.retain(|(id, ..)| *id != peer.peer_id);
+                                m.push((peer.peer_id, p_ptr, v_ptr, target_seat, hook_monotonic_ms()));
                             }
                         }
                     }
@@ -95315,7 +95331,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 wt.retain(|(id, _, _)| *id != peer.peer_id);
             }
             if let Ok(mut m) = COOP_PEER_LAST_SEAT.try_lock() {
-                m.retain(|(id, _, _, _)| *id != peer.peer_id);
+                m.retain(|(id, ..)| *id != peer.peer_id);
             }
             if let Ok(mut bs) = COOP_PEER_BOARDING_SINCE.try_lock() {
                 bs.retain(|(id, _, _, _, ent)| *id != peer.peer_id || !*ent);
@@ -95324,6 +95340,31 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             // `coop.rs` moved `spawned_veh_ptr -> peer.parked_veh_ptr` when the peer stepped out!
             // Keep `peer.parked_veh_ptr` alive, unlocked, and unfrozen in the world (NEVER despawn
             // it here!) — only detach `p_ptr` and clear the handle if the pool recycled it!
+            // A passenger never owns a parked vehicle. Use the actual shared
+            // cabin for the exit task and leave its driver and physics alone.
+            if peer.parked_veh_ptr <= 0x10000 && v_ptr <= 0x10000
+                && let Some(car) = read_ped_vehicle_ptr(base, rvas, p_ptr)
+                && trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, car)
+                && read_ped_seat_index_in_veh(base, rvas, car, p_ptr) > 0
+                && let Some((_, _, up, _)) = trainer::read_entity_basis_and_pos(car, rvas)
+                && let Some(speed) = read_entity_velocity_direct(base, rvas, car)
+                && is_vehicle_safe_for_natural_exit(up[2], speed[0].hypot(speed[1]).hypot(speed[2]), 1)
+                && let Ok(mut tasks) = COOP_PEER_BOARDING_SINCE.try_lock()
+            {
+                let ms = hook_monotonic_ms();
+                if let Some(t) = tasks.iter().find(|t| t.0 == peer.peer_id && t.1 == p_ptr && t.2 == car && !t.4) {
+                    if ms.saturating_sub(t.3) < 2800 { continue; }
+                } else if peer.allow_natural_veh_boarding {
+                    set_ped_config_flag(base, rvas, p_ptr, PCF_DISABLE_VEHICLE_TRANSITIONS, false);
+                    set_ped_config_flag(base, rvas, p_ptr, 368, false);
+                    set_ped_config_flag(base, rvas, p_ptr, 369, false);
+                    if try_task_leave_vehicle_natural(base, rvas, p_ptr, car) {
+                        tasks.retain(|t| t.0 != peer.peer_id);
+                        tasks.push((peer.peer_id, p_ptr, car, ms, false));
+                        continue;
+                    }
+                }
+            }
             let mut natural_exiting = false;
             if peer.parked_veh_ptr > 0x10000 {
                 if !trainer::is_entity_live_in_pool(
@@ -95347,13 +95388,13 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                                 .iter_mut()
                                 .find(|(id, pp, vp, _, ent)| *id == peer.peer_id && *pp == p_ptr && *vp == cur_seated_v && !*ent)
                             {
-                                if tick.saturating_sub(e.3) < 90 {
+                                if hook_monotonic_ms().saturating_sub(e.3) < 2800 {
                                     natural_exiting = true;
                                 }
                             } else if try_task_leave_vehicle_natural(base, rvas, p_ptr, cur_seated_v)
                             {
                                 bs.retain(|(id, _, _, _, _)| *id != peer.peer_id);
-                                bs.push((peer.peer_id, p_ptr, cur_seated_v, tick, false));
+                                bs.push((peer.peer_id, p_ptr, cur_seated_v, hook_monotonic_ms(), false));
                                 natural_exiting = true;
                             }
                         }
@@ -96124,7 +96165,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     };
     // `v4.3.0` Host 1:1 Doors (`CDoorSystem`) & Mission Objects (`CObject`) anchored around Host & all peers!
     let authority = crate::coop::is_world_sync_authority();
-    if authority && tick % 12 == 0 && (story_mission_now || crate::coop::is_story_coop_mode()
+    if authority && connected_peer_count > 0 && tick % 12 == 0 && (story_mission_now || crate::coop::is_story_coop_mode()
         || crate::coop::story_sync_enabled())
     {
         let mut all_anchors: Vec<[f32; 3]> = Vec::with_capacity(live_anchors.len() + 1);
@@ -96135,7 +96176,11 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         step_host_door_sync(base, rvas, &all_anchors, connected_peer_count, tick);
         step_host_mission_objects_sync(base, rvas, &all_anchors, tick);
     }
-    if authority && let Some(midpoint) = crate::coop::proximity_world_sync_midpoint(pos) {
+    if authority && connected_peer_count != 0
+        && (story_mission_now || hook_monotonic_ms() >= NEXT_AMBIENT_SCAN_MS.load(Ordering::Relaxed))
+        && let Some(midpoint) = crate::coop::proximity_world_sync_midpoint(pos)
+    {
+        let scan_start = Instant::now();
         let previous_scan = COOP_HOST_PREVIOUS_WORLD_TICK.swap(tick, Ordering::Relaxed);
         let mission_due = mission_snapshot_due(previous_scan, tick, 12);
         let heartbeat_due = mission_snapshot_due(previous_scan, tick, 24);
@@ -96628,6 +96673,9 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             let _ = crate::coop::send_story_seated_occupants(sseq, &seated_mission_occs);
         }
         let _ = crate::coop::submit_host_world_sync_prioritized(pos, &ws_vehs, &ws_ped_candidates);
+        let cost = scan_start.elapsed();
+        let delay = world_frame::scan_delay_ms(cost.as_micros(), tick_dt_s, connected_peer_count);
+        NEXT_AMBIENT_SCAN_MS.store(hook_monotonic_ms().saturating_add(delay.saturating_sub(cost.as_millis() as u64)), Ordering::Relaxed);
     }
 
     // Client-Side Proximity NPC & Traffic Sync reconciliation + continuous retry spawning for
@@ -97815,6 +97863,12 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 crate::coop::send_mission_veh_claim(*nid, seat_idx);
             }
         }
+    }
+    #[cfg(feature = "coop")]
+    if crate::coop::loading::visible() && !spawn_and_bridge_suspended {
+        let pending = COOP_WORLD_SYNC_ENTS.try_lock().map_or(true, |ws| ws.iter().any(|slot|
+            slot.ent_ptr <= 0x10000 && slot.model_hash != 0 && !slot.pending_dead));
+        crate::coop::loading::applied(join_gen, pending);
     }
 }
 
@@ -110199,11 +110253,12 @@ fn apply_guest_interior_pins(
             continue;
         };
         if cmd.pin {
-            set_req(proxy, 4, 4, 0);
+            // Never pin an interior we cannot track and release on disconnect.
             if !pinned.contains(&proxy) && pinned.len() < 32 {
+                set_req(proxy, 4, 4, 0);
                 pinned.push(proxy);
             }
-        } else {
+        } else if pinned.contains(&proxy) {
             if let Some(cur) = trainer::safe_read::<u8>((proxy + 4 + 0xb2) as usize) {
                 let _ = trainer::safe_write::<u8>((proxy + 4 + 0xb2) as usize, cur & !(1u8 << 4));
             }

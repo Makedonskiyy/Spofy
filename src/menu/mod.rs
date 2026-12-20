@@ -9190,6 +9190,16 @@ impl MenyooState {
         right_click: bool,
         wheel_delta: i32,
     ) {
+        #[cfg(feature = "coop")]
+        if crate::coop::loading::visible() {
+            self.panel.pointer = Some((cx, cy));
+            self.using_controller = false;
+            if right_click || (left_click && online_panel::cancel_join(crate::render::active_logical_canvas_w() as i32).hit((cx, cy))) {
+                crate::coop::loading::cancel();
+                self.dirty = true;
+            }
+            return;
+        }
         if !self.is_open || self.driver_focused() || !self.cfg.mouse_support {
             return;
         }
@@ -9507,6 +9517,10 @@ impl MenyooState {
 
     /// Periodic animation tick (rainbow fader, toast expiration, world poll, speedo/heading, auto-save).
     pub fn tick_animations(&mut self, now: Instant) {
+        #[cfg(feature = "coop")]
+        if crate::coop::loading::poll() && self.is_open {
+            self.close_menu();
+        }
         #[cfg(feature = "coop")]
         self.refresh_driver_prompt(now);
         self.sync_coop_host_empty_world();

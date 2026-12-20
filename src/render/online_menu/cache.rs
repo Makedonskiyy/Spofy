@@ -6,6 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 #[derive(Default)]
 pub(in crate::render) struct PanelCache {
     pub(super) key: Option<u64>,
+    pub(super) loading: bool,
     pub(super) notices: u64,
     pub(super) selection: Option<(usize, usize)>,
     mouse: Option<(i32, i32)>,

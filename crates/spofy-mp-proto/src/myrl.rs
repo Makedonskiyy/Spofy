@@ -157,6 +157,9 @@ pub const MAX_PUBLIC_ROOMS_LIST: usize = 16;
 /// Maximum UTF-8 byte length of a public room title (`24` bytes).
 pub const MAX_ROOM_NAME_BYTES: usize = 24;
 
+/// Public directory namespace. This tag separates listings, not identities or access rights.
+pub const SPOFY_DIRECTORY_PREFIX: &str = "SP1/";
+
 /// Maximum UTF-8 byte length of a public room host display name (`20` bytes).
 pub const MAX_HOST_NAME_BYTES: usize = 20;
 

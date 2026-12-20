@@ -1,6 +1,11 @@
 //! Shared logical geometry for the fullscreen Online tab and its pointer input.
 use super::*;
 
+#[cfg(feature = "coop")]
+pub(crate) fn cancel_join(width: i32) -> Rect {
+    Rect(width / 2 - 80, 728, 160, 50)
+}
+
 pub const QUICK: [Action; 4] = [
     Action::OpenTextPrompt(TextPromptKind::CoopPlayerName),
     Action::OpenTextPrompt(TextPromptKind::CoopLobbyName),
@@ -192,7 +197,7 @@ impl MenyooState {
         self.is_open && !self.driver_focused() && PAGES.contains(&self.current_sub)
     }
     pub fn overlay_aspect_safe(&self) -> bool {
-        self.cfg.aspect_safe_ui && !self.online_open()
+        self.cfg.aspect_safe_ui && !self.online_open() && !crate::coop::loading::visible()
     }
     pub fn online_quick_items(&self) -> Vec<MenuItem> {
         #[cfg(feature = "coop")]

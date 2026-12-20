@@ -579,3 +579,48 @@ fn export_online_menu() {
     r.set_surface_dims(1920, 1080, 1920);
     crate::i18n::set_language("en");
 }
+
+#[cfg(feature = "coop")]
+#[test]
+fn world_loading_is_opaque_and_partial_updates_match_a_fresh_frame() {
+    use crate::coop::loading::{Stage, View};
+    let _guard = crate::TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = state(tmp.path());
+    for (w, h, lang) in [(1920, 1080, "ru-RU"), (2560, 1080, "ru-RU"), (3840, 2160, "en-US")] {
+        s.panel.pointer = None;
+        s.cfg.language = lang.into();
+        let mut r = MenyooRenderer::new();
+        let lw = w * 1080 / h;
+        r.set_surface_dims(w, h, lw);
+        let mut view = View { stage: Stage::Connect, percent: 0, seconds: None, name: String::new(),
+            players: 0, max: 0, ping: None };
+        r.draw_loading(&s, &view);
+        assert!(r.canvas.pixels.iter().all(|p| p >> 24 == 255));
+        view = View { stage: Stage::Traffic, percent: 75, seconds: Some(5),
+            name: if w == 1920 { "NameSession".into() } else { "Длинное название".repeat(12) },
+            players: 2, max: 5, ping: Some(120) };
+        r.draw_loading(&s, &view);
+        let mut full = MenyooRenderer::new();
+        full.set_surface_dims(w, h, lw);
+        full.draw_loading(&s, &view);
+        assert!(full.canvas.pixels == r.canvas.pixels);
+        if std::env::var_os("SPOFY_EXPORT_WORLD").is_some() {
+            std::fs::create_dir_all("dist/online-menu").unwrap();
+            save(&r, w);
+        }
+        r.draw_loading(&s, &view);
+        assert!(r.last_upload_rects().is_empty());
+        let cancel = crate::menu::online_panel::cancel_join(lw as i32);
+        s.panel.pointer = Some((cancel.0 + 95, cancel.cy() + 10));
+        r.draw_loading(&s, &view);
+        assert_ne!(r.panel_cache.key, full.panel_cache.key);
+        assert!(r.panel_cache.scratch_bytes() > 0);
+        if w == 1920 && std::env::var_os("SPOFY_EXPORT_WORLD").is_some() {
+            save(&r, 1921);
+        }
+        s.panel.pointer = None;
+        r.draw_loading(&s, &view);
+        assert!(full.canvas.pixels == r.canvas.pixels);
+    }
+}

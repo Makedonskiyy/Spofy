@@ -3028,3 +3028,7 @@ pub fn submit_host_world_env_sync(
 ) -> bool {
     false
 }
+
+pub(crate) mod loading {
+    pub(crate) fn visible() -> bool { false }
+}

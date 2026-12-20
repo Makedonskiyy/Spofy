@@ -306,7 +306,11 @@ fn query_single_relay(label: &str, endpoint: &str) -> (RelayStatus, Vec<ServerEn
         Ok(raw_entries) => {
             let entries: Vec<ServerEntry> = raw_entries
                 .into_iter()
-                .map(|m| server_entry_from_master(m, label, endpoint, ping_ms))
+                .filter_map(|mut m| {
+                    let name = m.name.strip_prefix(spofy_mp_proto::SPOFY_DIRECTORY_PREFIX)?;
+                    m.name = name.to_owned();
+                    Some(server_entry_from_master(m, label, endpoint, ping_ms))
+                })
                 .collect();
             (
                 RelayStatus {

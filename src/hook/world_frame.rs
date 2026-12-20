@@ -1,6 +1,16 @@
 //! Bound optional world streaming work without pacing player input, vehicle claims or damage.
 use std::time::Duration;
 
+/// Rate-limit only optional ambient pool walks when the previous scan
+/// exceeded the frame budget. Player and mission updates use separate clocks.
+pub(super) fn scan_delay_ms(cost_us: u128, dt: f32, peers: usize) -> u64 {
+    match (cost_us, dt >= 0.024, peers) {
+        (3500.., _, _) | (1800.., true, _) => 160,
+        (1800.., _, _) | (900.., true, _) | (900.., _, 4..) => 125,
+        _ => 0,
+    }
+}
+
 pub(super) struct SpawnBudget {
     left: usize,
     by_kind: [usize; 2],
@@ -80,6 +90,18 @@ impl MotionClock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expensive_scans_back_off_for_two_to_five_players_and_recover() {
+        for peers in 1..=4 {
+            assert_eq!(scan_delay_ms(500, 0.016, peers), 0);
+            assert_eq!(scan_delay_ms(4000, 0.033, peers), 160);
+            assert_eq!(scan_delay_ms(1800, 0.016, peers), 125);
+            assert_eq!(scan_delay_ms(400, 0.016, peers), 0);
+        }
+        assert_eq!(scan_delay_ms(1000, 0.016, 4), 125);
+        assert_eq!(scan_delay_ms(1000, 0.016, 1), 0);
+    }
 
     #[test]
     fn budgets_count_unloaded_models_and_stop_after_expensive_calls() {

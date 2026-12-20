@@ -22,7 +22,7 @@ pub(super) struct Ramp {
 }
 
 impl MenyooRenderer {
-    fn line_text(
+    pub(super) fn line_text(
         &mut self,
         text: &str,
         x: i32,

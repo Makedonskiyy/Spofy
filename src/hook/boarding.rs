@@ -37,6 +37,17 @@ fn distance_speed(base: u64, rvas: &RvaTable, ped: u64, veh: u64) -> Option<(f32
     (d.is_finite() && speed.is_finite()).then_some((d, speed))
 }
 
+// The vehicle pointer can outlive the seat attachment. Only bridge brief
+// misses, and never extend the grace period on another failed read.
+pub(super) fn confirmed_recently(last: &mut u64, now: u64, actual: i32) -> bool {
+    if actual >= 0 {
+        *last = now;
+        true
+    } else {
+        now.saturating_sub(*last) <= 250
+    }
+}
+
 pub(super) fn seat_for(
     base: u64,
     rvas: &RvaTable,
@@ -258,6 +269,15 @@ pub(super) fn exchange(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lost_seat_attachment_does_not_stay_cached_forever() {
+        let mut last = 0;
+        assert!(confirmed_recently(&mut last, 700, 2));
+        assert!(confirmed_recently(&mut last, 920, -1));
+        assert!(!confirmed_recently(&mut last, 951, -1));
+        assert!(confirmed_recently(&mut last, 960, 1));
+    }
+
     #[test]
     fn every_layout_round_trips_without_aliasing_the_pilot() {
         for n in 1..=16 {

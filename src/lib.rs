@@ -436,7 +436,8 @@ pub fn wants_menu_pointer() -> bool {
 #[inline]
 fn sync_capture_flags(state: &MenyooState) {
     MENU_POINTER_ACTIVE.store(
-        state.is_open && state.cfg.mouse_support && !state.using_controller && !state.driver_focused(),
+        (state.is_open || coop::loading::visible()) && state.cfg.mouse_support
+            && !state.using_controller && !state.driver_focused(),
         Ordering::Relaxed,
     );
     let prompt_active = state.text_prompt.is_some();
@@ -4974,6 +4975,21 @@ fn poll_keyboard_now() {
     live_verify_keys::tick();
     poll_xinput_analog(true);
 
+    #[cfg(feature = "coop")]
+    if coop::loading::visible() {
+        if let Ok(mut rt) = runtime().try_lock() {
+            if key_down(0x1B) {
+                rt.timer.prev_esc_drop = true;
+                coop::loading::cancel();
+                rt.state.dirty = true;
+            } else {
+                poll_menu_pointer(&mut rt.state, hwnd);
+            }
+            sync_capture_flags(&rt.state);
+        }
+        return;
+    }
+
     let open_vk = BRIDGE.open_vk.load(Ordering::Relaxed) as i32;
     let open_raw = open_vk != 0 && key_down(open_vk);
     let open_alt = open_raw && key_down(0x12); // GH #156: Never fire Open/Reload on Alt+F4 or Alt+<open_vk>!
@@ -5785,7 +5801,7 @@ fn poll_keyboard_now() {
 
 // Online dialogs use the same swapchain/DPI mapping as normal menu rows.
 fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
-    if state.is_open && state.cfg.mouse_support {
+    if (state.is_open || coop::loading::visible()) && state.cfg.mouse_support {
         let lmb = key_down(0x01);
         let rmb = key_down(0x02);
         // Update the latch on release too, including while a modal owns keyboard input.
@@ -5808,7 +5824,7 @@ fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
                 hwnd
             }
         };
-        let online = state.online_open();
+        let online = state.online_open() || coop::loading::visible();
         let mut cursor = CURSORINFO {
             cbSize: std::mem::size_of::<CURSORINFO>() as u32,
             ..Default::default()
@@ -5846,7 +5862,7 @@ fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
                 PREV_MOUSE_CY.store(cy, Ordering::Relaxed);
             }
             if mouse_hover_should_dispatch(prev_cx, prev_cy, cx, cy, left_click, right_click, wheel)
-                || (online && !state.using_controller && state.panel.pointer != Some((cx, cy)))
+                || (online && (!state.using_controller || coop::loading::visible()) && state.panel.pointer != Some((cx, cy)))
             {
                 PREV_MOUSE_CX.store(cx, Ordering::Relaxed);
                 PREV_MOUSE_CY.store(cy, Ordering::Relaxed);
@@ -6017,6 +6033,17 @@ fn feed_gamepad_buttons_inner(buttons: u32, pad_connected: bool) -> bool {
     ensure_input_thread();
     const A: u32 = 0x4;
     const B: u32 = 0x8;
+    #[cfg(feature = "coop")]
+    if coop::loading::visible() {
+        let prev = BRIDGE.pad_buttons.swap(buttons, Ordering::AcqRel);
+        if buttons & !prev != 0 && let Ok(mut rt) = runtime().try_lock() {
+            rt.state.using_controller = true;
+        }
+        if buttons & !prev & B != 0 {
+            coop::loading::cancel();
+        }
+        return true;
+    }
     const X_BTN: u32 = 0x10;
     const Y_BTN: u32 = 0x20;
     const UP: u32 = 0x40;
@@ -7372,6 +7399,7 @@ pub fn has_overlay_to_draw() -> bool {
     }
     ensure_input_thread();
     BRIDGE.overlay_active.load(Ordering::Acquire)
+        || coop::loading::visible()
         || hook::timed_randomizer_hud_active()
         || menu::manual_trans_pad_hud_visible()
         || plugins::has_plugin_draw_cmds()
@@ -7479,7 +7507,8 @@ pub fn record_present_overlay(
     let scoreboard_now = coop_scoreboard_visible();
     let scoreboard_just_hid = PREV_COOP_SCOREBOARD_DRAWN.swap(scoreboard_now, Ordering::Relaxed)
         && !scoreboard_now;
-    let has_ext_draws = plugins::has_plugin_draw_cmds()
+    let loading = coop::loading::visible();
+    let has_ext_draws = loading || plugins::has_plugin_draw_cmds()
         || coop::should_draw_any_hud()
         || scoreboard_now;
     let had_ext_draws = PREV_PLUGIN_DRAWS.load(Ordering::Relaxed);
@@ -7503,8 +7532,8 @@ pub fn record_present_overlay(
     let canvas_resized = rt.renderer.set_surface_dims(target_w, target_h, logical_w);
     let need_gpu_upload = canvas_resized || gpu::surface_needs_upload_sized(device, target_w, target_h);
     let elapsed_ms = now.duration_since(rt.last_render).as_millis() as u64;
-    let online = rt.state.online_open();
-    let switch_page = online != rt.renderer.online_frame();
+    let online = loading || rt.state.online_open();
+    let switch_page = online != rt.renderer.online_frame() || loading != rt.renderer.loading_frame();
     if online && rt.state.panel.native_cursor && rt.state.cfg.mouse_support && !rt.state.using_controller {
         diagnostics::NATIVE_POINTER.add(1);
     }

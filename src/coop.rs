@@ -15,6 +15,7 @@
 pub(crate) mod handoff;
 mod routes;
 mod schedule;
+pub(crate) mod loading;
 mod transport;
 use std::io::{Read, Write};
 use std::net::{
@@ -134,7 +135,7 @@ pub use spofy_mp_proto::{
 use spofy_relay::RelayServerHandle;
 
 /// Compact LAN discovery beacon magic (`MYCB`).
-pub const LAN_BEACON_MAGIC: [u8; 4] = *b"MYCB";
+pub const LAN_BEACON_MAGIC: [u8; 4] = *b"SPB1";
 /// Exact LAN discovery beacon v1 base size (`48` bytes; v2 appends 4-byte per-NIC advertised IPv4 = `52` bytes).
 pub const LAN_BEACON_SIZE: usize = 48;
 const LAN_BEACON_V2_SIZE: usize = 52;
@@ -372,6 +373,11 @@ impl PublicLobbyEntry {
             version: entry.version.clone(),
             server_id: entry.server_id,
         }
+    }
+
+    fn spofy_only(mut self) -> Option<Self> {
+        self.name = self.name.strip_prefix(spofy_mp_proto::SPOFY_DIRECTORY_PREFIX)?.to_owned();
+        Some(self)
     }
 
     pub fn from_public_room(info: &PublicRoomInfo) -> Self {
@@ -1815,6 +1821,11 @@ struct CoopRuntime {
     net_jitter: AdaptiveJitterEstimator,
     last_beacon_tx: Option<Instant>,
     last_world_sync_tx: Option<Instant>,
+    last_keyframe: Option<Instant>,
+    keyframe_seq: u32,
+    baseline: loading::Baseline,
+    host_traffic: Option<bool>,
+    host_state_seen: bool,
     last_world_sync_rx: Option<Instant>,
     world_sync_active: bool,
     world_sync_had_entities: bool,
@@ -2004,6 +2015,11 @@ impl CoopRuntime {
             net_jitter: AdaptiveJitterEstimator::new(),
             last_beacon_tx: None,
             last_world_sync_tx: None,
+            last_keyframe: None,
+            keyframe_seq: 0,
+            baseline: loading::Baseline::EMPTY,
+            host_traffic: None,
+            host_state_seen: false,
             last_world_sync_rx: None,
             world_sync_active: false,
             world_sync_had_entities: false,
@@ -3945,7 +3961,7 @@ fn set_host_default_lobby_name(player_name: &str) {
 }
 
 fn apply_remote_room_meta(flags: u8, max_players: u8, name: &str) {
-    let trimmed = name.trim();
+    let trimmed = name.strip_prefix(spofy_mp_proto::SPOFY_DIRECTORY_PREFIX).unwrap_or(name).trim();
     if !trimmed.is_empty() {
         let mut clean = String::new();
         for ch in trimmed.chars() {
@@ -5386,6 +5402,9 @@ fn send_room_meta_locked(rt: &CoopRuntime, force_relay_forward: bool) {
             format!("{}'s Lobby", rt.player_name)
         };
     }
+    if !rt.room_code.is_zero() {
+        name.insert_str(0, spofy_mp_proto::SPOFY_DIRECTORY_PREFIX);
+    }
     let msg = RelayMessage::SetRoomMeta {
         room_code: rt.room_code,
         peer_id: rt.local_peer_id,
@@ -5567,6 +5586,7 @@ pub fn request_public_rooms_from(relay_addr: &str) -> Result<Vec<PublicLobbyEntr
     let mut recv_buf = [0u8; MAX_UDP_PAYLOAD + 64];
 
     let finalize_entries = |entries: Vec<PublicLobbyEntry>, src: SocketAddr| -> Vec<PublicLobbyEntry> {
+        let entries: Vec<_> = entries.into_iter().filter_map(PublicLobbyEntry::spofy_only).collect();
         let count = entries.len();
         let ded_count = entries.iter().filter(|e| e.is_dedicated).count();
         if let Ok(mut cache) = PUBLIC_ROOMS_CACHE.lock() {
@@ -8941,6 +8961,20 @@ pub fn send_story_mission_blips(seq: u32, blips: &[SyncedMissionBlip]) -> bool {
     sent
 }
 
+// Door updates are deltas. Preserve adjacent storefronts across packets
+// and late joins, evicting the oldest key only when the wire budget is full.
+fn merge_doors(current: &mut Vec<SyncedDoorEntry>, updates: &[SyncedDoorEntry]) {
+    for &door in updates {
+        if door.door_key == 0 || !door.pos.iter().all(|n| n.is_finite()) { continue; }
+        if let Some(i) = current.iter().position(|old| old.door_key == door.door_key) {
+            current.remove(i);
+        } else if current.len() >= STORY_MISSION_MAX_DOORS {
+            current.remove(0);
+        }
+        current.push(door);
+    }
+}
+
 /// `v4.3.0`: Host/Authority broadcasts up to 32 mission/world door lock & open-ratio entries (`STORY_DOOR_SYNC = 11`).
 pub fn send_story_door_sync(entries: &[SyncedDoorEntry]) -> bool {
     if !is_active() || !is_world_sync_authority() {
@@ -8950,7 +8984,7 @@ pub fn send_story_door_sync(entries: &[SyncedDoorEntry]) -> bool {
         return false;
     };
     let capped: Vec<SyncedDoorEntry> = entries.iter().take(STORY_MISSION_MAX_DOORS).copied().collect();
-    rt.host_cached_doors = Some(capped.clone());
+    merge_doors(rt.host_cached_doors.get_or_insert_with(Vec::new), &capped);
     rt.story_seq = rt.story_seq.wrapping_add(1);
     let encoded = StorySyncPacket {
         peer_id: rt.local_peer_id,
@@ -10059,8 +10093,13 @@ fn submit_host_world_sync_inner(
     let new_peer_entered = close_peer_ids
         .iter()
         .any(|id| !rt.ws_close_peers.contains(id));
-    if new_peer_entered {
+    let keyframe = new_peer_entered || rt.last_keyframe.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(3));
+    if keyframe {
+        rt.last_keyframe = Some(now);
+        rt.keyframe_seq = rt.keyframe_seq.wrapping_add(1);
         rt.ws_delta.reset();
+    }
+    if new_peer_entered {
         rt.ws_npc_combat_cache.clear();
         rt.ws_veh_damage_cache.clear();
     }
@@ -10068,7 +10107,7 @@ fn submit_host_world_sync_inner(
 
     let now_ms_u64 = coop_now_ms();
     let protected = collect_protected_world_sync_veh_positions(&rt, None, now, now_ms_u64);
-    let mut safe_vehs: Vec<WorldSyncEntity> = vehs
+    let safe_vehs: Vec<WorldSyncEntity> = vehs
         .iter()
         .copied()
         .filter(|v| {
@@ -10080,8 +10119,7 @@ fn submit_host_world_sync_inner(
                 )
         })
         .collect();
-    // Stage 2 (`v4.0.0`): Mission-flagged vehicles (`WORLD_ENT_FLAG_MISSION`) strictly sort FIRST!
-    safe_vehs.sort_by_key(|v| !v.is_mission());
+    // The delta filter sorts after merging duplicate IDs, before applying caps.
     let safe_peds_storage: Vec<WorldSyncEntity>;
     let eff_peds: &[WorldSyncEntity] = if mission_only_mode {
         safe_peds_storage = peds.iter().copied().filter(|p| p.is_mission()).collect();
@@ -10110,7 +10148,11 @@ fn submit_host_world_sync_inner(
     let mut sent_any = false;
     if let Some((delta_vehs, delta_peds)) = delta_opt {
         let chunks = encode_world_sync_chunks(rt.local_peer_id, &delta_vehs, &delta_peds);
-        for raw in chunks {
+        let count = chunks.len();
+        for (part, mut raw) in chunks.into_iter().enumerate() {
+            if keyframe {
+                loading::label(&mut raw, rt.keyframe_seq, part, count);
+            }
             for &addr in &close_direct_addrs {
                 if send_udp_locked(&rt, &raw, addr) {
                     COOP_TX_PACKETS.fetch_add(1, Ordering::Relaxed);
@@ -11174,7 +11216,7 @@ pub fn parse_coop_clipboard(raw: &str) -> (Option<String>, Option<String>) {
     (addr_out, dashed_or_labeled_code.or(bare_code_fallback))
 }
 
-/// Encodes a compact 48-byte `MYCB` UDP LAN discovery beacon.
+/// Encodes a compact 48-byte `SPB1` UDP LAN discovery beacon.
 pub fn encode_lan_beacon(
     peer_id: u32,
     port: u16,
@@ -12495,6 +12537,10 @@ fn reset_runtime_session_fields(rt: &mut CoopRuntime) {
     rt.net_jitter.reset();
     rt.last_beacon_tx = None;
     rt.last_world_sync_tx = None;
+    rt.last_keyframe = None;
+    rt.baseline = Default::default();
+    rt.host_state_seen = false;
+    rt.host_traffic = None;
     rt.last_world_sync_rx = None;
     rt.world_sync_active = false;
     COOP_WORLD_SYNC_ACTIVE.store(false, Ordering::Release);
@@ -13294,7 +13340,7 @@ pub fn start_join_smart_async(input: String, player_name: String) -> bool {
         return false;
     }
     crate::diagnostics::event("net.join_requested");
-    std::thread::spawn(move || {
+    loading::spawn(move || {
         let trimmed = input.trim();
         let (parsed_addr, parsed_code, inline_pw) = parse_coop_join_input(trimmed);
         if let Some(code) = parsed_code {
@@ -13308,13 +13354,12 @@ pub fn start_join_smart_async(input: String, player_name: String) -> bool {
                     inline_pw.as_deref().unwrap_or(""),
                     &uid,
                 ) {
-                    Ok(_) => push_async_toast(
+                    Ok(_) => loading::notify(
                         "Dedicated Server".to_owned(),
                         format!("Connected to {ded_name}!"),
                     ),
-                    Err(e) => push_async_toast("Dedicated Server".to_owned(), e),
+                    Err(e) => loading::notify("Dedicated Server".to_owned(), e),
                 }
-                COOP_CONNECTING.store(false, Ordering::Release);
                 return;
             }
             let relay_hint = parsed_addr.unwrap_or_default();
@@ -13324,45 +13369,44 @@ pub fn start_join_smart_async(input: String, player_name: String) -> bool {
                 inline_pw.as_deref(),
                 &player_name,
             ) {
-                Ok(joined_code) => push_async_toast(
+                Ok(joined_code) => loading::notify(
                     "Online Co-Op".to_owned(),
                     format!("Joined Session {joined_code}!"),
                 ),
-                Err(e) => push_async_toast("Online Co-Op".to_owned(), e),
+                Err(e) => loading::notify("Online Co-Op".to_owned(), e),
             }
         } else if let Some(addr) = parsed_addr {
             match join_lobby(&addr, &player_name) {
-                Ok(remote) => push_async_toast(
+                Ok(remote) => loading::notify(
                     "Online Co-Op".to_owned(),
                     format!("Joined {remote}!"),
                 ),
-                Err(e) => push_async_toast("Online Co-Op".to_owned(), e),
+                Err(e) => loading::notify("Online Co-Op".to_owned(), e),
             }
         } else if !trimmed.is_empty() && RoomCode::parse(trimmed).is_some() {
             if let Some((ded_addr, ded_name)) = find_cached_dedicated_addr_by_code(trimmed) {
                 let uid = active_auto_join_player_uid();
                 match join_dedicated_server(&ded_addr, &player_name, "", &uid) {
-                    Ok(_) => push_async_toast(
+                    Ok(_) => loading::notify(
                         "Dedicated Server".to_owned(),
                         format!("Connected to {ded_name}!"),
                     ),
-                    Err(e) => push_async_toast("Dedicated Server".to_owned(), e),
+                    Err(e) => loading::notify("Dedicated Server".to_owned(), e),
                 }
             } else {
                 match join_room_by_code_with_secret("", trimmed, None, &player_name) {
-                    Ok(joined_code) => push_async_toast(
+                    Ok(joined_code) => loading::notify(
                         "Online Co-Op".to_owned(),
                         format!("Joined Session {joined_code}!"),
                     ),
-                    Err(e) => push_async_toast("Online Co-Op".to_owned(), e),
+                    Err(e) => loading::notify("Online Co-Op".to_owned(), e),
                 }
             }
         } else {
             let msg = "Enter a 6-char Room Code (e.g. K7M-9P2), CODE:PASSWORD, or IP:Port.".to_owned();
             set_conn_error(Some(msg.clone()));
-            push_async_toast("Online Co-Op".to_owned(), msg);
+            loading::notify("Online Co-Op".to_owned(), msg);
         }
-        COOP_CONNECTING.store(false, Ordering::Release);
     });
     true
 }
@@ -13379,19 +13423,18 @@ pub fn start_join_by_password_async(
     if COOP_CONNECTING.swap(true, Ordering::AcqRel) {
         return false;
     }
-    std::thread::spawn(move || {
+    loading::spawn(move || {
         if let Some(code_ref) = explicit_code.as_deref()
             && let Some((ded_addr, ded_name)) = find_cached_dedicated_addr_by_code(code_ref)
         {
             let uid = active_auto_join_player_uid();
             match join_dedicated_server(&ded_addr, &player_name, &password, &uid) {
-                Ok(_) => push_async_toast(
+                Ok(_) => loading::notify(
                     "Dedicated Server".to_owned(),
                     format!("Connected to {ded_name}!"),
                 ),
-                Err(e) => push_async_toast("Dedicated Server".to_owned(), e),
+                Err(e) => loading::notify("Dedicated Server".to_owned(), e),
             }
-            COOP_CONNECTING.store(false, Ordering::Release);
             return;
         }
         let res = if password.trim().is_empty() && explicit_code.is_none() {
@@ -13400,13 +13443,12 @@ pub fn start_join_by_password_async(
             join_room_by_password("", &password, explicit_code.as_deref(), &player_name)
         };
         match res {
-            Ok(joined_code) => push_async_toast(
+            Ok(joined_code) => loading::notify(
                 "Online Co-Op".to_owned(),
                 format!("Joined Session {joined_code}!"),
             ),
-            Err(e) => push_async_toast("Online Co-Op".to_owned(), e),
+            Err(e) => loading::notify("Online Co-Op".to_owned(), e),
         }
-        COOP_CONNECTING.store(false, Ordering::Release);
     });
     true
 }
@@ -13444,15 +13486,14 @@ pub fn start_join_room_by_code_async(
     if COOP_CONNECTING.swap(true, Ordering::AcqRel) {
         return false;
     }
-    std::thread::spawn(move || {
+    loading::spawn(move || {
         match join_room_by_code(&relay_addr, &code_input, &player_name) {
-            Ok(code) => push_async_toast(
+            Ok(code) => loading::notify(
                 "Joined Room".to_owned(),
                 format!("Connected to room {code}!"),
             ),
-            Err(e) => push_async_toast("Join Room Failed".to_owned(), e),
+            Err(e) => loading::notify("Join Room Failed".to_owned(), e),
         }
-        COOP_CONNECTING.store(false, Ordering::Release);
     });
     true
 }
@@ -13462,15 +13503,14 @@ pub fn start_join_lobby_async(peer_addr: String, player_name: String) -> bool {
     if COOP_CONNECTING.swap(true, Ordering::AcqRel) {
         return false;
     }
-    std::thread::spawn(move || {
+    loading::spawn(move || {
         match join_lobby(&peer_addr, &player_name) {
-            Ok(remote) => push_async_toast(
+            Ok(remote) => loading::notify(
                 "Joined Lobby".to_owned(),
                 format!("Connected to {remote}!"),
             ),
-            Err(e) => push_async_toast("Join Lobby Failed".to_owned(), e),
+            Err(e) => loading::notify("Join Lobby Failed".to_owned(), e),
         }
-        COOP_CONNECTING.store(false, Ordering::Release);
     });
     true
 }
@@ -14101,6 +14141,7 @@ fn join_room_by_code_with_secret(
     let mut last_err: Option<String> = None;
 
     while Instant::now() < deadline {
+        loading::check()?;
         if !alt_probed
             && candidates.len() > 1
             && start_join.elapsed() >= Duration::from_millis(300)
@@ -14356,6 +14397,7 @@ fn join_room_by_code_with_secret(
     let keepalive_sock = sock.try_clone().ok();
     {
         let mut rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
+        loading::check()?;
         rt.mode = COOP_MODE_CLIENT;
         rt.local_peer_id = local_id;
         rt.host_peer_id = host_peer_id;
@@ -14414,6 +14456,7 @@ fn join_room_by_code_with_secret(
     COOP_MODE.store(COOP_MODE_CLIENT, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    loading::published()?;
     crate::diagnostics::event("net.session_active");
     if let Some(ks) = keepalive_sock {
         spawn_relay_keepalive_thread(ks, resolved, room_code, local_id);
@@ -14602,6 +14645,7 @@ pub fn join_lobby(peer_addr: &str, player_name: &str) -> Result<String, String> 
     let remote_str = resolved.to_string();
     {
         let mut rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
+        loading::check()?;
         rt.mode = COOP_MODE_CLIENT;
         rt.local_peer_id = local_id;
         rt.host_peer_id = 0;
@@ -14654,6 +14698,7 @@ pub fn join_lobby(peer_addr: &str, player_name: &str) -> Result<String, String> 
     COOP_MODE.store(COOP_MODE_CLIENT, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    loading::published()?;
     crate::diagnostics::event("net.session_active");
     tracing::info!("[COOP] Direct P2P Client joining {remote_str} (peer_id={local_id:#x})");
     Ok(remote_str)
@@ -14722,6 +14767,7 @@ pub fn join_dedicated_server(
     let mut rx_buf = [0u8; MAX_UDP_PAYLOAD + 64];
 
     while Instant::now() < deadline {
+        loading::check()?;
         match sock.recv_from(&mut rx_buf) {
             Ok((n, raw_src)) if n >= 6 => {
                 let src = canonicalize_socket_addr(raw_src);
@@ -14801,6 +14847,7 @@ pub fn join_dedicated_server(
     let remote_str = resolved.to_string();
     {
         let mut rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
+        loading::check()?;
         rt.mode = COOP_MODE_CLIENT;
         rt.local_peer_id = local_id;
         rt.host_peer_id = 0;
@@ -14884,6 +14931,7 @@ pub fn join_dedicated_server(
     COOP_MODE.store(COOP_MODE_CLIENT, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
     COOP_ACTIVE.store(true, Ordering::Release);
+    loading::published()?;
     crate::diagnostics::event("net.session_active");
     tracing::info!("[COOP] Connected to Dedicated Server {remote_str} (peer_id={local_id:#x})");
     Ok(remote_str)
@@ -14899,15 +14947,14 @@ pub fn start_join_dedicated_async(
     if COOP_CONNECTING.swap(true, Ordering::AcqRel) {
         return false;
     }
-    std::thread::spawn(move || {
+    loading::spawn(move || {
         match join_dedicated_server(&server_addr, &player_name, &password, &player_uid) {
-            Ok(remote) => push_async_toast(
+            Ok(remote) => loading::notify(
                 "Dedicated Server".to_owned(),
                 format!("Connected to {remote}!"),
             ),
-            Err(e) => push_async_toast("Dedicated Server".to_owned(), e),
+            Err(e) => loading::notify("Dedicated Server".to_owned(), e),
         }
-        COOP_CONNECTING.store(false, Ordering::Release);
     });
     true
 }
@@ -15170,7 +15217,7 @@ pub fn start_auto_join_request_async(req: AutoJoinRequest) -> bool {
         set_relay_addr(&trimmed_relay);
     }
 
-    std::thread::spawn(move || {
+    loading::spawn(move || {
         // `v4.2.9` (`P0-10`): If already in a lobby when the launcher triggers Join Running Game,
         // leave the current session, queue all remote proxy despawns, and force `world_sync_clear`
         // so zero old proxy peds/vehicles or synced traffic leak into the newly joined server!
@@ -15231,13 +15278,12 @@ pub fn start_auto_join_request_async(req: AutoJoinRequest) -> bool {
             other => Err(format!("unknown auto_join mode '{other}'")),
         };
         match res {
-            Ok(_) => push_async_toast(
+            Ok(_) => loading::notify(
                 "Spofy Online".to_owned(),
                 format!("Auto-joined {label}!"),
             ),
-            Err(e) => push_async_toast("Auto-Join Failed".to_owned(), e),
+            Err(e) => loading::notify("Auto-Join Failed".to_owned(), e),
         }
-        COOP_CONNECTING.store(false, Ordering::Release);
     });
     true
 }
@@ -15335,6 +15381,7 @@ pub fn leave_lobby() -> Vec<u64> {
     }
     COOP_ACTIVE.store(false, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
+    loading::disconnected();
     COOP_IS_DEDICATED.store(false, Ordering::Release);
     COOP_DEDICATED_WORLD_SYNC_AUTH.store(false, Ordering::Release);
     COOP_DEDICATED_IS_ADMIN.store(false, Ordering::Release);
@@ -16794,6 +16841,7 @@ fn teardown_runtime_for_disconnect_locked(
     crate::diagnostics::event("net.disconnect");
     COOP_ACTIVE.store(false, Ordering::Release);
     COOP_SESSION_GEN.fetch_add(1, Ordering::AcqRel);
+    loading::disconnected();
     COOP_IS_DEDICATED.store(false, Ordering::Release);
     COOP_DEDICATED_WORLD_SYNC_AUTH.store(false, Ordering::Release);
     COOP_DEDICATED_IS_ADMIN.store(false, Ordering::Release);
@@ -17192,6 +17240,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     //    so IPv6 traffic can never starve the paired IPv4 LAN/VPN socket and post-teleport bursts drain cleanly!
     #[derive(Clone, Copy, Default)]
     struct RxPacketExt {
+        chunk: Option<loading::Chunk>,
+        traffic: Option<bool>,
         damage_hit_seq: Option<u16>,
         world_npc_damage_seq: Option<u16>,
         cutscene_sync_ext: Option<(u32, [f32; 3], f32)>,
@@ -17199,6 +17249,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     }
     let extract_rx_ext = |raw: &[u8]| -> RxPacketExt {
         RxPacketExt {
+            chunk: loading::Chunk::read(raw),
+            traffic: loading::traffic(raw),
             damage_hit_seq: CoopEvent::peek_damage_hit_seq(raw),
             world_npc_damage_seq: CoopEvent::peek_world_npc_damage_seq(raw),
             cutscene_sync_ext: CoopEvent::peek_cutscene_sync_ext(raw),
@@ -17433,11 +17485,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                             Some((room_code, new_host_peer_id, prev_host_peer_id));
                                     }
                                 }
-                                RelayMessage::PublicRooms { rooms } => {
+                                RelayMessage::PublicRooms { rooms } if from_expected_ctrl => {
                                     if let Ok(mut cache) = PUBLIC_ROOMS_CACHE.try_lock() {
                                         *cache = rooms
                                             .iter()
                                             .map(PublicLobbyEntry::from_public_room)
+                                            .filter_map(PublicLobbyEntry::spofy_only)
                                             .collect();
                                     }
                                 }
@@ -17553,6 +17606,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         && new_host_id != rt.host_peer_id
     {
         rt.host_peer_id = new_host_id;
+        rt.baseline = Default::default();
+        rt.host_state_seen = false;
+        rt.last_keyframe = None;
         let new_host_name = if new_host_id == rt.local_peer_id {
             if rt.player_name.is_empty() {
                 "You".to_owned()
@@ -17978,8 +18034,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     }
                 }
                 // Client world time/weather sync + Host Friendly Fire sync + Auto-Teleport to Host on Join!
-                let is_host_sender = (pkt.flags & FLAG_IS_HOST) != 0
-                    || (rt.host_peer_id != 0 && pkt.peer_id == rt.host_peer_id);
+                let is_host_sender = (rt.host_peer_id != 0 && pkt.peer_id == rt.host_peer_id)
+                    || ((rt.host_peer_id == 0 || rt.is_dedicated_server) && pkt.flags & FLAG_IS_HOST != 0);
                 // `v4.2.8` (P0-9): On >16-slot Dedicated Servers (`world_sync_authority_id == 0`, so no peer
                 // carries `FLAG_IS_HOST`), every server-relayed `PKT_STATE` carries authoritative server
                 // `FLAG_FRIENDLY_FIRE` & `FLAG_FAIR_PLAY_NO_GODMODE` — apply them cleanly here too!
@@ -17999,6 +18055,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         rt.host_peer_id = pkt.peer_id;
                     }
                     if pkt.kind == PKT_STATE {
+                        rt.host_state_seen = true;
+                        rt.host_traffic = rx_ext.traffic;
                         let host_ff = (pkt.flags & FLAG_FRIENDLY_FIRE) != 0;
                         let prev_ff = COOP_HOST_FRIENDLY_FIRE.swap(host_ff, Ordering::AcqRel);
                         if prev_ff && !host_ff && !effective_friendly_fire() {
@@ -18105,7 +18163,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                             }
                         }
                     }
-                    if rt.pending_auto_tp_to_host
+                    if pkt.kind == PKT_STATE && !actions.cutscene_paused && rt.pending_auto_tp_to_host
                         && COOP_RIDING_PEER_ID.load(Ordering::Relaxed) == 0
                     {
                         let hpos = if (pkt.flags & FLAG_IN_VEHICLE) != 0 {
@@ -19170,19 +19228,19 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                 && dist3(e.0, *pos) <= 2.0
                                 && now_ms.saturating_sub(e.2) < 250
                         });
+                        // Retransmits must not extend the suppression window for a later blast.
+                        if dup || actions.incoming_explosions.len() >= 8 { continue; }
                         if rt.recent_remote_explosions.len() >= 24 {
                             rt.recent_remote_explosions.remove(0);
                         }
                         rt.recent_remote_explosions
                             .push((*pos, *explosion_tag, now_ms));
-                        if !dup && actions.incoming_explosions.len() < 8 {
-                            actions.incoming_explosions.push(IncomingExplosionCmd {
-                                peer_id: evt.peer_id,
-                                pos: *pos,
-                                explosion_tag: *explosion_tag,
-                                dmg_scale: *dmg_scale,
-                            });
-                        }
+                        actions.incoming_explosions.push(IncomingExplosionCmd {
+                            peer_id: evt.peer_id,
+                            pos: *pos,
+                            explosion_tag: *explosion_tag,
+                            dmg_scale: *dmg_scale,
+                        });
                         continue;
                     }
                     CoopEventKind::MissionObjective {
@@ -19576,7 +19634,15 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 actions.events.push(evt);
             }
             MycpPacket::WorldSync(ws) => {
-                if ws.host_peer_id != 0 && ws.host_peer_id != rt.local_peer_id {
+                if ws.host_peer_id != 0 && ws.host_peer_id != rt.local_peer_id
+                    && rt.mode == COOP_MODE_CLIENT
+                    && (rt.host_peer_id == 0 || ws.host_peer_id == rt.host_peer_id)
+                {
+                    if let Some(chunk) = rx_ext.chunk
+                        && (rt.host_peer_id != ws.host_peer_id || !rt.baseline.accept(chunk))
+                    {
+                        continue;
+                    }
                     // Merge & deduplicate `(is_veh, net_id)` across single or burst-coalesced delta
                     // WorldSync packets arriving in the same tick so duplicate traffic never spawns!
                     let merge_into = |target: &mut Vec<WorldSyncEntity>, incoming: Vec<WorldSyncEntity>| {
@@ -20104,7 +20170,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     }
                     StorySyncMsg::DoorSync { entries } => {
                         if sender_is_story_auth {
-                            actions.door_sync = Some(entries);
+                            merge_doors(actions.door_sync.get_or_insert_with(Vec::new), &entries);
                         }
                     }
                     StorySyncMsg::InteriorPin {
@@ -21012,9 +21078,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
 
     // 1c. Client proximity NPC & traffic sync (`PKT_WORLD_SYNC`) + >155m (or 350m in Story mission) / 3s zero-leak clear!
     let story_mission_active = story_sync_enabled() && rt.story.active;
-    let ws_receive_allowed =
-        !is_world_sync_authority() && (proximity_traffic_sync_enabled() || story_mission_active);
-    let ws_mission_only_rx = !proximity_traffic_sync_enabled() && story_mission_active;
+    let traffic = rt.host_traffic.unwrap_or_else(proximity_traffic_sync_enabled);
+    let ws_receive_allowed = !is_world_sync_authority() && (traffic || story_mission_active);
+    let ws_mission_only_rx = !traffic && story_mission_active;
     if ws_receive_allowed {
         if let Some((hid, mut ents)) = latest_world_sync {
             let max_despawn_m = if story_mission_active {
@@ -21567,10 +21633,15 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
             ext_action_flags: COOP_LOCAL_EXT_ACTION_FLAGS.load(Ordering::Relaxed) & EXT_ACT_MASK,
         }
         .encode();
+        let extended;
+        let pkt: &[u8] = if rt.mode == COOP_MODE_HOST {
+            extended = loading::host_state(&pkt, proximity_traffic_sync_enabled());
+            &extended
+        } else { &pkt };
         let mut sent_any = false;
         let mut relay_ids = Vec::new();
         if rt.peers.is_empty() {
-            sent_any = send_raw_to_all_locked(&rt, &pkt);
+            sent_any = send_raw_to_all_locked(&rt, pkt);
         } else {
             let mut direct_addrs: Vec<SocketAddr> = Vec::with_capacity(rt.peers.len());
             for peer in &mut rt.peers {
@@ -21583,12 +21654,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 }
             }
             for addr in direct_addrs {
-                if send_udp_locked(&rt, &pkt, addr) {
+                if send_udp_locked(&rt, pkt, addr) {
                     COOP_TX_PACKETS.fetch_add(1, Ordering::Relaxed);
                     sent_any = true;
                 }
             }
-            sent_any |= send_relay_subset(&rt, &pkt, &relay_ids);
+            sent_any |= send_relay_subset(&rt, pkt, &relay_ids);
         }
         if sent_any && rt.last_tx_probe.is_none() {
             rt.last_tx_probe = Some(now);
@@ -22344,6 +22415,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         COOP_NAMETAGS_DIRTY.store(true, Ordering::Release);
     }
 
+    loading::observe(&rt, local.pos, actions.cutscene_paused || actions.auto_teleport_pos.is_some());
     actions
 }
 
@@ -25994,7 +26066,7 @@ mod tests {
             peer_id: host_id,
             flags: ROOM_FLAG_PUBLIC | ROOM_FLAG_FRIENDLY_FIRE,
             max_players: 10,
-            name: "Midnight Drift Crew".into(),
+            name: "SP1/Midnight Drift Crew".into(),
         }
         .encode();
         host_sock.send_to(&set_meta, relay_sa).expect("send SetRoomMeta");
@@ -28007,22 +28079,14 @@ mod tests {
 
         let combined_invite = format!("{relay_str} {join_code}");
         assert!(start_join_smart_async(combined_invite, "SmartJoin".to_owned()));
-        let mut join_toasts = Vec::new();
         for _ in 0..80 {
-            let t = drain_async_toasts();
-            if !t.is_empty() {
-                join_toasts.extend(t);
-                break;
-            }
+            if !is_connecting() { break; }
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(
-            join_toasts
-                .iter()
-                .any(|(title, body)| title == "Online Co-Op" && body.contains(&join_code)),
-            "expected Smart Join toast containing {join_code}, got {:?}",
-            join_toasts
-        );
+        // A transport connection alone must not announce a ready world.
+        assert_eq!(status().room_code, join_code);
+        assert_eq!(loading::view().unwrap().stage, loading::Stage::Host);
+        assert!(drain_async_toasts().iter().all(|(_, body)| !body.contains("Joined Session")));
         assert_eq!(status().mode, COOP_MODE_CLIENT);
 
         let _ = leave_lobby();
@@ -30072,7 +30136,7 @@ mod tests {
                     max_players: 48,
                     game_port: 27025,
                     room_code: RoomCode::ZERO,
-                    name: "Community RP".into(),
+                    name: "SP1/Community RP".into(),
                     host_name: "Ops".into(),
                     description: "Persistent jobs & garages".into(),
                     tags: "rp,freeroam,lua".into(),
@@ -30761,7 +30825,7 @@ mod tests {
         };
         guest_sock.send_to(&claim.encode(), host_sa).unwrap();
         guest_sock.send_to(&vdmg.encode(), host_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(2);
         report_local_cutscene_ex(true, None);
         let h_act = tick_network_and_peers(&LocalCoopFrame {
             pos: [100.0, 200.0, 10.0],
@@ -30875,7 +30939,7 @@ mod tests {
         };
         fake_host.send_to(&sp_c1.encode(), c_sa).unwrap();
         fake_host.send_to(&sp_c0.encode(), c_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(25));
+        wait_for_datagrams(7);
 
         let g_act = tick_network_and_peers(&LocalCoopFrame {
             pos: [55.0, 60.0, 10.0],
@@ -31287,7 +31351,7 @@ mod tests {
         };
         fake_host.send_to(&host_zero_w.encode(), c_sa).unwrap();
         fake_host.send_to(&empty_clear.encode(), c_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(2);
         let a_grace = tick_network_and_peers(&LocalCoopFrame {
             wanted_level: 2,
             ..LocalCoopFrame::default()
@@ -31308,7 +31372,7 @@ mod tests {
             ..host_zero_w
         };
         fake_host.send_to(&host_five_w.encode(), c_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(1);
         let a_nw = tick_network_and_peers(&LocalCoopFrame {
             wanted_level: 0,
             ..LocalCoopFrame::default()
