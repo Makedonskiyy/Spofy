@@ -115,6 +115,15 @@ if (-not $OnlineOnly) {
                 & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (online proxy-dxgi) failed" }
                 Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\online\dxgi.dll" -Force
+                foreach ($edition in @('trainer', 'online')) {
+                    foreach ($loader in @('proxy-version', 'proxy-asi')) {
+                        $features = if ($edition -eq 'online') { "coop-standalone,$loader" } else { $loader }
+                        $file = if ($loader -eq 'proxy-asi') { 'Spofy.dll' } else { 'version.dll' }
+                        & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features $features --lib -- -C link-arg=/DEBUG:NONE
+                        if ($LASTEXITCODE -ne 0) { throw "cargo rustc ($features) failed" }
+                        Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\$edition\$file" -Force
+                    }
+                }
                 & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop,proxy-version --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (both proxy-version) failed" }
                 Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\both\version.dll" -Force

@@ -29210,13 +29210,16 @@ mod tests {
         ));
         s.text_prompt = None;
 
-        // Universal DX12 Mode (proxy mode without trainer hook) shows exact clean 7-row overlay menu!
-        if crate::is_proxy_mode() && !hook::is_installed() {
-            let uni_items = s.build_items();
-            assert_eq!(uni_items.len(), 7);
-            assert_eq!(uni_items[0].label, "Search");
-            assert_eq!(uni_items[1].label, "Favourites");
-        }
+        // Exercise the overlay branch even when the test process has no proxy.
+        let overlay = s.build_main_items(SubmenuId::MainMenu, true, false).unwrap();
+        assert_eq!(overlay.len(), 8);
+        assert_eq!(overlay[0].label, "Search");
+        assert_eq!(overlay[1].label, "Favourites");
+        assert!(matches!(overlay[2].action, Action::OpenSub(SubmenuId::Players)));
+        assert!(!overlay.iter().any(|it| matches!(
+            it.action,
+            Action::OpenSub(SubmenuId::PlayerOptions | SubmenuId::VehicleOptions | SubmenuId::CoopOnline)
+        )));
     }
 
     #[cfg(all(feature = "coop", not(feature = "coop-standalone")))]

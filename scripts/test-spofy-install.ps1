@@ -13,7 +13,8 @@ $params = @{ GameDir = $game; RunnerDir = $runner }
 function Get-Process { param($Name, $ErrorAction) if ($Name -contains $runningFixture) { return $true } }
 function Invoke-RestMethod {
     param($Uri, $TimeoutSec)
-    if ($Uri -cne 'https://api.github.com/repos/Makedonskiyy/Spofy/releases/latest') { throw 'Wrong repository' }
+    $endpoint = if ($requestedTag) { "tags/$requestedTag" } else { 'latest' }
+    if ($Uri -cne "https://api.github.com/repos/Makedonskiyy/Spofy/releases/$endpoint") { throw 'Wrong repository' }
     @{tag_name='v1.2.3'; assets=@(@{
         name=$archive
         digest="sha256:$fixtureHash"
@@ -41,7 +42,7 @@ try {
     if (Test-Path -LiteralPath $mods) { throw 'WhatIf touched mods' }
     $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
     try {
-        foreach ($name in @('bins/both/Spofy.dll','Spofy/languages/en-US.json',
+        foreach ($name in @('bins/both/Spofy.dll','bins/trainer/Spofy.dll','bins/online/Spofy.dll','Spofy/languages/en-US.json',
             'Spofy/languages/ru-RU.json','Spofy/plugins/extra.dll','../game.exe','dxgi.dll')) {
             $writer = [IO.StreamWriter]::new($zip.CreateEntry("Spofy-v1.2.3-Windows-x64/$name").Open())
             try { $writer.Write($name) } finally { $writer.Dispose() }
@@ -63,6 +64,23 @@ try {
         !(Test-Path -LiteralPath (Join-Path $mods 'Spofy\languages\en-US.json')) -or
         @(Get-ChildItem -LiteralPath $mods -Recurse -File).Count -ne 4 -or
         @(Get-ChildItem -LiteralPath $game -File).Count -ne 1) { throw 'Unexpected installation contents' }
+    foreach ($edition in @('Trainer','Online','Both')) {
+        $target = Join-Path $fixture $edition
+        $null = [IO.Directory]::CreateDirectory($target)
+        [IO.File]::WriteAllText((Join-Path $target 'vodka.exe'), 'fixture')
+        $requestedTag = 'v1.2.3'
+        & $install -GameDir $game -RunnerDir $target -Edition $edition -ReleaseTag $requestedTag
+        $expected = "bins/$($edition.ToLowerInvariant())/Spofy.dll"
+        if ([IO.File]::ReadAllText((Join-Path $target 'mods\Spofy.dll')) -cne $expected) { throw "Wrong edition: $edition" }
+    }
+    $params.RunnerDir = $secondTarget = Join-Path $fixture 'Wrong Tag'
+    $null = [IO.Directory]::CreateDirectory($secondTarget)
+    [IO.File]::WriteAllText((Join-Path $secondTarget 'vodka.exe'), 'fixture')
+    $params.ReleaseTag = $requestedTag = 'v1.2.4'
+    Assert-SpofyFailure 'Release tag mismatch'
+    $requestedTag = $null
+    $params.Remove('ReleaseTag')
+    $params.RunnerDir = $runner
     # Exercise the source path without a compiler or the real workspace.
     $source = Join-Path $fixture 'Source'
     $null = [IO.Directory]::CreateDirectory((Join-Path $source 'proxy'))

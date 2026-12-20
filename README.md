@@ -14,7 +14,9 @@
 
 Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Auto VI on Windows. Create a private multiplayer lobby, invite friends by code and explore the world together.
 
-**[Installation guide](docs/INSTALL.md)** &nbsp; / &nbsp; [Play online with friends](#how-to-play-gta-6-online-with-friends) &nbsp; / &nbsp; [Troubleshooting](#troubleshooting) &nbsp; / &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
+> **Compatibility** — Public builds do not include an active game map. Without compatible game integration you get the overlay only. Spawning, player actions and shared-world co-op are unavailable in that mode, including with Both. Check the status in the main menu before trying to join.
+
+**[Spofy Docs](https://makedonskiyy.github.io/Spofy-Docs/)** &nbsp; / &nbsp; **[Installation guide](docs/INSTALL.md)** &nbsp; / &nbsp; [Play online with friends](#how-to-play-gta-6-online-with-friends) &nbsp; / &nbsp; [Troubleshooting](#troubleshooting) &nbsp; / &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
 
 </div>
 
@@ -55,6 +57,8 @@ Paste this into an agent that has access to your PC. You can enter custom paths 
 ```text
 Install Spofy Trainer + Online using this guide:
 https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
+Offer actual stable release tags and ask me to choose Both, Trainer or Online.
+Use an interactive choice menu or numbered CLI prompts. Explain overlay-only limitations.
 Ask which runner I use and where it and the game are installed.
 Ask permission before searching my PC. Verify DLL support in mods.
 If no release is available, ask before installing tools or building locally.

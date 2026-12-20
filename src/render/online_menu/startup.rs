@@ -148,6 +148,20 @@ impl MenyooRenderer {
         let line = match page {
             Page::Download => download,
             Page::Restart => restart,
+            _ if crate::is_proxy_mode() && !crate::hook::is_installed() => {
+                match s.cfg.language.split('-').next().unwrap_or("") {
+                    "ru" => "Только оверлей. Нет связи с игрой",
+                    "fr" => "Interface seule. Jeu non connecté",
+                    "de" => "Nur Overlay. Spiel nicht verbunden",
+                    "es" => "Solo interfaz. Juego sin conexión",
+                    "pt" => "Só interface. Jogo desconectado",
+                    "it" => "Solo interfaccia. Gioco scollegato",
+                    "tr" => "Yalnızca arayüz. Oyun bağlı değil",
+                    "zh" if s.cfg.language.ends_with("TW") => "僅顯示介面，尚未連接遊戲",
+                    "zh" => "仅显示界面，尚未连接游戏",
+                    _ => "Overlay only. Game not connected",
+                }
+            }
             _ => LABEL,
         };
         let alert = if page == Page::Error {
@@ -157,6 +171,7 @@ impl MenyooRenderer {
         };
         let width = (self.text.measure(&title, BOLD, 23, true).0 + 56)
             .max(self.text.measure(alert, REG, 14, false).0 + 76)
+            .max(self.text.measure(line, REG, 17, false).0 + 52)
             .max(306)
             .min(w - 36);
         let height = if offer { 144 } else { 100 };

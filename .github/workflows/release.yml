@@ -79,6 +79,10 @@ jobs:
           - {job: combined, features: 'coop,proxy-dxgi', file: both/dxgi.dll}
           - {job: version, features: 'coop,proxy-version', file: both/version.dll}
           - {job: mods, features: 'coop,proxy-asi', file: both/Spofy.dll}
+          - {job: trainer-mods, features: proxy-asi, file: trainer/Spofy.dll}
+          - {job: online-mods, features: 'coop-standalone,proxy-asi', file: online/Spofy.dll}
+          - {job: trainer-version, features: proxy-version, file: trainer/version.dll}
+          - {job: online-version, features: 'coop-standalone,proxy-version', file: online/version.dll}
           - {job: tools}
           - {job: hosting}
     steps:
@@ -189,17 +193,16 @@ jobs:
                       names.add(data[soff:end].decode('ascii', errors='replace'))
               return names
 
-          dxgi_exp = read_pe_exports('target/release/variants/both/dxgi.dll')
-          ver_exp = read_pe_exports('target/release/variants/both/version.dll')
-          asi_exp = read_pe_exports('target/release/variants/both/Spofy.dll')
-
-          assert 'CreateDXGIFactory1' in dxgi_exp and 'GetFileVersionInfoW' not in dxgi_exp, f'dxgi.dll bad exports: {dxgi_exp}'
-          assert 'GetFileVersionInfoW' in ver_exp and 'CreateDXGIFactory1' not in ver_exp, f'version.dll bad exports: {ver_exp}'
-          assert 'CreateDXGIFactory1' not in asi_exp and 'GetFileVersionInfoW' not in asi_exp, f'Spofy.dll bad exports: {asi_exp}'
-          print(f'PE EXPORTS VERIFIED: dxgi={len(dxgi_exp)}, version={len(ver_exp)}, asi={len(asi_exp)}')
+          for edition in ('trainer', 'online', 'both'):
+              for dll in ('Spofy.dll', 'dxgi.dll', 'version.dll'):
+                  path = f'target/release/variants/{edition}/{dll}'
+                  exports = read_pe_exports(path)
+                  assert ('CreateDXGIFactory1' in exports) == (dll == 'dxgi.dll'), path
+                  assert ('GetFileVersionInfoW' in exports) == (dll == 'version.dll'), path
+                  print(f'PE exports verified: {path}')
           '@ | python -
 
-      - name: Test all five DLLs with the packaged updater
+      - name: Test all nine DLLs with the packaged updater
         shell: pwsh
         run: |
           $env:SPOFY_RELEASE_ZIP = (Resolve-Path "release-dist/Spofy-$env:RELEASE_TAG-Windows-x64.zip").Path
@@ -440,7 +443,11 @@ jobs:
           cat > ../notes.md <<EOF
           **[Download Trainer + Online for Windows x64]($url/releases/download/$TAG/Spofy-$TAG-Windows-x64.zip)**
 
-          Extract the full ZIP and run Install-Spofy.cmd. Existing clients can choose **Install** in Spofy and restart the game.
+          **Compatibility warning** — No active game map is included. Without compatible game integration, Spofy runs in overlay mode. Vehicle spawning, player cheats and shared-world gameplay are unavailable. Installing Both does not unlock these features. Check compatibility before updating.
+
+          Choose **Trainer**, **Online** or **Both** in Install-Spofy.cmd. The full ZIP includes each edition for mods, DXGI and version loaders. The agent can also install a specific stable tag. Existing clients can choose **Install** and restart.
+
+          [Spofy Docs](https://makedonskiyy.github.io/Spofy-Docs/) / [Agent guide]($url/blob/$TAG/skills/install-spofy/SKILL.md)
 
           [Installation guides]($url/blob/$TAG/README.md#installation) / [Standalone Online and dedicated servers]($url/blob/$TAG/docs/DEDICATED_SERVERS.md) / [Relay hosting]($url/blob/$TAG/docs/RELAY_HOSTING.md)
 

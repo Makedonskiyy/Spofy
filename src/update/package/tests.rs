@@ -191,7 +191,11 @@ fn verify_release_update() -> Result<()> {
         ("both", "dxgi.dll"),
         ("both", "version.dll"),
         ("trainer", "dxgi.dll"),
+        ("trainer", "Spofy.dll"),
+        ("trainer", "version.dll"),
         ("online", "dxgi.dll"),
+        ("online", "Spofy.dll"),
+        ("online", "version.dll"),
     ] {
         let dir = tempfile::tempdir()?;
         let target = dir.path().join(dll);

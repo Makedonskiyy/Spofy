@@ -4,6 +4,10 @@
 
 # 如何在 Windows 上安裝 Spofy，與好友連線玩 GTA 6
 
+> 公開壓縮檔不含有效的遊戲位址對應表。未連接遊戲時只能使用介面，無法產生載具、使用玩家功能或連線遊玩。
+>
+> `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
+
 Spofy 是《俠盜獵車手 VI》（Grand Theft Auto VI）的非官方模組，提供遊戲修改器與多人連線合作功能。本指南說明如何安裝模組、建立私人房間，並透過簡短的邀請碼邀請好友加入。
 
 **[下載 Windows x64 版本](https://github.com/Makedonskiyy/Spofy/releases/latest)** 你需要 Windows x64、遊戲檔案和獨立的啟動器。安裝程式只會讀取遊戲目錄，並將模組寫入啟動器的 `mods` 資料夾。
@@ -21,6 +25,7 @@ Spofy 是《俠盜獵車手 VI》（Grand Theft Auto VI）的非官方模組，�
 ## 使用 AI 助理安裝
 
 ```text
+請用按鈕或編號清單讓我選擇穩定版本及功能包（Both、Trainer 或 Online）。
 請依下方指南安裝 Spofy。先詢問啟動器名稱、版本，以及遊戲和啟動器的路徑。搜尋電腦、安裝工具或編譯之前，請先取得我的同意。確認啟動器支援載入 x64 DLL。
 https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
 ```
@@ -43,6 +48,8 @@ cd Spofy
 ```powershell
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
+    Edition   = 'Both'  # Both | Trainer | Online
+    ReleaseTag = 'latest'  # latest | v4.6.0
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

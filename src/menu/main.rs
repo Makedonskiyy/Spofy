@@ -4,12 +4,22 @@ use super::*;
 
 impl MenyooState {
     pub(super) fn build_main_items(&self, sub: SubmenuId, _proxy: bool, has_trainer: bool) -> Option<Vec<MenuItem>> {
-        let _ = has_trainer;
+        let integration_status = || {
+            let (title, detail) = if self.cfg.language.starts_with("ru") {
+                ("Только оверлей", "Нет связи с игрой. Функции игрока, транспорта и совместная игра недоступны.")
+            } else {
+                ("Overlay only", "Game integration unavailable. Player actions, vehicle spawning and shared play are offline.")
+            };
+            MenuItem::submenu(title, SubmenuId::Players, detail, true)
+        };
         let mut items = Vec::with_capacity(24);
         match sub {
             SubmenuId::MainMenu => {
                 #[cfg(feature = "coop-standalone")]
                 {
+                    if !has_trainer {
+                        items.push(integration_status());
+                    }
                     items.push(MenuItem::submenu(
                         "Online",
                         SubmenuId::CoopOnline,
@@ -174,6 +184,7 @@ impl MenyooState {
                         "Quick-jump list of your pinned options (saved to MenuFavourites.tsv)!",
                         true,
                     ));
+                    items.push(integration_status());
                     items.push(MenuItem::submenu(
                         "Camera",
                         SubmenuId::CameraVisuals,

@@ -73,8 +73,7 @@ fn package(value: &Value, version: &str, client: Client) -> Option<Package> {
     let target = crate::names::current_module_path()?;
     let name = target.file_name()?.to_str()?;
     // Wine/Proton also loads a PE proxy. Linux server and relay archives are never client assets.
-    if (super::ROLE != "both" && client.dll != "dxgi.dll")
-        || !cfg!(target_arch = "x86_64")
+    if !cfg!(target_arch = "x86_64")
         || !matches!(client.dll, "Spofy.dll" | "dxgi.dll" | "version.dll")
         || !(name.eq_ignore_ascii_case(client.dll)
             || (client.dll == "Spofy.dll" && name.eq_ignore_ascii_case("Spofy.asi")))

@@ -4,6 +4,10 @@
 
 # PC’de arkadaşlarla GTA 6 oynamak için Spofy kurulumu
 
+> Genel ZIP etkin bir adres haritası içermez. Oyun bağlantısı olmadan yalnızca arayüz çalışır. Araç oluşturma, oyuncu işlemleri ve birlikte oynama kullanılamaz.
+>
+> `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
+
 Spofy, Grand Theft Auto VI için oyun içi ayarlar ve çevrimiçi eşli oyun sunan resmî olmayan bir moddur. Bu rehberde modu Windows’a kurmayı, özel bir oturum oluşturmayı ve kısa bir kodla arkadaşlarını davet etmeyi öğrenebilirsin.
 
 **[Windows x64 sürümünü indir](https://github.com/Makedonskiyy/Spofy/releases/latest)** Windows x64, oyun dosyaları ve ayrı bir başlatıcı gerekir. Yükleyici oyun klasörünü yalnızca okur ve modu başlatıcının `mods` klasörüne kurar.
@@ -21,6 +25,7 @@ Spofy, Grand Theft Auto VI için oyun içi ayarlar ve çevrimiçi eşli oyun sun
 ## Yapay zekâ aracısıyla kurulum
 
 ```text
+Kararlı sürümü ve paketi (Both, Trainer veya Online) düğmelerle ya da numaralı listeyle seçmemi iste.
 Bu kılavuza göre Spofy’ı kur. Başlatıcının adını, sürümünü ve her iki klasörün yolunu sor. Bilgisayarımda arama yapmadan, araç yüklemeden veya derlemeden önce izin iste. x64 DLL desteğini doğrula.
 https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
 ```
@@ -43,6 +48,8 @@ cd Spofy
 ```powershell
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
+    Edition   = 'Both'  # Both | Trainer | Online
+    ReleaseTag = 'latest'  # latest | v4.6.0
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

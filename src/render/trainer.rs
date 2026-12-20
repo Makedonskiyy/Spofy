@@ -219,7 +219,16 @@ impl MenyooRenderer {
             );
             if main {
                 let bh = h * 30 / 100;
-                let bw = bh * 3 + bh / 2;
+                let badge = if crate::is_proxy_mode() && !crate::hook::is_installed() {
+                    "OVERLAY"
+                } else if cfg!(feature = "coop-standalone") {
+                    "ONLINE"
+                } else if cfg!(feature = "coop") {
+                    "TRAINER + ONLINE"
+                } else {
+                    "TRAINER"
+                };
+                let bw = self.text.measure(badge, BOLD, bh * 55 / 100, true).0 + bh;
                 let bx = text_x + self.text.measure(&name, cfg.font_title, size, true).0 + 12;
                 if bx + bw <= end {
                     self.canvas.fill_rounded_rect(
@@ -231,7 +240,7 @@ impl MenyooRenderer {
                         Rgba::new(36, 65, 91, 255),
                     );
                     self.line_text(
-                        "TRAINER",
+                        badge,
                         bx,
                         cy,
                         bw,

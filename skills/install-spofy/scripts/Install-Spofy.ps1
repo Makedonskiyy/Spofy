@@ -5,6 +5,8 @@ param(
     [Parameter(Mandatory)][string]$RunnerDir,
     [string]$RunnerExe = 'vodka.exe',
     [switch]$ConfirmModsSupport,
+    [ValidateSet('Both','Trainer','Online')][string]$Edition = 'Both',
+    [ValidatePattern('^(latest|v[0-9]+[.][0-9]+[.][0-9]+)$')][string]$ReleaseTag = 'latest',
     [switch]$BuildFromSource,
     [string]$SourceRoot = (Join-Path $PSScriptRoot '..\..\..')
 )
@@ -12,6 +14,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $project = 'Makedonskiyy/Spofy'
+$mode = $Edition.ToLowerInvariant()
+if ($BuildFromSource -and $PSBoundParameters.ContainsKey('ReleaseTag')) {
+    throw 'Select either a release tag or a local source build.'
+}
+if ($ReleaseTag -cnotmatch '^(latest|v[0-9]+[.][0-9]+[.][0-9]+)\z') { throw 'Invalid release tag.' }
 
 function Resolve-SpofyDirectory([string]$Path) {
     $dir = Get-Item -LiteralPath $Path -Force
@@ -51,16 +58,18 @@ function Assert-SpofyTarget {
 }
 
 function Get-SpofyPackage([string]$Stage) {
+    $endpoint = if ($ReleaseTag -eq 'latest') { 'latest' } else { "tags/$ReleaseTag" }
     try {
-        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$project/releases/latest" -TimeoutSec 30
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$project/releases/$endpoint" -TimeoutSec 30
     } catch {
         if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
-            throw 'No stable Spofy release available. No files installed.'
+            throw "Stable Spofy release $ReleaseTag unavailable. No files installed."
         }
         throw
     }
     $tag = $release.tag_name
     if ($release.draft -or $release.prerelease -or $tag -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Unexpected release.' }
+    if ($ReleaseTag -ne 'latest' -and $ReleaseTag -cne $tag) { throw 'Release tag mismatch.' }
     $root = "Spofy-$tag-Windows-x64"
     $asset = @($release.assets | Where-Object { $_.name -ceq "$root.zip" })
     $url = "https://github.com/$project/releases/download/$tag/$root.zip"
@@ -76,7 +85,7 @@ function Get-SpofyPackage([string]$Stage) {
     try {
         # Only extract the mods build and translations. Never use an archive path as a destination.
         foreach ($entry in $zip.Entries) {
-            if ($entry.FullName -ceq "$root/bins/both/Spofy.dll") {
+            if ($entry.FullName -ceq "$root/bins/$mode/Spofy.dll") {
                 $name = 'Spofy.dll'
                 $limit = 128MB
             } elseif ($entry.FullName -cmatch ("^" + [regex]::Escape($root) + '/Spofy/languages/([a-z]{2}-[A-Z]{2}\.json)$')) {
@@ -87,7 +96,10 @@ function Get-SpofyPackage([string]$Stage) {
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $Stage $name), $false)
         }
     } finally { $zip.Dispose() }
-    Write-Host "Spofy $tag | $($asset[0].digest)"
+    if (!(Test-Path -LiteralPath (Join-Path $Stage 'Spofy.dll') -PathType Leaf)) {
+        throw "$tag has no $mode build for mods. Select another edition or release."
+    }
+    Write-Host "Spofy $tag ($mode) | $($asset[0].digest)"
 }
 
 function Build-SpofyPackage([string]$Stage) {
@@ -96,7 +108,12 @@ function Build-SpofyPackage([string]$Stage) {
     $target = Join-Path $root 'target\spofy-runner'
     Push-Location -LiteralPath $root
     try {
-        & cargo build --release --target x86_64-pc-windows-msvc --target-dir $target -p spofy-trainer-proxy --no-default-features --features 'coop,proxy-asi' --lib
+        $features = switch ($mode) {
+            'trainer' { 'proxy-asi' }
+            'online' { 'coop-standalone,proxy-asi' }
+            'both' { 'coop,proxy-asi' }
+        }
+        & cargo build --release --target x86_64-pc-windows-msvc --target-dir $target -p spofy-trainer-proxy --no-default-features --features $features --lib
         if ($LASTEXITCODE -ne 0) { throw 'Spofy build failed.' }
         Copy-Item -LiteralPath (Join-Path $target 'x86_64-pc-windows-msvc\release\dxgi.dll') -Destination (Join-Path $Stage 'Spofy.dll')
         Get-ChildItem -LiteralPath 'config\languages' -File -Filter '*.json' | Copy-Item -Destination $Stage
@@ -121,7 +138,8 @@ $stuff = Join-Path $mods 'Spofy'
 $languages = Join-Path $stuff 'languages'
 $dll = Join-Path $mods 'Spofy.dll'
 Assert-SpofyTarget
-$action = if ($BuildFromSource) { 'Build Spofy from source and install' } else { 'Fetch verified Spofy release and install' }
+Write-Warning 'No game map is bundled. Without compatible game integration, only the overlay works. Player actions, vehicle spawning and shared-world play are unavailable.'
+$action = if ($BuildFromSource) { "Build Spofy ($mode) from source and install" } else { "Install verified Spofy $ReleaseTag ($mode)" }
 if (!$PSCmdlet.ShouldProcess($dll, $action)) { return }
 
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('Spofy-' + [guid]::NewGuid().ToString('N'))
@@ -161,7 +179,7 @@ try {
         [IO.File]::Move($pending, $dll)
     } finally { if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending } }
     if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -ne $hash) { throw 'Installed file verification failed.' }
-    Write-Output "Installed Spofy | $dll | SHA256 $hash"
+    Write-Output "Installed Spofy ($mode) | $dll | SHA256 $hash"
 } finally {
     # The stage only contains files created by this invocation.
     Get-ChildItem -LiteralPath $stage -File | Remove-Item

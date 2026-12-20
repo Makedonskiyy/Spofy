@@ -4,6 +4,10 @@
 
 # Install Spofy for GTA 6 on Windows
 
+> The public ZIP has no active game map. Without game integration only the overlay works. Spawning, player actions and co-op are unavailable.
+>
+> `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
+
 Spofy is an unofficial GTA 6 trainer and online co-op mod for Grand Theft Auto VI. Use this guide to set up a private multiplayer session and invite friends with a short code.
 
 **[Download the Windows x64 release](https://github.com/Makedonskiyy/Spofy/releases/latest)** Use Windows x64, your own game files and a separate runner. The game folder is read only during setup. The mod goes into the runner’s `mods` folder.
@@ -21,6 +25,7 @@ Spofy is an unofficial GTA 6 trainer and online co-op mod for Grand Theft Auto V
 ## Install with an agent
 
 ```text
+Ask me to choose a stable release tag and edition (Both, Trainer or Online) using buttons or numbered choices.
 Install Spofy using the guide below. Ask which runner and version I use, and for both paths. Ask before searching my PC, installing tools or compiling. Verify x64 DLL support.
 https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
 ```
@@ -43,6 +48,8 @@ cd Spofy
 ```powershell
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
+    Edition   = 'Both'  # Both | Trainer | Online
+    ReleaseTag = 'latest'  # latest | v4.6.0
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }
