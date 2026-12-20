@@ -318,7 +318,12 @@ impl MenyooState {
                         .map(|(lbl, _)| *lbl)
                         .unwrap_or("All Vehicles");
                     let search_lbl = if self.vehicle_search.is_empty() {
-                        format!("Search in {folder_lbl}...")
+                        let search = crate::i18n::tr("Search");
+                        if search == "Search" {
+                            format!("Search in {folder_lbl}...")
+                        } else {
+                            format!("{} — {}", search, crate::i18n::tr(folder_lbl))
+                        }
                     } else {
                         format!("Search: \"{}\"", self.vehicle_search)
                     };
@@ -348,7 +353,7 @@ impl MenyooState {
                             .map(|(i, _)| i)
                             .collect();
                         items.push(MenuItem::sep(&format!("---{folder_lbl} ({})---", matched.len())));
-                        for idx in matched {
+                        for &idx in &matched {
                             let v = &self.live_vehicles[idx];
                             let cat_slug = vehicle_category_slug(&v.category, &v.name);
                             let desc = fmt_veh_desc(v, self.cfg.developer_mode);
@@ -372,7 +377,7 @@ impl MenyooState {
                                     }),
                             );
                         }
-                        if items.len() <= 3 {
+                        if matched.is_empty() {
                             items.push(MenuItem::tag(
                                 "No Vehicles Match Filter",
                                 "0 Found".into(),

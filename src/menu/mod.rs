@@ -32071,6 +32071,10 @@ mod tests {
         let super_items = s.build_items();
         assert!(super_items.iter().any(|it| it.label == "Search in Super..."));
         assert!(super_items.iter().any(|it| it.label == "Apex GT"));
+        assert!(!super_items.iter().any(|it| it.label == "No Vehicles Match Filter"));
+        s.vehicle_search = "missing model".into();
+        assert!(s.build_items().iter().any(|it| it.label == "No Vehicles Match Filter"));
+        s.vehicle_search.clear();
         assert!(!super_items.iter().any(|it| it.label == "Street Patrol"));
         s.nav_back(false);
         assert_eq!(s.current_sub, SubmenuId::VehicleSpawner);

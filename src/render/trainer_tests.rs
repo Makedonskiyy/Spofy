@@ -142,7 +142,7 @@ fn export_spofy_trainer() {
         (
             "preview",
             SubmenuId::VehicleSpawner,
-            "en",
+            "ru-RU",
             1920,
             1080,
             1920,
@@ -203,6 +203,13 @@ fn export_spofy_trainer() {
         }
         s.veh_spawner_folder = None;
         if name == "preview" {
+            s.live_vehicles = vec![crate::trainer::CheatVehicleEntry {
+                name: "Truffade Thrax".into(),
+                model_name: "thrax".into(),
+                category: "Super".into(),
+                has_display_name: true,
+                hash64: 0x98616824b640027a,
+            }];
             s.veh_spawner_folder = Some(0);
             s.cfg.show_previews = true;
             s.current_op = s
