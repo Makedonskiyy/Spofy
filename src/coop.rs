@@ -22345,11 +22345,15 @@ mod tests {
     // can defer a tick. Assert on the first tick that actually consumes it,
     // without resending the packet or retrying a failed gameplay assertion.
     fn tick_one_loopback_packet() -> CoopTickActions {
+        tick_received_frame(&LocalCoopFrame::default())
+    }
+
+    fn tick_received_frame(local: &LocalCoopFrame) -> CoopTickActions {
         wait_for_datagrams(1);
         let before = COOP_RX_PACKETS.load(Ordering::Relaxed);
         let deadline = Instant::now() + Duration::from_secs(1);
         loop {
-            let actions = tick_network_and_peers(&LocalCoopFrame::default());
+            let actions = tick_network_and_peers(local);
             if !is_active() || COOP_RX_PACKETS.load(Ordering::Relaxed) != before {
                 return actions;
             }
@@ -24506,13 +24510,12 @@ mod tests {
         }
         .encode();
         guest_sock.send_to(&hello, host_v4).expect("send IPv4 HELLO");
-        std::thread::sleep(Duration::from_millis(12));
 
         let host_local = LocalCoopFrame {
             pos: [52.0, 60.0, 10.0],
             ..LocalCoopFrame::default()
         };
-        let _ = tick_network_and_peers(&host_local);
+        let _ = tick_received_frame(&host_local);
         assert_eq!(status().peer_count, 1, "IPv4 host must accept IPv4 guest on 127.0.0.1:{port}");
 
         // Host must reply over native IPv4 without WSAEAFNOSUPPORT (delivering MYCP/MYRL back to guest_sock)!
@@ -28358,8 +28361,7 @@ mod tests {
             },
         };
         fake_drv.send_to(&drv_off.encode(), csa).unwrap();
-        wait_for_datagrams(1);
-        let act_r3 = tick_network_and_peers(&local_psg);
+        let act_r3 = tick_received_frame(&local_psg);
         assert_eq!(act_r3.synced_radio_station, Some(0));
 
         // 4. Dev/test network impairment harness (`REALISTIC_WAN` = 90ms +/- 20ms, 2% loss):
@@ -29222,7 +29224,6 @@ mod tests {
             ..CoopPacket::default()
         };
         peer_sock.send_to(&peer_hello.encode(), host_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
 
         let idle_local = LocalCoopFrame {
             pos: [100.0, 200.0, 15.0],
@@ -29230,7 +29231,7 @@ mod tests {
             ..LocalCoopFrame::default()
         };
         // Initial tick transmits a clean idle PKT_STATE (`rt.last_tx = Some(now)`).
-        let _ = tick_network_and_peers(&idle_local);
+        let _ = tick_received_frame(&idle_local);
         let mut rbuf = [0u8; 1500];
         std::thread::sleep(Duration::from_millis(4));
         while peer_sock.recv_from(&mut rbuf).is_ok() {}
@@ -29282,14 +29283,12 @@ mod tests {
             ..peer_hello
         };
         peer_sock.send_to(&p_impulse.encode(), host_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
-        let act_imp = tick_network_and_peers(&idle_local);
+        let act_imp = tick_received_frame(&idle_local);
         let p0 = act_imp.peers.iter().find(|p| p.peer_id == pid).expect("peer");
         assert!(p0.is_melee && p0.is_shooting && (p0.action_flags & ACT_JUMP) != 0);
 
         peer_sock.send_to(&p_idle_after.encode(), host_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
-        let act_held = tick_network_and_peers(&idle_local);
+        let act_held = tick_received_frame(&idle_local);
         let p1 = act_held.peers.iter().find(|p| p.peer_id == pid).expect("peer");
         assert!(
             p1.is_melee && p1.is_shooting && (p1.action_flags & ACT_JUMP) != 0,
