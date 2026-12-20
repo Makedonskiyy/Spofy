@@ -328,6 +328,10 @@ jobs:
   verify:
     name: Verify the complete download set
     needs: [prepare, package-windows, build-linux-musl]
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
@@ -353,6 +357,51 @@ jobs:
           for f in *.zip; do unzip -tq "$f"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
+      - name: Collect provenance subjects without changing the release files
+        working-directory: assets
+        run: |
+          set -euo pipefail
+          cat SHA256SUMS.txt > ../subjects.sha256
+          sha256sum SHA256SUMS.txt >> ../subjects.sha256
+          python - >> ../subjects.sha256 <<'PY'
+          import hashlib
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          # Keep the archive root and variant path: several loaders share a filename.
+          for archive in sorted(Path(".").glob("*.zip")):
+              seen = set()
+              with ZipFile(archive) as package:
+                  for member in package.infolist():
+                      name = member.filename
+                      if member.is_dir() or not name.lower().endswith((".dll", ".exe")):
+                          continue
+                      if not name.startswith(archive.stem + "/") or not name.isprintable() or name in seen:
+                          raise ValueError(f"Unexpected Windows binary path: {name!r}")
+                      seen.add(name)
+                      with package.open(member) as binary:
+                          digest = hashlib.file_digest(binary, "sha256").hexdigest()
+                      print(f"{digest}  {name}")
+              if not seen:
+                  raise ValueError(f"No Windows binaries in {archive}")
+          PY
+      - name: Attest the release files and bundled Windows binaries
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: subjects.sha256
+      - name: Verify the signed statement against the release workflow, commit and tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          gh attestation verify assets/SHA256SUMS.txt --bundle "$BUNDLE" \
+            --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" \
+            --source-digest "$GITHUB_SHA" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
       - uses: actions/upload-artifact@v7
         with:
           name: verified
@@ -395,7 +444,7 @@ jobs:
 
           [Installation guides]($url/blob/$TAG/README.md#installation) / [Standalone Online and dedicated servers]($url/blob/$TAG/docs/DEDICATED_SERVERS.md) / [Relay hosting]($url/blob/$TAG/docs/RELAY_HOSTING.md)
 
-          Linux x86-64 and ARM64 packages are for hosting. Verify your downloads with SHA256SUMS.txt.
+          Linux x86-64 and ARM64 packages are for hosting. Verify your downloads with SHA256SUMS.txt and [GitHub attestations]($url/attestations).
           EOF
           gh release create "$TAG" ./* --verify-tag --latest --title "Spofy Trainer + Online $TAG" --notes-file ../notes.md --generate-notes
           for attempt in {1..6}; do

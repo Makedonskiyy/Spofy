@@ -33,6 +33,21 @@ For a private game with two to five friends, install the full client on every PC
 
 Choose **x86_64** for Intel/AMD or **aarch64** for ARM64 on Linux. Bare Linux binaries are for scripted deployment. Source archives are for developers. The version number is shared across packages.
 
+<details>
+<summary><strong>Verify a download with GitHub CLI</strong></summary>
+
+For releases **after v4.5.0**, GitHub records the source commit, tag and build workflow for the release assets, including `SHA256SUMS.txt`, and the Windows DLLs and EXEs inside the ZIPs. See [Spofy attestations](https://github.com/Makedonskiyy/Spofy/attestations).
+
+Install [GitHub CLI](https://cli.github.com/), sign in with `gh auth login`, and open a terminal in your download folder. Replace both occurrences of `vX.Y.Z` with the release tag.
+
+```sh
+gh attestation verify Spofy-vX.Y.Z-Windows-x64.zip --repo Makedonskiyy/Spofy --signer-workflow Makedonskiyy/Spofy/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z
+```
+
+You can also pass a path to an extracted file such as `bins/both/Spofy.dll`. If verification fails, check the tag and download source before installing. This check confirms build provenance. Windows Authenticode and antivirus checks are separate.
+
+</details>
+
 ### Install with an AI agent
 
 Paste this into an agent that has access to your PC. You can enter custom paths or let the agent search locations you approve.
