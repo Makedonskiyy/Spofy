@@ -103,6 +103,9 @@ impl DedicatedServerHandle {
         let sock = UdpSocket::bind(&cfg.bind_addr)
             .with_context(|| format!("binding dedicated UDP socket on {}", cfg.bind_addr))?;
         tune_server_socket(&sock);
+        #[cfg(windows)]
+        sock.set_nonblocking(true).context("setting nonblocking UDP mode")?;
+        #[cfg(not(windows))]
         sock.set_read_timeout(Some(Duration::from_millis(20)))
             .context("setting UDP read timeout")?;
         let local_addr = sock.local_addr().context("querying local UDP addr")?;
@@ -3163,7 +3166,10 @@ fn run_server_loop(
             }
             Err(ref e)
                 if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut => {}
+                    || e.kind() == std::io::ErrorKind::TimedOut => {
+                #[cfg(windows)]
+                wait_for_udp(&ctx.sock);
+            }
             Err(_) => {}
         }
 
@@ -3206,6 +3212,25 @@ fn run_server_loop(
     // Graceful shutdown: save all players & unregister from master relays.
     ctx.autosave_all();
     ctx.send_master_unregister();
+}
+
+// A timed-out Winsock receive can race an arriving datagram. Wait for readiness
+// only after draining the socket, so idle ticks never cancel a pending receive
+// and a burst of packets still costs one recv_from per packet.
+#[cfg(windows)]
+fn wait_for_udp(sock: &UdpSocket) {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Networking::WinSock::{POLLRDNORM, WSAPOLLFD, WSAPoll};
+
+    let mut fd = WSAPOLLFD {
+        fd: sock.as_raw_socket() as usize,
+        events: POLLRDNORM,
+        revents: 0,
+    };
+    // SAFETY: fd holds one live socket, borrowed for the synchronous poll.
+    if unsafe { WSAPoll(&mut fd, 1, 20) } < 0 {
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[cfg(windows)]
