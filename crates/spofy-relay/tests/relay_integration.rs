@@ -1,6 +1,8 @@
 //! Automated multi-client integration, cross-platform room lifecycle, 60 Hz stress, fuzz,
 //! timeout/eviction, rate-limit, and IPv4/IPv6 dual-stack tests for `spofy-relay`.
 
+mod support;
+
 use std::net::{SocketAddr, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -596,22 +598,25 @@ fn idle_peer_eviction_empty_room_reap_and_rate_limiting() {
 
 #[test]
 fn dual_stack_ipv4_and_ipv6_room_interop() {
-    let Ok(server) = RelayServerHandle::spawn(RelayConfig {
+    let ipv6 = support::ipv6_loopback();
+    let server = RelayServerHandle::spawn(RelayConfig {
         bind_addr: "127.0.0.1:0".into(),
-        bind_v6_addr: Some("[::1]:0".into()),
+        bind_v6_addr: ipv6.then(|| "[::1]:0".into()),
         ..RelayConfig::default()
-    }) else {
-        // Host environment without IPv6 loopback — skip gracefully.
-        return;
-    };
+    })
+    .expect("bind relay");
     let srv_v4 = server.local_addr();
-    let srv_v6 = server.local_v6_addr().expect("v6 bound");
+    let guest_addr = if ipv6 {
+        server.local_v6_addr().expect("v6 bound")
+    } else {
+        srv_v4
+    };
 
     let host_v4 = bind_client();
-    let client_v6 = UdpSocket::bind("[::1]:0").expect("bind v6 client");
-    client_v6
+    let guest = UdpSocket::bind(if ipv6 { "[::1]:0" } else { "127.0.0.1:0" }).expect("bind guest");
+    guest
         .set_read_timeout(Some(Duration::from_millis(800)))
-        .expect("v6 timeout");
+        .expect("guest timeout");
 
     send_myrl(
         &host_v4,
@@ -629,17 +634,17 @@ fn dual_stack_ipv4_and_ipv6_room_interop() {
     };
 
     send_myrl(
-        &client_v6,
-        srv_v6,
+        &guest,
+        guest_addr,
         &RelayMessage::JoinRoom {
             room_code,
             peer_id: 22,
-            name: "V6Peer".into(),
+            name: "Guest".into(),
             platform: PlatformTag::Ps5Prospero,
             local_lan_port: 7788,
         },
     );
-    assert!(matches!(recv_myrl(&client_v6), RelayMessage::RoomJoined { .. }));
+    assert!(matches!(recv_myrl(&guest), RelayMessage::RoomJoined { .. }));
     assert!(matches!(recv_myrl(&host_v4), RelayMessage::PeerIntro { .. }));
 
     let chat = MycpPacket::Chat(ChatPacket {
@@ -647,13 +652,13 @@ fn dual_stack_ipv4_and_ipv6_room_interop() {
         platform: PlatformTag::Ps5Prospero,
         flags: 0,
         seq: 1,
-        name: "V6Peer".into(),
-        text: "Hello over IPv6->IPv4 relay!".into(),
+        name: "Guest".into(),
+        text: "Hello from the guest!".into(),
     })
     .encode();
     send_myrl(
-        &client_v6,
-        srv_v6,
+        &guest,
+        guest_addr,
         &RelayMessage::RelayForward {
             room_code,
             sender_peer_id: 22,
@@ -663,7 +668,7 @@ fn dual_stack_ipv4_and_ipv6_room_interop() {
     );
     match recv_myrl(&host_v4) {
         RelayMessage::RelayForward { payload, .. } => assert_eq!(payload, chat),
-        other => panic!("expected relayed IPv6->IPv4 chat, got {other:?}"),
+        other => panic!("expected relayed guest->host chat, got {other:?}"),
     }
 
     server.stop();

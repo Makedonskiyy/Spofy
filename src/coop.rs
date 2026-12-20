@@ -13,6 +13,7 @@
 //!      loopback testing — all speaking unified `MYCP` v3 (`160 B` fixed state + 9 packet families).
 
 pub(crate) mod handoff;
+mod probes;
 mod routes;
 mod schedule;
 pub(crate) mod loading;
@@ -428,6 +429,8 @@ pub struct RegionProbeInfo {
     pub load_pct: u8,
     pub active_rooms: u16,
     pub reachable: bool,
+    preferred: Option<SocketAddr>,
+    score: u32,
 }
 
 /// Non-blocking connection, region & NAT summary for the Online lobby header & status bar.
@@ -4973,6 +4976,8 @@ pub fn set_region_endpoint_override(region: RelayRegion, endpoint: &str) {
     let clean = strip_addr_scheme_and_quotes(endpoint).to_owned();
     if let Ok(mut reg) = COOP_REGION_REGISTRY.lock() {
         COOP_REGION_PROBE_GEN.fetch_add(1, Ordering::AcqRel);
+        reg.probes.clear();
+        reg.last_probe_ms = 0;
         if let Some(entry) = reg.overrides.iter_mut().find(|(r, _)| *r == region) {
             entry.1 = clean;
         } else {
@@ -5162,7 +5167,7 @@ pub fn transport_summary() -> CoopTransportSummary {
 }
 
 /// Runs a fast parallel `<= 400 ms` `MYRL_MSG_STUN_PROBE (17)` discovery sweep across all hosted regions,
-/// ranking healthy nodes by `(median_rtt + load_penalty)` AND classifying local NAT type (`Open / Cone /
+/// ranking routes by latency, loss and load AND classifying local NAT type (`Open / Cone /
 /// Sequential / Symmetric`) across distinct reflected server endpoints with zero extra firewall ports!
 pub fn probe_regions_blocking() -> Vec<RegionProbeInfo> {
     let (my_gen, targets): (u64, Vec<(RelayRegion, String)>) = {
@@ -5177,179 +5182,18 @@ pub fn probe_regions_blocking() -> Vec<RegionProbeInfo> {
         (g, list)
     };
 
-    let sock = match UdpSocket::bind(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0))) {
-        Ok(s) => s,
-        Err(_) => return Vec::new(),
-    };
-    let local_port = sock.local_addr().map_or(0, |a| a.port());
-    let _ = sock.set_read_timeout(Some(Duration::from_millis(25)));
-    configure_coop_udp_socket(&sock);
-
-    let mut resolved_targets: Vec<(RelayRegion, String, Option<SocketAddr>)> =
-        Vec::with_capacity(targets.len());
-    for (region, ep) in targets {
-        // Short-circuit unhosted `*.relay.menyoo.net` placeholders immediately (zero OS DNS stall!)
-        // so `Auto` probes BOTH live official public relays (`147.224.15.4:27019` US-East &
-        // `130.61.47.123:27019` EU-Central + Alt STUN `:27020`) in parallel in <200 ms!
-        let sa = if ep.is_empty() || is_unhosted_default_relay_host(&ep) {
-            None
-        } else {
-            resolve_relay_socket_addr(&ep).ok()
-        };
-        resolved_targets.push((region, ep, sa));
-    }
-
-    let mut rtts: Vec<Vec<u32>> = vec![Vec::new(); resolved_targets.len()];
-    let mut loads: Vec<u8> = vec![0; resolved_targets.len()];
-    let mut rooms_cnt: Vec<u16> = vec![0; resolved_targets.len()];
-    let mut observed_by_endpoint: Vec<(SocketAddr, WireAddr)> = Vec::new();
-    let mut alt_stun_targets: Vec<SocketAddr> = Vec::new();
-
-    let start = Instant::now();
-    let mut nonce_base = generate_peer_id();
-    let mut rounds_sent = 0u8;
-    let mut last_round = Instant::now() - Duration::from_millis(100);
-    let mut recv_buf = [0u8; MAX_UDP_PAYLOAD + 64];
-
-    while start.elapsed() < Duration::from_millis(400) {
-        if COOP_REGION_PROBE_GEN.load(Ordering::Acquire) != my_gen {
-            break;
-        }
-        if rounds_sent < 3 && last_round.elapsed() >= Duration::from_millis(60) {
-            rounds_sent += 1;
-            last_round = Instant::now();
-            let now_ms = coop_now_ms();
-            for (idx, (_, _, sa_opt)) in resolved_targets.iter().enumerate() {
-                if let Some(sa) = *sa_opt {
-                    nonce_base = nonce_base.wrapping_add(1);
-                    let probe = RelayMessage::StunProbe {
-                        nonce: (nonce_base & 0xFFFF_FF00) | (idx as u32 & 0xFF),
-                        client_ms: now_ms,
-                        probe_flags: STUN_FLAG_WANT_ALT_PORT,
-                    }
-                    .encode();
-                    let _ = sock.send_to(&probe, sa);
-                }
-            }
-            for &alt_sa in &alt_stun_targets {
-                nonce_base = nonce_base.wrapping_add(1);
-                let probe = RelayMessage::StunProbe {
-                    nonce: nonce_base,
-                    client_ms: now_ms,
-                    probe_flags: 0,
-                }
-                .encode();
-                let _ = sock.send_to(&probe, alt_sa);
-            }
-        }
-
-        match sock.recv_from(&mut recv_buf) {
-            Ok((n, src)) => {
-                if let Some(RelayMessage::StunReflect {
-                    client_ms,
-                    load_pct,
-                    active_rooms,
-                    alt_stun_port,
-                    observed_addr,
-                    ..
-                }) = RelayMessage::decode(&recv_buf[..n])
-                {
-                    let rtt = coop_now_ms().saturating_sub(client_ms).min(9999) as u32;
-                    if !observed_by_endpoint.iter().any(|(s, _)| *s == src) {
-                        observed_by_endpoint.push((src, observed_addr));
-                    }
-                    let mut eff_alt_port = alt_stun_port;
-                    for (idx, (region, ep, sa_opt)) in resolved_targets.iter().enumerate() {
-                        if *sa_opt == Some(src) {
-                            rtts[idx].push(rtt);
-                            loads[idx] = load_pct;
-                            rooms_cnt[idx] = active_rooms;
-                            if eff_alt_port == 0 && ep == region.default_endpoint() {
-                                eff_alt_port = region.default_alt_stun_port();
-                            }
-                            break;
-                        }
-                    }
-                    if eff_alt_port != 0 {
-                        let alt_sa = SocketAddr::new(src.ip(), eff_alt_port);
-                        if alt_sa != src && !alt_stun_targets.contains(&alt_sa) {
-                            alt_stun_targets.push(alt_sa);
-                            let p2 = RelayMessage::StunProbe {
-                                nonce: nonce_base.wrapping_add(77),
-                                client_ms: coop_now_ms(),
-                                probe_flags: 0,
-                            }
-                            .encode();
-                            let _ = sock.send_to(&p2, alt_sa);
-                        }
-                    }
-                }
-            }
-            Err(_) => {
-                // Early exit once every resolved target has >= 2 replies AND >= 2 distinct NAT reflections exist!
-                let resolved_n = resolved_targets.iter().filter(|(_, _, s)| s.is_some()).count();
-                let all_replied = resolved_n > 0
-                    && resolved_targets
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, (_, _, s))| s.is_some())
-                        .all(|(i, _)| rtts[i].len() >= 2);
-                if all_replied && (observed_by_endpoint.len() >= 2 || alt_stun_targets.is_empty()) {
-                    break;
-                }
-            }
-        }
-    }
-
-    // Classify NAT type whenever >= 2 distinct server endpoints reflected our external address!
-    let classified_nat = if observed_by_endpoint.len() >= 2 {
-        Some(classify_nat(
-            observed_by_endpoint[0].1,
-            observed_by_endpoint[1].1,
-            local_port,
-        ))
-    } else {
-        None
-    };
-
-    let mut out = Vec::with_capacity(resolved_targets.len());
-    let mut best_region: Option<(RelayRegion, u32)> = None;
-    for (idx, (region, endpoint, _)) in resolved_targets.into_iter().enumerate() {
-        let mut samples = std::mem::take(&mut rtts[idx]);
-        let reachable = !samples.is_empty();
-        let median_rtt = if reachable {
-            samples.sort_unstable();
-            Some(samples[samples.len() / 2])
-        } else {
-            None
-        };
-        if let Some(ms) = median_rtt {
-            let score = ms.saturating_add(u32::from(loads[idx]) / 2);
-            if best_region.is_none_or(|(_, best_sc)| score < best_sc) {
-                best_region = Some((region, score));
-            }
-        }
-        out.push(RegionProbeInfo {
-            region,
-            endpoint,
-            rtt_ms: median_rtt,
-            load_pct: loads[idx],
-            active_rooms: rooms_cnt[idx],
-            reachable,
-        });
-    }
+    let (out, classified_nat) = probes::measure(my_gen, targets);
+    let best_region = out.iter().filter(|p| p.reachable).min_by_key(|p| p.score);
 
     // Commit probe results ONLY if no newer override/clear/probe superseded `my_gen` (zero stale clobber!).
     if let Ok(mut reg) = COOP_REGION_REGISTRY.lock()
         && COOP_REGION_PROBE_GEN.load(Ordering::Acquire) == my_gen
     {
-        if let Some(nat) = classified_nat {
-            COOP_DETECTED_NAT.store(nat, Ordering::Release);
-        }
-        if let Some((best, _)) = best_region
+        COOP_DETECTED_NAT.store(classified_nat.unwrap_or(NAT_UNKNOWN), Ordering::Release);
+        if let Some(best) = best_region
             && relay_region() == RelayRegion::Auto
         {
-            COOP_ACTIVE_REGION.store(best.as_u8(), Ordering::Release);
+            COOP_ACTIVE_REGION.store(best.region.as_u8(), Ordering::Release);
         }
         reg.probes = out.clone();
         reg.last_probe_ms = coop_now_ms();
@@ -5568,7 +5412,7 @@ pub fn request_public_rooms_from(relay_addr: &str) -> Result<Vec<PublicLobbyEntr
     let nonce = (coop_now_ms() as u32 ^ u32::from(primary_sa.port())).max(1);
     let req_master = RelayMessage::ListMasterServers { nonce }.encode();
     let req_legacy = RelayMessage::ListPublicRooms.encode();
-    let _ = send_on_matched_pair(sock4.as_ref(), sock6.as_ref(), &req_master, primary_sa);
+    let primary_sent = send_on_matched_pair(sock4.as_ref(), sock6.as_ref(), &req_master, primary_sa);
 
     // 2000 ms deadline for WAN UDP relays (with dual-family + legacy fallback probe at 250 ms); snappy 600 ms on local IPs.
     let is_local_target = candidates.iter().all(|sa| is_self_or_loopback_ip(sa.ip()));
@@ -5613,7 +5457,7 @@ pub fn request_public_rooms_from(relay_addr: &str) -> Result<Vec<PublicLobbyEntr
     while Instant::now() < deadline {
         if !alt_probed
             && candidates.len() > 1
-            && started.elapsed() >= Duration::from_millis(300)
+            && (!primary_sent || started.elapsed() >= Duration::from_millis(250))
         {
             alt_probed = true;
             for &alt_sa in &candidates[1..] {
@@ -12909,11 +12753,17 @@ fn resolve_socket_addr_fast(raw_addr: &str, default_port: u16) -> Result<SocketA
 }
 
 fn resolve_relay_socket_addrs(relay_addr: &str) -> Result<(String, Vec<SocketAddr>), String> {
-    resolve_socket_addrs_ordered(relay_addr, DEFAULT_CONFIG_RELAY_PORT)
-}
-
-fn resolve_relay_socket_addr(relay_addr: &str) -> Result<SocketAddr, String> {
-    resolve_socket_addr_fast(relay_addr, DEFAULT_CONFIG_RELAY_PORT)
+    let (name, mut addrs) = resolve_socket_addrs_ordered(relay_addr, DEFAULT_CONFIG_RELAY_PORT)?;
+    // Only reorder addresses still present in DNS. Never substitute a stale probe target.
+    if addrs.len() > 1
+        && let Ok(reg) = COOP_REGION_REGISTRY.try_lock()
+        && coop_now_ms().saturating_sub(reg.last_probe_ms) < 60_000
+        && let Some(addr) = reg.probes.iter().find(|p| p.endpoint == relay_addr).and_then(|p| p.preferred)
+        && let Some(index) = addrs.iter().position(|a| *a == addr)
+    {
+        addrs.swap(0, index);
+    }
+    Ok((name, addrs))
 }
 
 /// Binds non-blocking ephemeral UDP socket(s) strictly matching the address family(s) present in
@@ -12961,6 +12811,9 @@ fn bind_matched_udp_pair(
     };
     if sock4.is_none() && sock6.is_none() {
         return Err(last_err.unwrap_or_else(|| "UDP bind failed".to_owned()));
+    }
+    for socket in [sock4.as_ref(), sock6.as_ref()].into_iter().flatten() {
+        configure_coop_udp_socket(socket);
     }
     Ok((sock4, sock6))
 }
@@ -13250,7 +13103,7 @@ fn ranked_relays() -> Vec<(RelayRegion, String)> {
     } else {
         probe_regions_blocking()
     };
-    probes.sort_by_key(|p| p.rtt_ms.unwrap_or(u32::MAX).saturating_add(u32::from(p.load_pct) / 2));
+    probes.sort_by_key(|p| p.score);
     let registry = COOP_REGION_REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
     let mut ranked: Vec<(RelayRegion, String)> = Vec::new();
     for region in probes.iter().map(|p| p.region).chain(RelayRegion::HOSTED_REGIONS) {
@@ -13661,13 +13514,13 @@ fn register_room(
     let req6 = build_create_req(port6);
     let send_create = |s4: Option<&UdpSocket>, s6: Option<&UdpSocket>, dst: SocketAddr| {
         let pkt = if dst.is_ipv6() { &req6 } else { &req4 };
-        let _ = send_on_matched_pair(s4, s6, pkt, dst);
+        send_on_matched_pair(s4, s6, pkt, dst)
     };
     let mut attempt = 1u32;
     room_progress(&format!("Create: UDP {primary_sa}"), &format!("Создание: UDP {primary_sa}"));
-    send_create(sock4.as_ref(), sock6.as_ref(), primary_sa);
+    let primary_sent = send_create(sock4.as_ref(), sock6.as_ref(), primary_sa);
 
-    // 2500 ms deadline for WAN relays (with dual-family fallback probe at 300 ms); fast 350 ms probe on local/self IPs.
+    // Start alternate routes on the first retry or immediately on a local send failure.
     let is_local_target = candidates.iter().all(|sa| is_self_or_loopback_ip(sa.ip()));
     let wait_ms = if embedded.is_none() && is_local_target {
         350
@@ -13685,7 +13538,7 @@ fn register_room(
     while Instant::now() < deadline {
         if !alt_probed
             && candidates.len() > 1
-            && started.elapsed() >= Duration::from_millis(300)
+            && (!primary_sent || started.elapsed() >= Duration::from_millis(250))
         {
             alt_probed = true;
             for &alt_sa in &candidates[1..] {
@@ -13722,7 +13575,7 @@ fn register_room(
             crate::diagnostics::value("net.create_attempt", attempt as u64);
             room_progress(&format!("UDP {primary_sa} try {attempt}"), &format!("UDP {primary_sa} попытка {attempt}"));
             send_create(sock4.as_ref(), sock6.as_ref(), primary_sa);
-            if alt_probed {
+            if alt_probed && started.elapsed() >= Duration::from_millis(500) {
                 for &alt_sa in &candidates[1..] {
                     send_create(sock4.as_ref(), sock6.as_ref(), alt_sa);
                 }
@@ -14051,11 +13904,13 @@ fn join_room_by_code_with_secret(
             let ep = region_endpoint(r);
             if !ep.is_empty()
                 && !is_unhosted_default_relay_host(&ep)
-                && let Ok(sa) = resolve_relay_socket_addr(&ep)
-                && !candidates.contains(&sa)
-                && !fanout_relays.iter().any(|(_, existing)| *existing == sa)
+                && let Ok((_, addrs)) = resolve_relay_socket_addrs(&ep)
             {
-                fanout_relays.push((r, sa));
+                for sa in addrs {
+                    if !candidates.contains(&sa) && !fanout_relays.iter().any(|(_, existing)| *existing == sa) {
+                        fanout_relays.push((r, sa));
+                    }
+                }
             }
         }
     }
@@ -14109,11 +13964,11 @@ fn join_room_by_code_with_secret(
     let req6 = build_join_req(port6);
     let send_join = |s4: Option<&UdpSocket>, s6: Option<&UdpSocket>, dst: SocketAddr| {
         let pkt = if dst.is_ipv6() { &req6 } else { &req4 };
-        let _ = send_on_matched_pair(s4, s6, pkt, dst);
+        send_on_matched_pair(s4, s6, pkt, dst)
     };
     let mut attempt = 1u32;
     room_progress("Waiting for room reply", "Ждём ответ комнаты");
-    send_join(sock4.as_ref(), sock6.as_ref(), primary_sa);
+    let primary_sent = send_join(sock4.as_ref(), sock6.as_ref(), primary_sa);
 
     // 2500 ms deadline with 250 ms retries + dual-family & cross-region fan-out; snappy 600 ms on local IPs.
     let is_local_target = candidates.iter().all(|sa| is_self_or_loopback_ip(sa.ip()));
@@ -14144,7 +13999,7 @@ fn join_room_by_code_with_secret(
         loading::check()?;
         if !alt_probed
             && candidates.len() > 1
-            && start_join.elapsed() >= Duration::from_millis(300)
+            && (!primary_sent || start_join.elapsed() >= Duration::from_millis(250))
         {
             alt_probed = true;
             for &alt_sa in &candidates[1..] {
@@ -14222,11 +14077,17 @@ fn join_room_by_code_with_secret(
                         initial_room_meta = Some((src, flags, max_players, name));
                     }
                     RelayMessage::RoomError { code, msg } => {
-                        if code == RoomErrorCode::RoomNotFound && !fanout_relays.is_empty() {
+                        if code == RoomErrorCode::RoomNotFound && all_bind_targets.len() > 1 {
                             if !fanout_sent {
                                 fanout_sent = true;
                                 for &(_, alt_sa) in &fanout_relays {
                                     send_join(sock4.as_ref(), sock6.as_ref(), alt_sa);
+                                }
+                            }
+                            if !alt_probed && candidates.len() > 1 {
+                                alt_probed = true;
+                                for &addr in &candidates[1..] {
+                                    send_join(sock4.as_ref(), sock6.as_ref(), addr);
                                 }
                             }
                             if !missing.contains(&src) {
@@ -14264,15 +14125,13 @@ fn join_room_by_code_with_secret(
                 &format!("Room lookup: {count} nodes, try {attempt}"),
                 &format!("Поиск: узлов {count}, попытка {attempt}"),
             );
-            send_join(sock4.as_ref(), sock6.as_ref(), primary_sa);
-            if alt_probed {
-                for &alt_sa in &candidates[1..] {
-                    send_join(sock4.as_ref(), sock6.as_ref(), alt_sa);
-                }
-            }
-            if fanout_sent {
-                for &(_, alt_sa) in &fanout_relays {
-                    send_join(sock4.as_ref(), sock6.as_ref(), alt_sa);
+            // A negative reply is conclusive only for that address.
+            for &addr in &all_bind_targets {
+                if !missing.contains(&addr) && (addr == primary_sa
+                    || (fanout_sent && fanout_relays.iter().any(|(_, sa)| *sa == addr))
+                    || (alt_probed && start_join.elapsed() >= Duration::from_millis(500)))
+                {
+                    send_join(sock4.as_ref(), sock6.as_ref(), addr);
                 }
             }
             last_retry = Instant::now();

@@ -2278,6 +2278,10 @@ impl Drop for RelayServerHandle {
 }
 
 #[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2663,17 +2667,15 @@ mod tests {
 
     #[test]
     fn dual_stack_same_port_v4_and_v6_bind_and_forward() {
-        // Skip only on environments where IPv6 loopback is completely disabled.
-        if UdpSocket::bind("[::1]:0").is_err() {
-            return;
-        }
+        let ipv6 = support::ipv6_loopback();
+        let can_bind_v6 = UdpSocket::bind("[::1]:0").is_ok();
         // Pick an unused high port and bind BOTH 0.0.0.0:<port> and [::]:<port> on the EXACT same port
         // (regression-tests Linux `net.ipv6.bindv6only = 0` coexistence with `IPV6_V6ONLY = 1`).
         let mut server_opt = None;
         for port in 39100u16..39200u16 {
             let cfg = RelayConfig {
                 bind_addr: format!("0.0.0.0:{port}"),
-                bind_v6_addr: Some(format!("[::]:{port}")),
+                bind_v6_addr: can_bind_v6.then(|| format!("[::]:{port}")),
                 ..RelayConfig::default()
             };
             if let Ok(h) = RelayServerHandle::spawn(cfg) {
@@ -2683,19 +2685,23 @@ mod tests {
         }
         let (port, server) = server_opt.expect("same-port dual-stack 0.0.0.0 + [::] bind failed");
         assert_eq!(server.local_addr().port(), port);
-        assert_eq!(server.local_v6_addr().map(|a| a.port()), Some(port));
+        assert_eq!(server.local_v6_addr().map(|a| a.port()), can_bind_v6.then_some(port));
 
         let v4_client = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let v6_client = UdpSocket::bind("[::1]:0").unwrap();
+        let guest = UdpSocket::bind(if ipv6 { "[::1]:0" } else { "127.0.0.1:0" }).unwrap();
         v4_client
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
-        v6_client
+        guest
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
 
         let v4_dst: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
-        let v6_dst: SocketAddr = format!("[::1]:{port}").parse().unwrap();
+        let guest_dst: SocketAddr = if ipv6 {
+            format!("[::1]:{port}").parse().unwrap()
+        } else {
+            v4_dst
+        };
         let mut buf = [0u8; MAX_UDP_PAYLOAD + 64];
 
         v4_client
@@ -2716,20 +2722,20 @@ mod tests {
             other => panic!("expected RoomCreated, got {other:?}"),
         };
 
-        v6_client
+        guest
             .send_to(
                 &RelayMessage::JoinRoom {
                     room_code: code,
                     peer_id: 6202,
-                    name: "V6Guest".into(),
+                    name: "Guest".into(),
                     platform: PlatformTag::PcWindows,
                     local_lan_port: 27015,
                 }
                 .encode(),
-                v6_dst,
+                guest_dst,
             )
             .unwrap();
-        let (nj, _) = v6_client.recv_from(&mut buf).expect("RoomJoined over IPv6");
+        let (nj, _) = guest.recv_from(&mut buf).expect("RoomJoined on guest path");
         assert!(matches!(
             RelayMessage::decode(&buf[..nj]),
             Some(RelayMessage::RoomJoined { .. })
@@ -2737,7 +2743,7 @@ mod tests {
         let _ = v4_client.recv_from(&mut buf).expect("PeerIntro on IPv4 host");
 
         let payload = vec![0x4D, 0x59, 0x43, 0x50, 3, 2, 9, 8, 7, 6];
-        v6_client
+        guest
             .send_to(
                 &RelayMessage::RelayForward {
                     room_code: code,
@@ -2746,12 +2752,12 @@ mod tests {
                     payload: payload.clone(),
                 }
                 .encode(),
-                v6_dst,
+                guest_dst,
             )
             .unwrap();
         let (nf, _) = v4_client
             .recv_from(&mut buf)
-            .expect("v6->v4 same-port RelayForward");
+            .expect("guest->v4 same-port RelayForward");
         assert!(matches!(
             RelayMessage::decode(&buf[..nf]),
             Some(RelayMessage::RelayForward {
