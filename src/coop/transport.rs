@@ -140,9 +140,14 @@ impl Transport {
     }
 
     #[cfg(test)]
+    pub(super) fn pending_input(&self) -> usize {
+        self.shared.input.lock().unwrap().0.len()
+    }
+
+    #[cfg(test)]
     pub(super) fn wait_for_input(&self, count: usize) {
         let start = std::time::Instant::now();
-        while self.shared.input.lock().unwrap().0.len() < count {
+        while self.pending_input() < count {
             assert!(
                 start.elapsed() < Duration::from_secs(1),
                 "missing loopback datagrams"
@@ -226,6 +231,29 @@ mod tests {
         assert_eq!(q.0[0].at, 0);
         assert_eq!(q.0[1].at, 2);
         assert!(!q.push(b"MYCP\x03\x05", a, 3, 2));
+    }
+
+    #[test]
+    fn busy_input_defers_a_queued_packet_without_losing_it() {
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        sock.set_nonblocking(true).unwrap();
+        let addr = sock.local_addr().unwrap();
+        let io = Transport {
+            shared: Arc::default(),
+            worker: None,
+        };
+        let mut buf = [0; 128];
+        // Model the worker holding the queue across a game tick.
+        let mut input = io.shared.input.lock().unwrap();
+        assert!(input.push(b"MYCP\x03\x02hi", addr, 42, 1));
+        let err = io.recv(&mut buf, &sock, None).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::WouldBlock);
+        drop(input);
+
+        assert_eq!(io.pending_input(), 1);
+        assert_eq!(io.recv(&mut buf, &sock, None).unwrap(), (8, addr, 42));
+        assert_eq!(&buf[..8], b"MYCP\x03\x02hi");
+        assert_eq!(io.pending_input(), 0);
     }
 
     #[test]

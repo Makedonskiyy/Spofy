@@ -22341,6 +22341,34 @@ mod tests {
         rt.transport.as_ref().expect("active UDP worker").wait_for_input(count);
     }
 
+    // Closed loopback fixtures send a fixed batch and nothing else. The worker
+    // can hold the input lock between any two receives, even after delivery.
+    // Keep every consuming tick so one-shot events survive a split batch.
+    // MYRL errors do not increment the MYCP counter and can tear down the queue.
+    fn tick_loopback_batch(local: &LocalCoopFrame, count: usize) -> Vec<CoopTickActions> {
+        wait_for_datagrams(count);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut pending = count;
+        let mut frames = Vec::new();
+        loop {
+            let frame = tick_network_and_peers(local);
+            let remaining = {
+                let rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
+                rt.transport.as_ref().map_or(0, |io| io.pending_input())
+            };
+            assert!(remaining <= pending, "unexpected datagrams in loopback batch");
+            if remaining < pending {
+                frames.push(frame);
+                pending = remaining;
+            }
+            if pending == 0 {
+                return frames;
+            }
+            assert!(Instant::now() < deadline, "{pending}/{count} datagrams still queued");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     // These loopback scenarios send one MYCP packet at a time. A busy queue
     // can defer a tick. Assert on the first tick that actually consumes it,
     // without resending the packet or retrying a failed gameplay assertion.
@@ -23145,9 +23173,8 @@ mod tests {
             pos: [0.0, 0.0, 0.0],
             ..CoopPacket::default()
         };
-        let _ = cli.send_to(&hello_zero.encode(), dst);
-        std::thread::sleep(Duration::from_millis(15));
-        let act_hello = tick_network_and_peers(&local);
+        cli.send_to(&hello_zero.encode(), dst).expect("send loopback packet");
+        let act_hello = tick_received_frame(&local);
         assert_eq!(act_hello.peers.len(), 1);
         assert!(!act_hello.peers[0].has_valid_pose);
         assert!(first_peer_pos().is_none());
@@ -23162,9 +23189,8 @@ mod tests {
             seq: 1,
             ..CoopPacket::default()
         };
-        let _ = cli.send_to(&st_real.encode(), dst);
-        std::thread::sleep(Duration::from_millis(15));
-        let act_real = tick_network_and_peers(&local);
+        cli.send_to(&st_real.encode(), dst).expect("send loopback packet");
+        let act_real = tick_received_frame(&local);
         assert_eq!(act_real.peers.len(), 1);
         assert!(act_real.peers[0].has_valid_pose);
         assert!(!act_real.peers[0].is_dead);
@@ -23207,14 +23233,12 @@ mod tests {
         };
         let raw_a = hit_a.encode();
         for _ in 0..3 {
-            let _ = cli.send_to(&raw_a, dst2);
+            cli.send_to(&raw_a, dst2).expect("send loopback packet");
         }
-        let _ = cli.send_to(&hit_b.encode(), dst2);
-        std::thread::sleep(Duration::from_millis(15));
-        let dmg_act = tick_network_and_peers(&local);
-        let dmg_count = dmg_act
-            .events
+        cli.send_to(&hit_b.encode(), dst2).expect("send loopback packet");
+        let dmg_count = tick_loopback_batch(&local, 4)
             .iter()
+            .flat_map(|frame| &frame.events)
             .filter(|e| matches!(e.kind, CoopEventKind::DamageHit { .. }))
             .count();
         assert_eq!(dmg_count, 2, "expected 1 deduped hit_a + 1 hit_b");
@@ -23224,12 +23248,11 @@ mod tests {
         //    while local COOP_FRIENDLY_FIRE is OFF!
         let mock_host = UdpSocket::bind(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)))
             .expect("bind mock host");
-        let _ = mock_host.set_nonblocking(true);
+        mock_host.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
         let mock_port = mock_host.local_addr().expect("mock addr").port();
         set_friendly_fire(false);
         let _ = join_lobby(&format!("127.0.0.1:{mock_port}"), "FfClient").expect("join");
         assert!(!effective_friendly_fire());
-        std::thread::sleep(Duration::from_millis(15));
         let mut rbuf = [0u8; 512];
         let (_, csrc) = mock_host.recv_from(&mut rbuf).expect("client hello");
         let host_ff_pkt = CoopPacket {
@@ -23243,8 +23266,7 @@ mod tests {
             ..CoopPacket::default()
         };
         mock_host.send_to(&host_ff_pkt.encode(), csrc).expect("host policy");
-        wait_for_datagrams(1);
-        let _ = tick_network_and_peers(&local);
+        let _ = tick_received_frame(&local);
         assert!(host_friendly_fire_active());
         assert!(effective_friendly_fire());
 
@@ -23259,8 +23281,8 @@ mod tests {
         for _ in 0..5 {
             mock_host.send_to(&err_pkt, csrc).expect("relay error");
         }
-        wait_for_datagrams(5);
-        let disc_act = tick_network_and_peers(&local);
+        let disconnect = tick_loopback_batch(&local, 5);
+        let disc_act = &disconnect[0];
         assert!(!is_active(), "RoomNotFound must auto-disconnect cleanly");
         assert!(!host_friendly_fire_active());
         assert!(disc_act.despawn_entities.contains(&0x0000_0004_0001_0000));
@@ -27662,8 +27684,8 @@ mod tests {
         fake_host.send_to(&make_veh_pkt(10, 110.0, 1000, 15.0).encode(), client_sa).unwrap();
         fake_host.send_to(&make_veh_pkt(12, 111.0, 1066, 15.0).encode(), client_sa).unwrap();
         fake_host.send_to(&make_veh_pkt(11, 110.5, 1033, 15.0).encode(), client_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
-        let act_oob = tick_network_and_peers(&local_frame);
+        let batch = tick_loopback_batch(&local_frame, 3);
+        let act_oob = batch.last().expect("vehicle packets consumed");
         let peer_oob = act_oob
             .peers
             .iter()
@@ -27688,7 +27710,7 @@ mod tests {
             parked_pkt.tx_stamp_ms = 1085 + u32::from(step) * 16;
             fake_host.send_to(&parked_pkt.encode(), client_sa).unwrap();
             std::thread::sleep(Duration::from_millis(16));
-            let a = tick_network_and_peers(&local_frame);
+            let a = tick_received_frame(&local_frame);
             if let Some(p) = a.peers.iter().find(|p| p.peer_id == 0xABCD_1010)
                 && p.veh_settled
             {
@@ -27714,8 +27736,7 @@ mod tests {
         fake_host
             .send_to(&encode_world_sync_packet(0xABCD_1010, &valid_veh, &[]), client_sa)
             .unwrap();
-        std::thread::sleep(Duration::from_millis(12));
-        let act_seed = tick_network_and_peers(&local_frame);
+        let act_seed = tick_received_frame(&local_frame);
         assert!(
             act_seed.world_sync_entities.as_ref().is_some_and(|v| v.len() == 1),
             "initial non-overlapping WorldSync car must be delivered"
@@ -27734,8 +27755,7 @@ mod tests {
         fake_host
             .send_to(&encode_world_sync_packet(0xABCD_1010, &overlap_veh, &[]), client_sa)
             .unwrap();
-        std::thread::sleep(Duration::from_millis(12));
-        let act_filtered = tick_network_and_peers(&local_frame);
+        let act_filtered = tick_received_frame(&local_frame);
         assert!(
             !act_filtered.world_sync_clear,
             "client proximity filter emptying a non-empty delta packet MUST NOT set world_sync_clear!"
@@ -27745,8 +27765,7 @@ mod tests {
         fake_host
             .send_to(&encode_world_sync_packet(0xABCD_1010, &[], &[]), client_sa)
             .unwrap();
-        std::thread::sleep(Duration::from_millis(12));
-        let act_empty = tick_network_and_peers(&local_frame);
+        let act_empty = tick_received_frame(&local_frame);
         assert!(
             act_empty.world_sync_clear,
             "explicit empty host WorldSync packet must still trigger world_sync_clear=true"
