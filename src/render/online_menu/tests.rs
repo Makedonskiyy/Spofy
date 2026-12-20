@@ -624,3 +624,24 @@ fn world_loading_is_opaque_and_partial_updates_match_a_fresh_frame() {
         assert!(full.canvas.pixels == r.canvas.pixels);
     }
 }
+
+#[test]
+#[ignore = "export offline startup and update states without contacting GitHub"]
+fn export_startup_frames() {
+    let _guard = crate::TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = state(tmp.path());
+    s.is_open = false;
+    s.cfg.language = "ru-RU".into();
+    let mut r = MenyooRenderer::new();
+    use crate::update::Page::*;
+    std::fs::create_dir_all("dist/online-menu").unwrap();
+    for (n, page) in [Loaded, Offer, Error, Download, Restart, Offer].into_iter().enumerate() {
+        r.set_surface_dims(1280, 720, 1920);
+        r.canvas.fill_rect(0, 0, 1920, 1080, rgb(36, 38, 43));
+        s.startup.page = page;
+        s.startup.selected = 1;
+        r.draw_startup(&s, "4.5.0", n == 1);
+        save(&r, 100+n);
+    }
+}

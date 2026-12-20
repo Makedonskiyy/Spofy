@@ -5069,6 +5069,10 @@ impl MenyooRenderer {
                 now.saturating_duration_since(prompt.since).as_secs_f32());
             self.canvas.commit_dirty_region();
         }
+        if state.startup.page != crate::update::Page::Hidden {
+            self.canvas.commit_dirty_region();
+            self.draw_startup(state, state.startup.version(), state.startup.automatic());
+        }
         self.finish_frame(prev_rect);
     }
 

@@ -324,7 +324,7 @@ fn global_table() -> &'static RwLock<NameTable> {
 }
 
 #[cfg(windows)]
-fn current_module_dir() -> Option<PathBuf> {
+pub(crate) fn current_module_path() -> Option<PathBuf> {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStringExt;
 
@@ -344,7 +344,7 @@ fn current_module_dir() -> Option<PathBuf> {
     let ok = unsafe {
         GetModuleHandleExW(
             GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            current_module_dir as *const c_void,
+            current_module_path as *const c_void,
             &mut hmod,
         )
     };
@@ -356,7 +356,12 @@ fn current_module_dir() -> Option<PathBuf> {
     if n == 0 || n >= buf.len() {
         return None;
     }
-    let path = PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]));
+    Some(PathBuf::from(std::ffi::OsString::from_wide(&buf[..n])))
+}
+
+#[cfg(windows)]
+fn current_module_dir() -> Option<PathBuf> {
+    let path = current_module_path()?;
     path.parent().map(Path::to_path_buf)
 }
 

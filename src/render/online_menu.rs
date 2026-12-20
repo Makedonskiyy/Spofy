@@ -1,5 +1,6 @@
 //! Full-screen Online, driven by the existing co-op action model.
 mod cache;
+mod startup;
 #[cfg(feature = "coop")]
 mod loading;
 mod glyph;

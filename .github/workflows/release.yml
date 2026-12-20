@@ -51,6 +51,18 @@ jobs:
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Release version: $v"
 
+      - name: Match the published tag to the in-game version
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.ver.outputs.version }}
+        run: |
+          $metadata = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
+          $client = $metadata.packages | Where-Object { $_.name -eq 'spofy-trainer' }
+          if (-not $client.version -or $env:RELEASE_TAG -cne "v$($client.version)") {
+              throw "Release tag must match the embedded Spofy client version v$($client.version)."
+          }
+
       - name: Verify config/rvas.example.json has zero non-zero RVAs
         shell: pwsh
         run: |

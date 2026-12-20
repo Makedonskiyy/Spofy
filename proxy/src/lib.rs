@@ -3980,6 +3980,13 @@ fn boot_menyoo_proxy_once() {
         if !spofy_trainer::enable_proxy_mode(stuff_dir) {
             return;
         }
+        #[cfg(not(test))]
+        spofy_trainer::arm_startup(
+            if cfg!(feature = "proxy-asi") { "Spofy.dll" }
+            else if cfg!(feature = "proxy-version") { "version.dll" }
+            else { "dxgi.dll" },
+            detect_wine_version().is_some(),
+        );
         install_host_input_iat_hooks();
         let open_vk = spofy_trainer::open_key_vk();
         let ctrl_on = spofy_trainer::config::controller_support_enabled();

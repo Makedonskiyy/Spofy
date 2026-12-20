@@ -31,6 +31,8 @@ pub mod previews;
 pub mod render;
 pub mod scripts;
 pub mod trainer;
+mod update;
+pub use update::arm_startup;
 
 use std::sync::atomic::{
     AtomicBool, AtomicI32, AtomicU8, AtomicU16, AtomicU32, AtomicU64, AtomicUsize, Ordering,
@@ -436,7 +438,7 @@ pub fn wants_menu_pointer() -> bool {
 #[inline]
 fn sync_capture_flags(state: &MenyooState) {
     MENU_POINTER_ACTIVE.store(
-        (state.is_open || coop::loading::visible()) && state.cfg.mouse_support
+        (state.is_open || coop::loading::visible() || update::modal()) && state.cfg.mouse_support
             && !state.using_controller && !state.driver_focused(),
         Ordering::Relaxed,
     );
@@ -977,6 +979,7 @@ fn reset_focus_input_state(clear_latches: bool) {
 /// `Block ALL Game Input While Menu Open` (`block_all_game_input_while_open = true`).
 #[inline]
 pub fn blocks_game_all_analog_and_mouse() -> bool {
+    if update::modal() { return true; }
     enabled()
         && BRIDGE.menu_open.load(Ordering::Acquire)
         && full_menu_input_block()
@@ -4975,6 +4978,19 @@ fn poll_keyboard_now() {
     live_verify_keys::tick();
     poll_xinput_analog(true);
 
+    if update::modal() {
+        if let Ok(mut rt) = runtime().try_lock() {
+            if rt.state.startup.keyboard() {
+                rt.state.dirty = true;
+                rt.state.using_controller = false;
+            } else {
+                poll_menu_pointer(&mut rt.state, hwnd);
+            }
+            sync_capture_flags(&rt.state);
+        }
+        return;
+    }
+
     #[cfg(feature = "coop")]
     if coop::loading::visible() {
         if let Ok(mut rt) = runtime().try_lock() {
@@ -5801,7 +5817,7 @@ fn poll_keyboard_now() {
 
 // Online dialogs use the same swapchain/DPI mapping as normal menu rows.
 fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
-    if (state.is_open || coop::loading::visible()) && state.cfg.mouse_support {
+    if (state.is_open || coop::loading::visible() || update::modal()) && state.cfg.mouse_support {
         let lmb = key_down(0x01);
         let rmb = key_down(0x02);
         // Update the latch on release too, including while a modal owns keyboard input.
@@ -5824,7 +5840,7 @@ fn poll_menu_pointer(state: &mut MenyooState, hwnd: HWND) {
                 hwnd
             }
         };
-        let online = state.online_open() || coop::loading::visible();
+        let online = state.online_open() || coop::loading::visible() || update::modal();
         let mut cursor = CURSORINFO {
             cbSize: std::mem::size_of::<CURSORINFO>() as u32,
             ..Default::default()
@@ -6033,6 +6049,15 @@ fn feed_gamepad_buttons_inner(buttons: u32, pad_connected: bool) -> bool {
     ensure_input_thread();
     const A: u32 = 0x4;
     const B: u32 = 0x8;
+    if update::modal() {
+        let edges = buttons & !BRIDGE.pad_buttons.swap(buttons, Ordering::AcqRel);
+        if edges != 0 && let Ok(mut rt) = runtime().try_lock() {
+            rt.state.using_controller = true;
+            rt.state.startup.pad(edges);
+            rt.state.dirty = true;
+        }
+        return true;
+    }
     #[cfg(feature = "coop")]
     if coop::loading::visible() {
         let prev = BRIDGE.pad_buttons.swap(buttons, Ordering::AcqRel);
@@ -6386,7 +6411,7 @@ pub fn is_open() -> bool {
 
 #[inline]
 fn full_keyboard_capture_active() -> bool {
-    TEXT_PROMPT_ACTIVE.load(Ordering::Acquire)
+    update::modal() || TEXT_PROMPT_ACTIVE.load(Ordering::Acquire)
         || BRIDGE.text_prompt_active.load(Ordering::Acquire)
         || AWAITING_REBIND_ACTIVE.load(Ordering::Acquire)
         || BRIDGE.awaiting_rebind.load(Ordering::Relaxed)
@@ -7399,6 +7424,7 @@ pub fn has_overlay_to_draw() -> bool {
     }
     ensure_input_thread();
     BRIDGE.overlay_active.load(Ordering::Acquire)
+        || update::active()
         || coop::loading::visible()
         || hook::timed_randomizer_hud_active()
         || menu::manual_trans_pad_hud_visible()
@@ -7502,13 +7528,14 @@ pub fn record_present_overlay(
     };
     PREV_COOP_WAS_LIVE.store(coop::is_active() || coop_connecting, Ordering::Release);
     rt.state.tick_animations(now);
+    let startup = update::poll(&mut rt.state, now);
     sync_capture_flags(&rt.state);
     LAST_CLOSED_TICK_MS.store(monotonic_ms(), Ordering::Relaxed);
     let scoreboard_now = coop_scoreboard_visible();
     let scoreboard_just_hid = PREV_COOP_SCOREBOARD_DRAWN.swap(scoreboard_now, Ordering::Relaxed)
         && !scoreboard_now;
     let loading = coop::loading::visible();
-    let has_ext_draws = loading || plugins::has_plugin_draw_cmds()
+    let has_ext_draws = startup || loading || plugins::has_plugin_draw_cmds()
         || coop::should_draw_any_hud()
         || scoreboard_now;
     let had_ext_draws = PREV_PLUGIN_DRAWS.load(Ordering::Relaxed);

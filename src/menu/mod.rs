@@ -99,7 +99,7 @@ pub const DISMEMBER_FILTER_MODES: [&str; 3] = [
 ];
 pub const STRIP_NPC_GENDER_MODES: [&str; 3] = ["All", "Female Only", "Male Only"];
 
-fn open_url_shell_execute(url: &str) -> bool {
+pub(crate) fn open_url_shell_execute(url: &str) -> bool {
     if !url.starts_with("https://") {
         return false;
     }
@@ -4367,6 +4367,7 @@ pub struct MenyooState {
     /// Active peer selected inside `SubmenuId::CoopPlayers` compact action drawer (`None` = list view).
     pub coop_selected_peer_id: Option<u32>,
     pub(crate) panel: online_panel::Panel,
+    pub(crate) startup: crate::update::Startup,
     // v4.1.1 UX Overhaul (`#1435`): Inline clickable folder drawers (zero extra SubmenuIds!) + Lock Wanted/Cash
     pub veh_spawner_folder: Option<u8>,
     pub veh_spawner_folder_saved_op: usize,
@@ -5054,6 +5055,7 @@ impl MenyooState {
             coop_lan_last_poll: None,
             coop_selected_peer_id: None,
             panel: Default::default(),
+            startup: Default::default(),
             veh_spawner_folder: None,
             veh_spawner_folder_saved_op: 0,
             veh_spawn_settings_open: false,
@@ -9190,6 +9192,13 @@ impl MenyooState {
         right_click: bool,
         wheel_delta: i32,
     ) {
+        if crate::update::modal() {
+            self.panel.pointer = Some((cx, cy));
+            self.using_controller = false;
+            self.startup.mouse((cx, cy), left_click, right_click);
+            self.dirty = true;
+            return;
+        }
         #[cfg(feature = "coop")]
         if crate::coop::loading::visible() {
             self.panel.pointer = Some((cx, cy));
