@@ -22341,6 +22341,23 @@ mod tests {
         rt.transport.as_ref().expect("active UDP worker").wait_for_input(count);
     }
 
+    // These loopback scenarios send one MYCP packet at a time. A busy queue
+    // can defer a tick. Assert on the first tick that actually consumes it,
+    // without resending the packet or retrying a failed gameplay assertion.
+    fn tick_one_loopback_packet() -> CoopTickActions {
+        wait_for_datagrams(1);
+        let before = COOP_RX_PACKETS.load(Ordering::Relaxed);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let actions = tick_network_and_peers(&LocalCoopFrame::default());
+            if !is_active() || COOP_RX_PACKETS.load(Ordering::Relaxed) != before {
+                return actions;
+            }
+            assert!(Instant::now() < deadline, "queued MYCP packet not processed");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     #[test]
     fn fast_playout_requires_stable_direct_stream() {
         assert_eq!(motion_delay_ms(true, 4, 16.7, 1.0, 60, 120), 40);
@@ -30886,8 +30903,7 @@ mod tests {
             },
         };
         fake_host.send_to(&kicked.encode(), c_sa).unwrap();
-        wait_for_datagrams(1);
-        let k_act = tick_network_and_peers(&LocalCoopFrame::default());
+        let k_act = tick_one_loopback_packet();
         assert!(!is_active(), "PeerKicked must disconnect local client immediately");
         assert!(k_act.toasts.iter().any(|(_, b)| b.to_ascii_lowercase().contains("kicked")));
 
@@ -31430,8 +31446,7 @@ mod tests {
             ..CoopPacket::default()
         };
         p1.send_to(&p1_st.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
-        let _ = tick_network_and_peers(&LocalCoopFrame::default());
+        let _ = tick_one_loopback_packet();
         {
             let mut rt = COOP_RUNTIME.lock().unwrap();
             let peer = rt.peers.iter_mut().find(|p| p.peer_id == 0x4290_0001).unwrap();
@@ -31467,8 +31482,7 @@ mod tests {
             ..CoopPacket::default()
         };
         p2.send_to(&p2_st.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
-        let _ = tick_network_and_peers(&LocalCoopFrame::default());
+        let _ = tick_one_loopback_packet();
 
         let mut p1_got_party_dup = false;
         while let Ok((n, _)) = p1.recv_from(&mut rbuf) {
@@ -31509,8 +31523,7 @@ mod tests {
             },
         };
         p1.send_to(&spoof_chaos.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
-        let a_spoof = tick_network_and_peers(&LocalCoopFrame::default());
+        let a_spoof = tick_one_loopback_packet();
         assert!(
             a_spoof.party_chaos_events.is_empty(),
             "P1-10: Host must reject spoofed ChaosEventBroadcast from Guest!"
@@ -31546,8 +31559,7 @@ mod tests {
             ..CoopPacket::default()
         };
         p2.send_to(&p2_bye.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
-        let _ = tick_network_and_peers(&LocalCoopFrame::default());
+        let _ = tick_one_loopback_packet();
         {
             let rt = COOP_RUNTIME.lock().unwrap();
             assert!(

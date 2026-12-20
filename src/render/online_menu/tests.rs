@@ -277,15 +277,17 @@ fn cursor_patches_match_fresh_frames_and_idle_skips_upload() {
         .unwrap_or_else(|e| e.into_inner());
     let tmp = tempfile::tempdir().unwrap();
     let mut s = state(tmp.path());
-    // Keep changing live session labels out of the idle-frame baseline.
-    #[cfg(feature = "coop")]
-    let _ = crate::coop::leave_lobby();
+    // Compare the same input frame on every pass. Live connection status and
+    // device detection can change between the cached and full rasterizations.
+    s.cfg.controller_glyphs = 1;
+    let items = s.panel_items();
+    let hud = crate::coop::CoopHudSnapshot::default();
     let mut r = MenyooRenderer::new();
     s.current_op = 1;
     for (w, h, lw) in [(1920, 1080, 1920), (3440, 1440, 2580), (3840, 2160, 1920)] {
         r.set_surface_dims(w, h, lw);
         s.panel.pointer = Some((600, 275));
-        r.render(&s);
+        r.draw_online_view(&s, &items, 0., &hud);
         if w == 1920 {
             let Rect(x, y, _, height) = Layout::new(1920).tab(0);
             let accent = pack_premul(10, 103, 235, 255);
@@ -304,11 +306,11 @@ fn cursor_patches_match_fresh_frames_and_idle_skips_upload() {
         let bytes = r.panel_cache.scratch_bytes();
         println!("{w}x{h}: {bytes} cursor bytes");
         assert!(bytes > 0 && bytes <= 12 * 1024);
-        r.render(&s);
+        r.draw_online_view(&s, &items, 0., &hud);
         assert!(r.last_upload_rects().is_empty());
         for pos in [(710, 278), (714, 281), (lw as i32 - 1, 1079), (0, 0)] {
             s.panel.pointer = Some(pos);
-            r.render(&s);
+            r.draw_online_view(&s, &items, 0., &hud);
             let area: usize = r
                 .last_upload_rects()
                 .iter()
@@ -318,10 +320,10 @@ fn cursor_patches_match_fresh_frames_and_idle_skips_upload() {
         }
         let pixels = r.canvas.pixels.clone();
         r.panel_cache = Default::default();
-        r.render(&s);
+        r.draw_online_view(&s, &items, 0., &hud);
         assert!(pixels == r.canvas.pixels, "stale cursor at {w}x{h}");
         s.cfg.coop_lobby_public = !s.cfg.coop_lobby_public;
-        r.render(&s);
+        r.draw_online_view(&s, &items, 0., &hud);
         assert_eq!(r.last_upload_rects(), &[[0, 0, w, h]]);
     }
     s.is_open = false;
