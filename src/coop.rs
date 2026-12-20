@@ -26886,8 +26886,7 @@ mod tests {
         mock_legacy_host
             .send_to(&legacy_pkt.encode(), SocketAddr::from(([127, 0, 0, 1], c_port)))
             .unwrap();
-        std::thread::sleep(Duration::from_millis(15));
-        let _ = tick_network_and_peers(&local);
+        let _ = tick_received_frame(&local);
         assert_eq!(
             coop_world_policy_status(),
             (false, false, false),
@@ -26918,8 +26917,7 @@ mod tests {
             ..CoopPacket::default()
         };
         p_sock.send_to(&base_car.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
-        let act0 = tick_network_and_peers(&local);
+        let act0 = tick_received_frame(&local);
         let anchor_pos = act0.peers[0].interp_veh_pos;
         let anchor_hdg = act0.peers[0].interp_veh_heading_deg;
 
@@ -26936,8 +26934,7 @@ mod tests {
                 ..base_car.clone()
             };
             p_sock.send_to(&jittered.encode(), hdst).unwrap();
-            std::thread::sleep(Duration::from_millis(8));
-            let act_j = tick_network_and_peers(&local);
+            let act_j = tick_received_frame(&local);
             let p = &act_j.peers[0];
             assert_eq!(
                 p.interp_veh_pos, anchor_pos,
@@ -26966,7 +26963,7 @@ mod tests {
         };
         p_sock.send_to(&depart.encode(), hdst).unwrap();
         std::thread::sleep(Duration::from_millis(190));
-        let act_move = tick_network_and_peers(&local);
+        let act_move = tick_received_frame(&local);
         assert!(
             act_move.peers[0].interp_veh_pos[0] > anchor_pos[0] + 0.05
                 && act_move.peers[0]
@@ -26998,8 +26995,7 @@ mod tests {
             ..CoopPacket::default()
         };
         p_sock.send_to(&glitch_pkt.encode(), hdst).unwrap();
-        wait_for_datagrams(1);
-        let act_glitch = tick_network_and_peers(&local);
+        let act_glitch = tick_received_frame(&local);
         assert!(
             act_glitch.peers[0].in_vehicle && act_glitch.peers[0].spawned_veh_ptr == driver_veh_ptr,
             "transient 1-packet !in_veh blip at 6 m/s must NOT detach driver or flicker car"
@@ -27014,8 +27010,7 @@ mod tests {
             ..glitch_pkt
         };
         p_sock.send_to(&real_bail.encode(), hdst).unwrap();
-        wait_for_datagrams(1);
-        let act_bail = tick_network_and_peers(&local);
+        let act_bail = tick_received_frame(&local);
         assert!(
             !act_bail.peers[0].in_vehicle
                 && act_bail.peers[0].spawned_veh_ptr == 0
