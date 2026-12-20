@@ -29143,7 +29143,7 @@ mod tests {
         fake_host.send_to(&h_meta.encode(), csa).unwrap();
         fake_host.send_to(&h_state_on.encode(), csa).unwrap();
         fake_host.send_to(&h_kn_on.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(3);
         let _ = tick_network_and_peers(&local);
         let hud_client = hud_snapshot();
         assert_eq!(hud_client.lobby_name, "Ocean Drive");
@@ -29164,7 +29164,7 @@ mod tests {
         };
         fake_host.send_to(&h_state_off.encode(), csa).unwrap();
         fake_host.send_to(&h_kn_on.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(2);
         let _ = tick_network_and_peers(&local);
         assert!(!effective_friendly_fire());
         assert!(
