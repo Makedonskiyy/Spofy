@@ -198,37 +198,30 @@ fn identity(path: &Path) -> io::Result<Identity> {
     ))
 }
 
-// A single rename keeps the loaded image alive and publishes the new file only for
-// subsequent opens. Never unlink the running module, even when the file system
-// does not support POSIX replacement of an open DLL.
-fn publish(staged: &Path, target: &Path) -> io::Result<()> {
-    use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle};
-    use windows_sys::Win32::Storage::FileSystem::*;
-    let file = File::options().access_mode(DELETE).open(staged)?;
-    let name: Vec<u16> = target.as_os_str().encode_wide().collect();
-    let bytes = name.len() * 2;
-    let size = std::mem::size_of::<FILE_RENAME_INFO>() + bytes;
-    let mut storage = vec![0u64; size.div_ceil(8)];
-    let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
-    // SAFETY: zeroed, aligned variable-length FILE_RENAME_INFO with space for
-    // all UTF-16 code units. Flags are REPLACE_IF_EXISTS | POSIX_SEMANTICS.
-    let ok = unsafe {
-        (*info).Anonymous.Flags = 3;
-        (*info).FileNameLength = bytes as u32;
-        std::ptr::copy_nonoverlapping(
-            name.as_ptr(),
-            std::ptr::addr_of_mut!((*info).FileName).cast(),
-            name.len(),
-        );
-        SetFileInformationByHandle(
-            file.as_raw_handle(),
-            FileRenameInfoEx,
-            info.cast(),
-            size as u32,
-        )
-    };
-    if ok == 0 {
-        return fs::rename(staged, target);
+// Windows can rename a mapped image but cannot replace it in place. Keep
+// both moves on the same volume and never overwrite a backup or a new install.
+fn move_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let (from, to) = (wide(from), wide(to));
+    // SAFETY: both UTF-16 paths are terminated and live for this call.
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_WRITE_THROUGH) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+fn publish(staged: &Path, target: &Path, backup: &Path) -> io::Result<()> {
+    move_exclusive(target, backup)?;
+    if let Err(error) = move_exclusive(staged, target) {
+        if let Err(rollback) = move_exclusive(backup, target) {
+            crate::diagnostics::value(
+                "update.rollback.os_error",
+                rollback.raw_os_error().unwrap_or_default() as u64,
+            );
+        }
+        return Err(error);
     }
     Ok(())
 }
@@ -253,19 +246,11 @@ impl Package {
         }
         let mut backup = self.target.as_os_str().to_owned();
         backup.push(format!(".spofy-v{VERSION}.bak"));
-        // Exclusive backup creation also serializes simultaneous updaters.
-        let mut copy = tempfile::NamedTempFile::new_in(dir)?;
-        io::copy(&mut File::open(&self.target)?, &mut copy)?;
-        copy.as_file().sync_all()?;
-        copy.persist_noclobber(backup)?;
-        if identity(&self.target)? != self.identity {
-            return Err("Module changed during backup".into());
-        }
-        publish(&staged, &self.target).inspect_err(|e| {
+        publish(&staged, &self.target, Path::new(&backup)).inspect_err(|e| {
             crate::diagnostics::value(
                 "update.publish.os_error",
                 e.raw_os_error().unwrap_or_default() as u64,
-            )
+            );
         })?;
         Ok(())
     }

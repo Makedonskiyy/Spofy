@@ -10,6 +10,15 @@ use std::time::{Duration, Instant};
 use spofy_mp_proto::*;
 use spofy_relay::{RelayConfig, RelayServerHandle};
 
+// Join replies can reach the client before the relay publishes its counters.
+fn expect_peers(server: &RelayServerHandle, expected: usize) {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while server.metrics().active_peers != expected && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(server.metrics().active_peers, expected);
+}
+
 fn bind_client() -> UdpSocket {
     let sock = UdpSocket::bind("127.0.0.1:0").expect("bind udp client");
     sock.set_read_timeout(Some(Duration::from_millis(800)))
@@ -966,7 +975,7 @@ fn v344_submillisecond_dual_stack_forward_and_ghost_peer_eviction() {
         other => panic!("expected RoomJoined, got {other:?}"),
     }
     assert!(matches!(recv_myrl(&host), RelayMessage::PeerIntro { .. }));
-    assert_eq!(server.metrics().active_peers, 2);
+    expect_peers(&server, 2);
 
     // Measure 25 zero-copy RelayForward ping-pongs across idle gaps — event-driven select()
     // must eliminate the old 15.6 ms Windows thread::sleep stall completely!
@@ -1098,7 +1107,7 @@ fn module_limit_stress_relay_8p_churn_host_migration_and_fuzz() {
         );
         guests.push((pid, g));
     }
-    assert_eq!(server.metrics().active_peers, 8);
+    expect_peers(&server, 8);
     let _ = drain_nonblocking(&host);
     for (_, g) in &guests {
         let _ = drain_nonblocking(g);
@@ -1161,7 +1170,7 @@ fn module_limit_stress_relay_8p_churn_host_migration_and_fuzz() {
     assert!(matches!(recv_myrl(&overflow), RelayMessage::RoomJoined { .. }));
     let _ = drain_nonblocking(&overflow);
     guests.push((1008, overflow));
-    assert_eq!(server.metrics().active_peers, 8);
+    expect_peers(&server, 8);
 
     // 5. Rapid join/leave churn: 3 rounds of 5 peers leaving and 5 fresh peers joining!
     for round in 0..3u32 {
@@ -1189,13 +1198,12 @@ fn module_limit_stress_relay_8p_churn_host_migration_and_fuzz() {
             let _ = drain_nonblocking(&s);
             guests.push((pid, s));
         }
-        assert_eq!(server.metrics().active_peers, 8, "churn round {round} must maintain exact 8/8 peers");
+        expect_peers(&server, 8);
     }
 
     // 6. Host drop -> authoritative host migration to Peer 1 (`guests[0].0 == 1001`)!
     send_myrl(&host, srv, &RelayMessage::LeaveRoom { room_code, peer_id: 1000 });
-    std::thread::sleep(Duration::from_millis(15));
-    assert_eq!(server.metrics().active_peers, 7);
+    expect_peers(&server, 7);
     let (new_host_id, ref new_host_sock) = guests[0];
     assert_eq!(new_host_id, 1001);
     for (_, g) in &guests {

@@ -101,6 +101,61 @@ fn only_the_loaded_variant_changes_and_previous_file_stays_readable() {
     assert!(p.stage(archive(&p.member, &data)).is_err());
 }
 
+#[test]
+fn replacing_a_mapped_image_preserves_the_original_without_executing_it() {
+    use std::{os::windows::io::AsRawHandle, ptr::null};
+    use windows_sys::Win32::{Foundation::CloseHandle, System::Memory::*};
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Spofy.dll");
+    let staged = dir.path().join("new");
+    let backup = dir.path().join("backup");
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let original = fs::read(system.join("System32/version.dll")).unwrap();
+    fs::write(&target, &original).unwrap();
+    fs::write(&staged, b"replacement").unwrap();
+    let file = File::open(&target).unwrap();
+    // SAFETY: map a private test copy as an image, never execute it, and
+    // release the view and handle before checking the result.
+    let result = unsafe {
+        let map = CreateFileMappingW(
+            file.as_raw_handle(),
+            null(),
+            PAGE_READONLY | SEC_IMAGE_NO_EXECUTE,
+            0,
+            0,
+            null(),
+        );
+        assert!(!map.is_null());
+        let view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
+        CloseHandle(map);
+        assert!(!view.Value.is_null());
+        let result = publish(&staged, &target, &backup);
+        UnmapViewOfFile(view);
+        result
+    };
+    result.unwrap();
+    assert_eq!(fs::read(backup).unwrap(), original);
+    assert_eq!(fs::read(target).unwrap(), b"replacement");
+}
+
+#[test]
+fn failed_publish_rolls_back_and_never_clobbers_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Spofy.dll");
+    let staged = dir.path().join("missing");
+    let backup = dir.path().join("backup");
+    fs::write(&target, b"original").unwrap();
+    assert!(publish(&staged, &target, &backup).is_err());
+    assert_eq!(fs::read(&target).unwrap(), b"original");
+    assert!(!backup.exists());
+    fs::write(&backup, b"existing").unwrap();
+    fs::write(&staged, b"new").unwrap();
+    assert!(publish(&staged, &target, &backup).is_err());
+    assert_eq!(fs::read(backup).unwrap(), b"existing");
+    assert_eq!(fs::read(target).unwrap(), b"original");
+}
+
 // Called with the local release candidate by the packaging job. Without the
 // override this is an explicit end-to-end check of the public, anonymous API.
 #[test]
