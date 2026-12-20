@@ -2,7 +2,9 @@
 
 [English](INSTALL.md) / [Русский](INSTALL.ru.md) / [Français](INSTALL.fr.md) / [Español](INSTALL.es.md) / [Deutsch](INSTALL.de.md) / [Português](INSTALL.pt-BR.md) / [Italiano](INSTALL.it.md) / **Türkçe** / [简体中文](INSTALL.zh-CN.md) / [繁體中文](INSTALL.zh-TW.md)
 
-# Windows’ta Spofy Trainer + Online kurulumu
+# PC’de arkadaşlarla GTA 6 oynamak için Spofy kurulumu
+
+Spofy, Grand Theft Auto VI için oyun içi ayarlar ve çevrimiçi eşli oyun sunan resmî olmayan bir moddur. Bu rehberde modu Windows’a kurmayı, özel bir oturum oluşturmayı ve kısa bir kodla arkadaşlarını davet etmeyi öğrenebilirsin.
 
 **Şimdilik yalnızca kaynak kodu mevcut.** Windows x64, oyun dosyaları ve ayrı bir başlatıcı gerekir. Yükleyici oyun klasörünü yalnızca okur ve modu başlatıcının `mods` klasörüne kurar.
 

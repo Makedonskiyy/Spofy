@@ -2,7 +2,9 @@
 
 [English](INSTALL.md) / [Русский](INSTALL.ru.md) / [Français](INSTALL.fr.md) / [Español](INSTALL.es.md) / [Deutsch](INSTALL.de.md) / [Português](INSTALL.pt-BR.md) / [Italiano](INSTALL.it.md) / [Türkçe](INSTALL.tr.md) / **简体中文** / [繁體中文](INSTALL.zh-TW.md)
 
-# 在 Windows 上安装 Spofy Trainer + Online
+# 如何在 Windows 上安装 Spofy，与好友联机玩 GTA 6
+
+Spofy 是《侠盗猎车手 VI》（Grand Theft Auto VI）的非官方模组，集成了游戏修改器和多人联机合作功能。本指南介绍如何安装模组、创建私人房间，并通过简短的邀请码邀请好友加入。
 
 **目前仅提供源代码。** 你需要 Windows x64、游戏文件和单独安装的启动器。安装程序只读取游戏目录，将模组写入启动器的 `mods` 文件夹。
 

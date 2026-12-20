@@ -2,9 +2,9 @@
 
 [English](docs/INSTALL.md) / [Русский](docs/INSTALL.ru.md) / [Français](docs/INSTALL.fr.md) / [Español](docs/INSTALL.es.md) / [Deutsch](docs/INSTALL.de.md) / [Português](docs/INSTALL.pt-BR.md) / [Italiano](docs/INSTALL.it.md) / [Türkçe](docs/INSTALL.tr.md) / [简体中文](docs/INSTALL.zh-CN.md) / [繁體中文](docs/INSTALL.zh-TW.md)
 
-<img src="docs/screenshots/spofy_trainer.png" width="100%" alt="Spofy">
+<img src="docs/screenshots/spofy_trainer.png" width="100%" alt="Spofy Trainer + Online for Grand Theft Auto VI">
 
-# Spofy Trainer + Online
+# Spofy Trainer + Online for GTA 6
 
 [![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-1878ed?style=flat-square&logo=rust&logoColor=white&labelColor=111827)](Cargo.toml)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-1878ed?style=flat-square&labelColor=111827)
@@ -12,9 +12,9 @@
 [![Languages](https://img.shields.io/badge/Languages-10-1878ed?style=flat-square&labelColor=111827)](config/languages)
 [![MIT license](https://img.shields.io/badge/License-MIT-1878ed?style=flat-square&labelColor=111827)](LICENSE)
 
-A Windows trainer and co-op menu for GTA VI. Host a private lobby, share a short code and explore together.
+Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Auto VI on Windows. Create a private multiplayer lobby, invite friends by code and explore the world together.
 
-**[Installation guide](docs/INSTALL.md)** &nbsp; / &nbsp; [First session](#first-session) &nbsp; / &nbsp; [Troubleshooting](#troubleshooting) &nbsp; / &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
+**[Installation guide](docs/INSTALL.md)** &nbsp; / &nbsp; [Play online with friends](#how-to-play-gta-6-online-with-friends) &nbsp; / &nbsp; [Troubleshooting](#troubleshooting) &nbsp; / &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
 
 </div>
 
@@ -43,17 +43,21 @@ Already installed the skill? Use `$install-spofy`. You can also review the [agen
 2. Follow the [Windows setup guide](docs/INSTALL.md) to check your paths with `-WhatIf`. VODKA can be installed anywhere outside the game directory. Other runners need verified support for loading x64 DLLs from `mods`.
 3. Build from source and verify the installed file. Open the menu with <kbd>F7</kbd> or <kbd>RB / R1</kbd> + <kbd>D-pad ↓</kbd> unless you changed your bindings.
 
-## First session
+## How to play GTA 6 online with friends
 
-![Play page with private lobby settings and co-op modes](docs/screenshots/spofy-play-en.png)
+Install the same Spofy build on each PC. For a private game, one player hosts the session. You can [run a dedicated server](docs/DEDICATED_SERVERS.md) if you want a persistent world.
+
+**What does the invite code do?** It finds the host through a session lookup service. You can share the code without sending friends your IP address. Keep the code and password private.
+
+![Spofy Online lobby settings for GTA VI Story Co-Op and Free Roam](docs/screenshots/spofy-play-en.png)
 
 | Host | Guest |
 | --- | --- |
-| Open **Online → Play**, set your lobby name and party size, then choose **Host Story Co-Op** or **Host Free Roam**. Keep **Public Lobby** off for a private session. | Use the same Spofy revision as the host. Open **Play → Join by Code**, paste the invitation with <kbd>Ctrl</kbd> + <kbd>V</kbd> and enter the password if prompted. |
+| Open **Online → Play**, set your lobby name and party size, then choose **Host Story Co-Op** or **Host Free Roam**. Keep **Public Lobby** off for a private session. | Open **Play → Join by Code**, paste the invitation with <kbd>Ctrl</kbd> + <kbd>V</kbd> and enter the password if prompted. |
 
 | Join by code | Player status |
 | --- | --- |
-| [![Enter a lobby code](docs/screenshots/spofy-code-en.png)](docs/screenshots/spofy-code-en.png) | [![Check ping and choose a story partner](docs/screenshots/spofy-player-en.png)](docs/screenshots/spofy-player-en.png) |
+| [![Join a private Spofy lobby by invite code](docs/screenshots/spofy-code-en.png)](docs/screenshots/spofy-code-en.png) | [![Check ping and choose a story partner](docs/screenshots/spofy-player-en.png)](docs/screenshots/spofy-player-en.png) |
 
 *These previews use the menu renderer at 1920 × 1080 with sample data. The example code is not a live invitation.*
 
@@ -66,6 +70,8 @@ The bundled installer imports missing settings, keybinds, favourites, teleports,
 Server operators should keep their existing `server.toml` and `db_path`. Fresh servers default to `data/spofy_server.db`. See the [trainer UI notes](docs/trainer-ui.md) for display settings, diagnostics and the offline preview.
 
 ## Troubleshooting
+
+For more detail, see [connection options](docs/MULTIPLAYER.md) and [co-op performance diagnostics](docs/coop-performance.md).
 
 | Problem | First check |
 | --- | --- |

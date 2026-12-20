@@ -2,7 +2,9 @@
 
 [English](INSTALL.md) / [Русский](INSTALL.ru.md) / [Français](INSTALL.fr.md) / [Español](INSTALL.es.md) / [Deutsch](INSTALL.de.md) / **Português** / [Italiano](INSTALL.it.md) / [Türkçe](INSTALL.tr.md) / [简体中文](INSTALL.zh-CN.md) / [繁體中文](INSTALL.zh-TW.md)
 
-# Instalar o Spofy Trainer + Online no Windows
+# Como instalar o Spofy para jogar GTA 6 online no PC
+
+O Spofy é um mod não oficial para Grand Theft Auto VI com um menu de opções de jogo e um modo cooperativo online. Veja como instalar o mod no Windows, criar uma sessão privada e convidar amigos com um código curto.
 
 **Por enquanto, só há código-fonte.** Você precisa do Windows x64, dos arquivos do jogo e de um inicializador separado. O instalador apenas lê a pasta do jogo e grava o mod na pasta `mods` do inicializador.
 
