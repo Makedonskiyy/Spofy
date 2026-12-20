@@ -28335,7 +28335,7 @@ mod tests {
             },
         };
         fake_drv.send_to(&drv_radio.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(2);
         set_ride_along_peer(drv_id);
         let local_psg = LocalCoopFrame {
             ped_model: 0x0D71_14C9,
@@ -28361,7 +28361,7 @@ mod tests {
             },
         };
         fake_drv.send_to(&drv_off.encode(), csa).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let act_r3 = tick_network_and_peers(&local_psg);
         assert_eq!(act_r3.synced_radio_station, Some(0));
 
@@ -31608,7 +31608,7 @@ mod tests {
             ..CoopPacket::default()
         };
         fake_host.send_to(&h_story_on.encode(), c_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(1);
         let _ = tick_network_and_peers(&LocalCoopFrame::default());
         assert!(COOP_RUNTIME.lock().unwrap().story.enabled);
 
@@ -31646,7 +31646,7 @@ mod tests {
         fake_host.send_to(&live_race.encode(), c_sa).unwrap();
         fake_host.send_to(&dup_sp.encode(), c_sa).unwrap();
         fake_host.send_to(&dup_sp.encode(), c_sa).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(4);
         let a_guest = tick_network_and_peers(&LocalCoopFrame::default());
         assert!(
             !COOP_RUNTIME.lock().unwrap().story.enabled,
