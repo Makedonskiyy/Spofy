@@ -134,6 +134,7 @@ function Build-SpofyPackage([string]$Stage) {
             'online' { 'coop-standalone,proxy-asi' }
             'both' { 'coop,proxy-asi' }
         }
+        if ($mode -ne 'online') { & .\scripts\prepare-vehicle-art.ps1 }
         & cargo build --release --target x86_64-pc-windows-msvc --target-dir $target -p spofy-trainer-proxy --no-default-features --features $features --lib
         if ($LASTEXITCODE -ne 0) { throw 'Spofy build failed.' }
         Copy-Item -LiteralPath (Join-Path $target 'x86_64-pc-windows-msvc\release\dxgi.dll') -Destination (Join-Path $Stage 'Spofy.dll')

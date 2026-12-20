@@ -112,7 +112,10 @@ try {
     foreach ($file in 'names.json','rvas.json') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\config\$file") -Destination (Join-Path $source 'config')
     }
+    $null = [IO.Directory]::CreateDirectory((Join-Path $source 'scripts'))
+    [IO.File]::WriteAllText((Join-Path $source 'scripts\prepare-vehicle-art.ps1'), '[IO.File]::WriteAllText((Join-Path $PWD "art.ready"), "ok")')
     function cargo {
+        if (!(Test-Path -LiteralPath (Join-Path $source 'art.ready'))) { throw 'Vehicle artwork was not prepared' }
         if ($args -notcontains 'coop,proxy-asi' -or $args -notcontains '--no-default-features') {
             throw 'Wrong proxy variant'
         }

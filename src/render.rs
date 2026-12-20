@@ -3880,11 +3880,14 @@ enum MenuIcon {
     Wheel,
     Road,
     Key,
+    Speed,
+    Terrain,
+    Seat,
 }
 
 impl MenuIcon {
     #[cfg(test)]
-    const ALL: [Self; 31] = [
+    const ALL: [Self; 34] = [
         Self::Player,
         Self::Players,
         Self::Vehicle,
@@ -3916,6 +3919,9 @@ impl MenuIcon {
         Self::Wheel,
         Self::Road,
         Self::Key,
+        Self::Speed,
+        Self::Terrain,
+        Self::Seat,
     ];
 
     const fn slot_name(self) -> &'static str {
@@ -3951,6 +3957,9 @@ impl MenuIcon {
             Self::Wheel => "wheel",
             Self::Road => "road",
             Self::Key => "key",
+            Self::Speed => "speed",
+            Self::Terrain => "terrain",
+            Self::Seat => "seat",
         }
     }
 }
@@ -4418,6 +4427,20 @@ fn eval_icon_sdf(icon: MenuIcon, x: f32, y: f32) -> f32 {
             .min(sd_ring(x, y, 0., 0., 1.95, 0.68))
             .min(sd_seg(x.abs(), y, 1.9, -0.45, 5.95, -1.7, 0.68))
             .min(sd_seg(x, y, 0., 1.95, 0., 6., 0.68)),
+        MenuIcon::Speed => sd_ring(x, y, 0., 1.4, 6.6, 0.8).max(y - 4.8)
+            .min(sd_seg(x, y, 0., 1.4, 3.2, -1.6, 0.85))
+            .min(sd_circle(x, y, 0., 1.4, 1.45))
+            .min(sd_seg(x, y, 0., -5., 0., -3.4, 0.7))
+            .min(sd_seg(x.abs(), y, 6.35, 1., 5., 1., 0.7)),
+        MenuIcon::Terrain => sd_seg(x, y, -7., 5., -1.6, -5.3, 0.8)
+            .min(sd_seg(x, y, -1.6, -5.3, 3.35, 5., 0.8))
+            .min(sd_seg(x, y, 0.75, -0.5, 3.3, -3.2, 0.8))
+            .min(sd_seg(x, y, 3.3, -3.2, 7., 5., 0.8))
+            .min(sd_seg(x, y, -7., 5., 7., 5., 0.8)),
+        MenuIcon::Seat => sd_round_box(x, y, -3.9, -5.6, 1.9, 1.6, 0.95)
+            .min(sd_seg(x, y, -4.5, -2., -2.35, 4.4, 1.55))
+            .min(sd_seg(x, y, -2.35, 4.4, 5., 3., 1.55))
+            .min(sd_seg(x, y, -1.8, 7., 4.7, 7., 0.7)),
         MenuIcon::Road => sd_seg(x.abs(), y, 3., -5.85, 6.15, 5.85, 0.7)
             .min(sd_round_box(x, y.abs(), 0., 4.25, 0.68, 1.85, 0.65))
             .min(sd_round_box(x, y, 0., 0., 0.68, 1., 0.65)),

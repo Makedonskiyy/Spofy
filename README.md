@@ -16,7 +16,9 @@ Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Au
 
 > **Compatibility** — Windows clients from v4.6.1 include the address map and names catalog from [Menyoo DX12 v4.3.2](https://github.com/joeplenty/menyoo-dx12/releases/tag/v4.3.2) for GTA VI 1.0.2.1. Check integration in the main menu. Overlay-only mode cannot spawn vehicles or run co-op.
 
-**Vehicle previews** — In Trainer or Both, select **Vehicle → Spawner → Download vehicle photos** for the [optional pack by afkarxyz](https://github.com/joeplenty/menyoo-dx12/pull/170) (327 model IDs, 5.2 MiB). Spofy verifies the download and enables previews. For a manual install, save your compatible pack as `mods/Spofy/previews.zip` without extracting it. Use only artwork you have permission to use. Press Ctrl + your open key (F7 by default) to reload. [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings and prices appear for verified base vehicles only. Speed is a score out of 10.
+**Vehicle previews** — Trainer and Both include [studio images by afkarxyz for Menyoo](https://github.com/joeplenty/menyoo-dx12/pull/170) for all 327 vehicle IDs. Open **Vehicle → Spawner** and highlight a model. No separate download is needed. If previews were disabled in an older config, enable **Settings → Show Item Preview PNGs**. [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings and prices appear for verified base vehicles only. Speed is a score out of 10.
+
+For source builds, run `./scripts/prepare-vehicle-art.ps1` before Cargo. Pass `-Archive <path>` to use a local copy of the original archive. Release CI and the Windows packaging scripts do this automatically.
 
 **Object editor** — Press **F9** by default. Hold the left mouse button to move an object, use **Alt + wheel** to change its distance and right-click for properties. Character flight is a separate **Camera → Noclip Flight** option with no default toggle key.
 

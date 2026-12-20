@@ -231,7 +231,11 @@ fn pointer_motion_is_not_limited_by_page_cadence() {
     let mut s = state(tmp.path());
     let mut r = MenyooRenderer::new();
     s.panel.pointer = Some((500, 35));
-    r.render(&s);
+    // Compare cursor patches against the same lobby frame, even when a
+    // background discovery update changes the live list between the draws.
+    let items = s.panel_items();
+    let hud = crate::coop::hud_snapshot();
+    r.draw_online_view(&s, &items, 0., &hud);
     s.dirty = false;
     s.panel.interactive = false;
     // At 40 base FPS a page timer of 30 ms used to skip every second pointer update.
@@ -257,7 +261,7 @@ fn pointer_motion_is_not_limited_by_page_cadence() {
     s.handle_mouse(750, 35, false, false, 0);
     assert!(!r.update_online_pointer(&s));
     r.panel_cache = Default::default();
-    r.render(&s);
+    r.draw_online_view(&s, &items, 0., &hud);
     assert!(r.canvas.pixels == clean);
     let g = Layout::new(1920);
     s.handle_mouse(g.tab(2).0 + 8, g.tab(2).cy(), false, false, 0);

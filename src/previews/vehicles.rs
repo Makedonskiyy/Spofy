@@ -1,4 +1,4 @@
-//! Optional local studio previews. Never derive filenames from a display name:
+//! Built-in studio previews with optional local overrides. Never derive filenames from a display name:
 //! multiple vehicles in the same list can share it.
 use super::{PreviewKind, PreviewSpec};
 use std::io::{Cursor, Read};
@@ -34,14 +34,18 @@ fn read_pack(root: &Path) -> Option<Pack> {
     (pack.len() <= 2048).then_some(pack)
 }
 
-pub(crate) fn has_photo_pack(root: &Path) -> bool {
-    read_pack(root).is_some_and(|pack| {
-        pack.file_names().any(|s| {
-            let name = s.rsplit('/').next().unwrap_or("");
-            name.strip_suffix(".webp")
-                .is_some_and(|id| id.len() == 16 && id.bytes().all(|c| c.is_ascii_hexdigit()))
-        })
-    })
+// Only the selected image is decoded. The 327-entry index stays in read-only DLL data.
+static VEHICLE_ART: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vehicles.bin"));
+
+fn embedded_image(id: u64) -> Option<&'static [u8]> {
+    let index = VEHICLE_ART.get(..327 * 16)?.as_chunks::<16>().0;
+    let pos = index
+        .binary_search_by_key(&id, |row| u64::from_le_bytes(row[..8].try_into().unwrap()))
+        .ok()?;
+    let row = index[pos];
+    let start = u32::from_le_bytes(row[8..12].try_into().ok()?) as usize;
+    let size = u32::from_le_bytes(row[12..].try_into().ok()?) as usize;
+    VEHICLE_ART.get(start..start.checked_add(size)?)
 }
 
 fn decode(input: impl Read) -> Option<Image> {
@@ -71,6 +75,10 @@ fn decode(input: impl Read) -> Option<Image> {
 
 impl VehicleImages {
     fn load(&mut self, id: u64) -> Option<Image> {
+        self.local_image(id).or_else(|| decode(embedded_image(id)?))
+    }
+
+    fn local_image(&mut self, id: u64) -> Option<Image> {
         let name = format!("{id:016x}.webp");
         if let Ok(file) = std::fs::File::open(self.root.join("Previews/vehicles").join(&name))
             && let Some(img) = decode(file)
@@ -112,8 +120,16 @@ impl VehicleImages {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn verify_local_pack(root: &Path) {
+#[test]
+#[cfg(not(feature = "coop-standalone"))]
+fn all_embedded_catalog_images_decode_without_user_files() {
+    if VEHICLE_ART.is_empty() && option_env!("SPOFY_REQUIRE_PREVIEWS").is_none() {
+        return; // bare development checkout without prepared artwork
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    assert!(embedded_image(0).is_none());
+    assert!(embedded_image(u64::MAX).is_none());
     let catalog: serde_json::Value =
         serde_json::from_slice(include_bytes!("../../config/names.json")).unwrap();
     let mut images = VehicleImages::default();

@@ -661,7 +661,7 @@ impl MenyooRenderer {
             header_y,
             menu_w,
             w,
-            h + cap + 6 + if stats.is_some() { 113 } else { 0 },
+            h + cap + 6 + if stats.is_some() { 129 } else { 0 },
             state.cfg.show_instructional,
             self.canvas.logical_w(),
         );
@@ -764,7 +764,14 @@ impl MenyooRenderer {
             let inset = w / 20;
             let col = (w - inset * 3) / 2;
             let top = by + cap + 5;
-            self.canvas.fill_rounded_rect(x, top, w, 108, 14., BLACK);
+            self.canvas.fill_rounded_rect(x, top, w, 124, 14., BLACK);
+            let icons = [
+                MenuIcon::Speed,
+                MenuIcon::Road,
+                MenuIcon::Terrain,
+                MenuIcon::Seat,
+            ];
+            let sz = self.canvas.sf(18.).round() as usize;
             for (i, val) in [
                 speed,
                 stats.road.to_string(),
@@ -775,13 +782,27 @@ impl MenyooRenderer {
             .enumerate()
             {
                 let left = x + inset + (i as i32 % 2) * (col + inset);
-                let cy = top + 16 + (i as i32 / 2) * 50;
+                let cy = top + 22 + (i as i32 / 2) * 57;
+                let mask = self.icons.resolve(&state.stuff_dir, icons[i], sz);
+                self.canvas.blit_alpha_mask(
+                    left + 9,
+                    cy,
+                    sz,
+                    mask,
+                    if i == 0 { BLUE } else { SOFT },
+                );
+                let mut label_px = (size - 2).max(13);
+                while label_px > 11
+                    && self.text.measure(labels[i], REG, label_px, false).0 > col - 23
+                {
+                    label_px -= 1;
+                }
                 self.line_text(
                     labels[i],
-                    left,
+                    left + 23,
                     cy,
-                    col,
-                    (size - 2).max(13),
+                    col - 23,
+                    label_px,
                     REG,
                     false,
                     SOFT,
@@ -789,9 +810,9 @@ impl MenyooRenderer {
                 );
                 self.line_text(
                     val,
-                    left,
-                    cy + 20,
-                    col,
+                    left + 23,
+                    cy + 22,
+                    col - 23,
                     size,
                     BOLD,
                     true,
@@ -799,16 +820,6 @@ impl MenyooRenderer {
                     false,
                 );
             }
-            self.canvas
-                .fill_rounded_rect(x + inset, top + 103, w - 2 * inset, 3, 1.5, LINE);
-            self.canvas.fill_rounded_rect(
-                x + inset,
-                top + 103,
-                (w - 2 * inset) * i32::from(stats.speed) / 100,
-                3,
-                1.5,
-                BLUE,
-            );
         }
     }
 

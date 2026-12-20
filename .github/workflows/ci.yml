@@ -75,6 +75,12 @@ jobs:
         shell: powershell
         run: .\scripts\test-spofy-install.ps1
 
+      - name: Prepare and verify the vehicle artwork
+        shell: pwsh
+        run: |
+          ./scripts/prepare-vehicle-art.ps1
+          "SPOFY_REQUIRE_PREVIEWS=1" >> $env:GITHUB_ENV
+
       - name: Check all single-role proxy flavors and workspace
         shell: pwsh
         env:

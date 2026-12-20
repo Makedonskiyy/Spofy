@@ -104,7 +104,8 @@ if (-not $SkipBuild) {
         $env:RUSTFLAGS = if ($prevRustFlags) { "$prevRustFlags $remapFlags" } else { $remapFlags }
         $generatedArtifacts = New-Object System.Collections.ArrayList
 
-if (-not $OnlineOnly) {
+        if (-not $OnlineOnly) {
+            & .\scripts\prepare-vehicle-art.ps1
             & cargo build --release --bin spofy-preview
             if ($LASTEXITCODE -ne 0) { throw "cargo build --release --bin spofy-preview failed" }
             & cargo build --release -p spofy-relay --bin spofy-relay

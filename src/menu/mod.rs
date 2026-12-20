@@ -2349,7 +2349,6 @@ pub enum Action {
     ToggleMouseSupport,
     ToggleCategoryBanners,
     ToggleShowPreviews,
-    DownloadVehiclePhotos,
     SnapLivePreview,
     ToggleQuickHotkeys,
     CycleOpenKey,
@@ -20955,10 +20954,6 @@ impl MenyooState {
             Action::ToggleCategoryBanners => {
                 self.cfg.category_banners = !self.cfg.category_banners;
                 self.clamp_selection(true);
-            }
-            Action::DownloadVehiclePhotos => {
-                crate::update::download_photos(self.stuff_dir.clone());
-                self.dirty = true;
             }
             Action::ToggleShowPreviews => {
                 self.cfg.show_previews = !self.cfg.show_previews;

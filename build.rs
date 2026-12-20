@@ -515,6 +515,23 @@ fn main() {
     emit_preview_version_res(&out_dir);
     emit_embedded_names(&out_dir);
 
+    // Prepared by the Windows build, never by the client. Online has no spawner.
+    let art = PathBuf::from("target/spofy-art/vehicles.bin");
+    let dst = out_dir.join("vehicles.bin");
+    if env::var_os("CARGO_FEATURE_COOP_STANDALONE").is_none() && art.is_file() {
+        println!("cargo:rerun-if-changed={}", art.display());
+        let size = fs::copy(&art, dst).expect("copy vehicle previews");
+        assert_eq!(size, 4_658_816, "Incomplete vehicle previews");
+    } else {
+        fs::write(dst, []).expect("write empty preview table");
+    }
+    println!("cargo:rerun-if-env-changed=SPOFY_REQUIRE_PREVIEWS");
+    if env::var_os("SPOFY_REQUIRE_PREVIEWS").is_some()
+        && env::var_os("CARGO_FEATURE_COOP_STANDALONE").is_none()
+    {
+        assert!(art.is_file(), "Run scripts/prepare-vehicle-art.ps1 before building");
+    }
+
     let dst = out_dir.join("embedded_rvas_gen.rs");
 
     let candidate: Option<PathBuf> = env::var_os("MENYOO_EMBED_RVAS_PATH")

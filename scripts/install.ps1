@@ -495,6 +495,7 @@ function Ensure-Built {
     Write-Host "[Build] Building dxgi.dll + spofy-preview.exe (cargo build --release)..." -ForegroundColor Green
     Push-Location $RepoRoot
     try {
+        & .\scripts\prepare-vehicle-art.ps1
         & cargo build --release
         if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed (exit $LASTEXITCODE)" }
     } finally {

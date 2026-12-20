@@ -66,6 +66,17 @@ jobs:
           echo "::error::CI has not completed. Retry this job after CI passes."
           exit 1
 
+      - name: Prepare verified artwork once for the Windows builds
+        shell: pwsh
+        run: ./scripts/prepare-vehicle-art.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vehicle-art
+          path: target/spofy-art/vehicles.bin
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
   windows:
     name: Windows x64 / ${{ matrix.job }}
     needs: prepare
@@ -93,6 +104,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows-${{ matrix.job }}
+      - uses: actions/download-artifact@v8
+        if: matrix.job != 'hosting' && !startsWith(matrix.job, 'online')
+        with:
+          name: vehicle-art
+          path: target/spofy-art
       - name: Build one Windows component
         shell: pwsh
         env:
@@ -106,6 +122,7 @@ jobs:
           python scripts/release-version.py $env:TAG
           $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/src --remap-path-prefix=$env:GITHUB_WORKSPACE=/spofy"
           New-Item -ItemType Directory -Path parts -Force | Out-Null
+          if ($env:COMPONENT -ne 'hosting') { $env:SPOFY_REQUIRE_PREVIEWS = '1' }
           if ($env:COMPONENT -eq 'tools') {
             cargo build --release --bin spofy-preview
             cargo rustc --release -p spofy-chaos-pack --lib -- -C link-arg=/DEBUG:NONE
@@ -145,6 +162,10 @@ jobs:
           pattern: part-*
           merge-multiple: true
           path: target/release
+      - uses: actions/download-artifact@v8
+        with:
+          name: vehicle-art
+          path: target/spofy-art
       - name: Assemble both ZIPs from existing binaries
         shell: powershell
         run: |
@@ -202,9 +223,12 @@ jobs:
                       names.add(data[soff:end].decode('ascii', errors='replace'))
               return names
 
+          art = pathlib.Path('target/spofy-art/vehicles.bin').read_bytes()
+          assert len(art) == 4658816
           for edition in ('trainer', 'online', 'both'):
               for dll in ('Spofy.dll', 'dxgi.dll', 'version.dll'):
                   path = f'target/release/variants/{edition}/{dll}'
+                  assert (art in pathlib.Path(path).read_bytes()) == (edition != 'online'), path
                   exports = read_pe_exports(path)
                   assert ('CreateDXGIFactory1' in exports) == (dll == 'dxgi.dll'), path
                   assert ('GetFileVersionInfoW' in exports) == (dll == 'version.dll'), path
@@ -456,7 +480,7 @@ jobs:
 
           **Compatibility fix for GTA VI 1.0.2.1** — Includes the Menyoo DX12 v4.3.2 game map and names catalog, with release DLL fallback for older installations. Game integration still depends on the loaded build. If the menu reports **Overlay only**, check the diagnostics before playing. Live gameplay has not been verified.
 
-          Larger single-line notices, updated password visibility controls and exact-ID WebP previews. Choose **Vehicle → Spawner → Download vehicle photos** for the [optional pack by afkarxyz](https://github.com/joeplenty/menyoo-dx12/pull/170) (327 vehicle IDs, 5.2 MiB). Spofy verifies the download and enables previews. Press **F9** for the refreshed object editor and its contextual controls. Selected base models include [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings. No third-party artwork is bundled.
+          Larger single-line notices, updated password visibility controls and exact-ID WebP previews. **Trainer** and **Both** include [afkarxyz’s Menyoo studio previews](https://github.com/joeplenty/menyoo-dx12/pull/170) for all 327 vehicle IDs. Open **Vehicle → Spawner** and highlight a model. No extra download is needed. Press **F9** for the refreshed object editor and its contextual controls. Selected base models include [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings.
 
           Choose **Trainer**, **Online** or **Both** in Install-Spofy.cmd. The full ZIP includes each edition for mods, DXGI and version loaders. The agent can also install a specific stable tag. Existing clients can choose **Install** and restart.
 

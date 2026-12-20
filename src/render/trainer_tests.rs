@@ -203,10 +203,6 @@ fn export_spofy_trainer() {
         }
         s.veh_spawner_folder = None;
         if name == "preview" {
-            if let Some(pack) = std::env::var_os("SPOFY_PREVIEW_ZIP") {
-                std::fs::copy(pack, s.stuff_dir.join("previews.zip")).unwrap();
-                crate::previews::vehicles::verify_local_pack(&s.stuff_dir);
-            }
             s.live_vehicles = vec![crate::trainer::CheatVehicleEntry {
                 name: "Truffade Thrax".into(),
                 model_name: "thrax".into(),
