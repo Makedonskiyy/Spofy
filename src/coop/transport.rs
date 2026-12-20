@@ -69,6 +69,10 @@ impl Queue {
 #[derive(Default)]
 struct Shared {
     input: Mutex<Queue>,
+    // Fixed test batches need one uninterrupted consuming tick. The worker
+    // still receives real datagrams, then yields the queue to the fixture.
+    #[cfg(test)]
+    batch_reserved: Mutex<bool>,
     motion: Mutex<Queue>,
     world: Mutex<Queue>,
     stop: AtomicBool,
@@ -97,6 +101,12 @@ impl Transport {
                     let mut busy = false;
                     for socket in std::iter::once(&main).chain(v4.iter()) {
                         for _ in 0..64 {
+                            #[cfg(test)]
+                            let reserved = io.batch_reserved.lock().unwrap();
+                            #[cfg(test)]
+                            if *reserved {
+                                break;
+                            }
                             let Ok(mut q) = io.input.lock() else { return };
                             match socket.recv_from(&mut buf) {
                                 Ok((n, addr)) if n >= 8 => {
@@ -147,7 +157,17 @@ impl Transport {
     #[cfg(test)]
     pub(super) fn wait_for_input(&self, count: usize) {
         let start = std::time::Instant::now();
-        while self.pending_input() < count {
+        assert!(count > 0);
+        loop {
+            // Same lock order as the worker. After the handoff the next
+            // socket poll cannot interfere with an already delivered batch.
+            {
+                let mut reserved = self.shared.batch_reserved.lock().unwrap();
+                if self.pending_input() >= count {
+                    *reserved = true;
+                    return;
+                }
+            }
             assert!(
                 start.elapsed() < Duration::from_secs(1),
                 "missing loopback datagrams"
@@ -174,6 +194,11 @@ impl Transport {
             Err(io::ErrorKind::WouldBlock)
         })?;
         if let Some(frame) = input.0.pop_front() {
+            #[cfg(test)]
+            if input.0.is_empty() {
+                drop(input);
+                *self.shared.batch_reserved.lock().unwrap() = false;
+            }
             let n = frame.data.len();
             if n > out.len() {
                 return Err(io::ErrorKind::InvalidData.into());
@@ -254,6 +279,26 @@ mod tests {
         assert_eq!(io.recv(&mut buf, &sock, None).unwrap(), (8, addr, 42));
         assert_eq!(&buf[..8], b"MYCP\x03\x02hi");
         assert_eq!(io.pending_input(), 0);
+    }
+
+    #[test]
+    fn loopback_batches_release_the_worker_after_the_last_packet() {
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let other = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let worker = Transport::start(&sock, None).unwrap();
+        let mut buf = [0; 128];
+        for count in [2, 7, 1] {
+            for seq in 0..count {
+                other.send_to(&[seq as u8; 8], sock.local_addr().unwrap()).unwrap();
+            }
+            worker.wait_for_input(count);
+            for seq in 0..count {
+                assert!(*worker.shared.batch_reserved.lock().unwrap());
+                let (n, _, _) = worker.recv(&mut buf, &sock, None).unwrap();
+                assert_eq!(&buf[..n], &[seq as u8; 8]);
+            }
+            assert!(!*worker.shared.batch_reserved.lock().unwrap());
+        }
     }
 
     #[test]
