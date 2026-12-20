@@ -26212,7 +26212,8 @@ mod tests {
                     }
                     4 => {
                         // Oversized (>1200 B) and 0-byte frames.
-                        let sz = if (k & 1) == 0 { 0 } else { MAX_UDP_PAYLOAD + 64 };
+                        // k % 6 == 4 is always even. Alternate by batch instead.
+                        let sz = if batch % 2 == 0 { 0 } else { MAX_UDP_PAYLOAD + 64 };
                         let b = vec![0xA5u8; sz];
                         let _ = fuzz_sock.send_to(&b, hdst);
                     }
@@ -26310,6 +26311,11 @@ mod tests {
         }
 
         // Rapid peer BYE + rejoin churn on the 8/8 lobby -> exact despawn cleanup, zero leaks!
+        let expected_despawns: Vec<_> = COOP_RUNTIME.lock().unwrap().peers.iter()
+            .filter(|p| peer_socks[4..].iter().any(|(id, _, _)| *id == p.peer_id))
+            .flat_map(|p| [p.spawned_ped_ptr, p.spawned_veh_ptr])
+            .collect();
+        assert_eq!(expected_despawns.len(), 6);
         for (pid, ps, _) in peer_socks.drain(4..) {
             let bye = CoopPacket {
                 kind: PKT_BYE,
@@ -26317,16 +26323,26 @@ mod tests {
                 ..CoopPacket::default()
             }
             .encode();
-            let _ = ps.send_to(&bye, hdst);
+            ps.send_to(&bye, hdst).expect("send peer departure");
         }
-        std::thread::sleep(Duration::from_millis(20));
-        let act_bye = tick_network_and_peers(&local);
-        assert_eq!(act_bye.peers.len(), 4, "3 departed peers must be removed cleanly");
-        assert!(
-            act_bye.despawn_entities.len() >= 6,
-            "all 3 departed peers' ped+veh pointers must be queued for despawn (got {})",
-            act_bye.despawn_entities.len()
-        );
+        // The worker can have more than one tick's receive budget queued after the burst.
+        // Pump real ticks without resending BYE or waiting for the peer silence timeout.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut removed = Vec::new();
+        loop {
+            let frame = tick_network_and_peers(&local);
+            removed.extend(frame.despawn_entities);
+            if frame.peers.len() == 4 {
+                assert!(peer_socks.iter().all(|(id, _, _)| frame.peers.iter().any(|p| p.peer_id == *id)));
+                break;
+            }
+            assert!(Instant::now() < deadline, "expected 4 peers after BYE, got {}", frame.peers.len());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        for ptr in expected_despawns {
+            assert_ne!(ptr, 0);
+            assert_eq!(removed.iter().filter(|&&id| id == ptr).count(), 1, "cleanup for {ptr:#x}");
+        }
 
         // 3. CUSTOM LOBBY NAME EDGE CASES (empty, UTF-8 Cyrillic/CJK/emoji, >24B clamp, live mid-session rename)
         //    verified end-to-end across Direct P2P AND Relay!
