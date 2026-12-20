@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menyoo Online · Галерея HUD</title>
+<style>
+@font-face{font-family:Inter;src:url(data:font/otf;base64,__FONT__)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:14px Inter,Arial,sans-serif;background:#101114;color:#f7f7f9;--line:#303137;--dim:#a1a2ad;--green:#bef877}
+body{margin:0}button,select,.upload{font:inherit;border:1px solid var(--line);border-radius:11px;background:#1a1b20;color:inherit;cursor:pointer;padding:11px 15px;transition:background .15s}
+button:hover,.upload:hover{background:#2b2c33}button:focus-visible,select:focus-visible,.upload:focus-within{outline:2px solid var(--green)}
+main,header{width:min(1440px,94%);margin:auto}header,.row,.tools,.switch,.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}header{height:74px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:16px;letter-spacing:-.4px}.brand b{font-weight:500;letter-spacing:1.6px;font-size:11px;color:var(--green)}
+.mark{height:23px;width:28px;display:inline-flex;gap:3px;transform:skew(-16deg);margin:0 4px}.mark i{width:7px;background:var(--green);border-radius:2px}.mark i:nth-child(2){height:65%}
+small,.dim{color:var(--dim);line-height:1.5}small{font-size:12px}
+h1{font-size:clamp(23px,2.4vw,36px);font-weight:500;letter-spacing:-1px;margin:6px 0}
+.title{margin:26px 0 20px}.nav button{font:24px/1 Arial;width:40px;height:40px;padding:0;border-radius:50%}
+#counter{min-width:60px;text-align:center;font-variant-numeric:tabular-nums}
+#frame{position:relative;overflow:hidden;border-radius:20px;isolation:isolate;background:#292d39;box-shadow:0 0 0 1px #ffffff12 inset}
+#view{display:block;width:100%;height:auto;max-height:73vh;object-fit:contain}
+.tools{margin:14px 0 24px;gap:8px}.switch{background:#1b1c21;border-radius:12px;gap:0;padding:3px;border:1px solid var(--line)}
+.switch button{border:none;background:none;padding:9px 13px;border-radius:9px;color:#b8bbc4}
+.switch button[aria-pressed=true]{color:white;background:#37383f}
+.tools .right{margin-left:auto}#save{background:var(--green);color:#15200a;border-color:transparent}
+#save:hover{background:#d3ffa0}.upload{position:relative}.upload input{position:absolute;width:1px;height:1px;opacity:0}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;padding:14px 0 24px}
+#list button{text-align:left;padding:14px 16px;display:flex;align-items:center;gap:14px;color:#ededf0}
+#list button span{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}#list button:before{content:'';background:var(--dot);width:10px;height:10px;border-radius:3px;flex:none}
+#list button[aria-pressed=true]{border-color:#a7cd79;background:#232921}
+h2{font-size:18px;font-weight:500;margin:0}footer{border-top:1px solid var(--line);padding:20px 0 32px;line-height:1.6;color:var(--dim)}
+.badges{display:flex;gap:16px;flex-wrap:wrap}.badges span:before{content:'';display:inline-block;width:8px;height:8px;margin-right:6px;background:var(--dot);border-radius:2px}
+@media(max-width:720px){header{height:56px}header small{display:none}.title{margin:16px 0}.title>div:first-child{width:100%}main,header{width:94%}#frame{border-radius:12px}.tools .right{margin-left:0}button,select,.upload{padding:9px 10px}.tools{font-size:12px}.badges{gap:10px}.nav{gap:4px}#list{grid-template-columns:repeat(2,minmax(0,1fr))}#list button{gap:8px;padding:10px;font-size:12px}#list small{font-size:10px}.nav button{height:34px;width:34px}.switch button{padding:9px}}
+</style>
+<header><div class="brand"><span class="mark"><i></i><i></i><i></i></span>Menyoo <b>ONLINE</b></div><small>Нативный рендер HUD &nbsp; / &nbsp; Inter · Regular, Medium, SemiBold</small></header>
+<main>
+<div class="row title"><div aria-live="polite"><h1 id="title"></h1><div id="desc" class="dim"></div></div>
+<div class="nav"><button id="prev" aria-label="Предыдущий кадр">‹</button><span id="counter"></span><button id="next" aria-label="Следующий кадр">›</button></div></div>
+<div id="frame"><canvas id="view" aria-label="Предпросмотр игрового интерфейса"></canvas></div>
+<div class="tools">
+<div class="switch"><button id="detail">Крупно</button><button id="full">Весь экран</button></div>
+<select id="back" aria-label="Фон"><option value="dusk">Закат</option><option value="night">Ночь</option><option value="light">Светлый фон</option><option value="grid">Прозрачность</option></select>
+<label class="upload">Свой фон<input id="file" type="file" accept="image/*"></label>
+<button class="right" id="raw">Слой PNG</button><button id="save">Скачать кадр ↓</button></div>
+<div class="row"><h2>Варианты</h2><small class="badges"><span style="--dot:#31c31e">0–74 мс</span><span style="--dot:#f0cd05">75–149 мс</span><span style="--dot:#ff5c56">от 150 мс</span><span style="--dot:#adb4be">нет данных</span></small></div>
+<div id="list"></div>
+<footer>Кадры получены из рендера Menyoo без запуска игры. В режиме «Крупно» фрагменты одного кадра собраны рядом для сравнения. В первом примере один ник показан в трёх положениях. В игре боковой указатель скрывается, когда имя уже видно над игроком. Фотографии обрабатываются локально.</footer>
+</main>
+<script>
+const frames=__FRAMES__;
+const cases=[
+['Как на макете','EN','120 мс',1,'Хост · Приватная сессия · Стрелки с двух сторон'],
+['Быстрое соединение','RU','38 мс',0,'Гость · Открытая сессия · Здоровье 63% и две звезды'],
+['Высокий пинг','RU','198 мс',2,'Хост · Здоровье 19% и пять звёзд'],
+['Ожидание игроков','EN','—',3,'Хост · Пинг ещё не измерен'],
+['Длинные названия','RU','9999+ мс',2,'64 игрока · Большая дистанция · Шесть звёзд'],
+['Пассажиры','EN','74 мс',0,'Ультраширокий экран · Три игрока в одной машине'],
+['Немецкий','DE','75 мс',1,'Гость · Открытая сессия · Нижняя граница жёлтой зоны'],
+['Упрощённый китайский','ZH-CN','149 мс',1,'Хост · Открытая сессия · Верхняя граница жёлтой зоны'],
+['Турецкий','TR','150 мс',2,'Хост · Приватная сессия · Начало красной зоны'],
+['Список игроков и чат','RU','46 мс',0,'Четыре игрока · События сессии · Поле ввода'],
+['Гонка','EN','55 мс',0,'Стартовый отсчёт · Позиции в гонке · Указатель финиша'],
+['Состояния игрока','RU','120 мс',1,'Здоровье, розыск, пассивный режим и гибель'],
+['Полное лобби','RU','92 мс',1,'64 из 64 · Четыре колонки · Длинные имена'],
+['Погоня','RU','61 мс',0,'Гость · Открытая сессия · Четыре звезды'],
+['Сюжетное задание','RU','53 мс',0,'Цель справа · Субтитры и подсказка задания'],
+['Игрок слева','FR','47 мс',0,'Французский · Приватная сессия · Указатель слева'],
+['Игрок справа','ES','86 мс',1,'Испанский · Открытая сессия · Указатель справа'],
+['Рядом с игроком','IT','28 мс',0,'Итальянский · Дистанция 2 м · Полное здоровье'],
+['Салки','PT-BR','106 мс',1,'Португальский · Водящий и время до конца раунда'],
+['Традиционный китайский','ZH-TW','68 мс',0,'Гость · Открытая сессия · Одна звезда']
+];
+const $=id=>document.getElementById(id);
+const canvas=$('view'), ctx=canvas.getContext('2d');
+const dots=['#31c31e','#f0cd05','#ff5c56','#adb4be'];
+let index=0,detail=true,picture=null,layer=null;
+function sky(w,h){
+ const mode=$('back').value;
+ if(mode==='file' && picture){
+   let scale=Math.max(w/picture.width,h/picture.height);
+   ctx.drawImage(picture,(w-picture.width*scale)/2,(h-picture.height*scale)/2,picture.width*scale,picture.height*scale);
+   return;
+ }
+ if(mode==='grid'||mode==='light'){
+   ctx.fillStyle=mode==='light'?'#e7e5df':'#54545a';ctx.fillRect(0,0,w,h);
+   if(mode==='grid'){ctx.fillStyle='#48484d';for(let y=0;y<h;y+=24)for(let x=y%48?24:0;x<w;x+=48)ctx.fillRect(x,y,24,24)}
+   return;
+ }
+ const night=mode==='night', colors=night?['#0c1022','#283351','#846178','#28334c','#0c1327']:['#332f52','#965e73','#ffaf7c','#6c6379','#19233c'];
+ const g=ctx.createLinearGradient(0,0,0,h);
+ [0,.38,.66,.72,1].forEach((at,i)=>g.addColorStop(at,colors[i]));ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ const R=h*.115,X=w*.756,Y=h*.58;
+ const glow=ctx.createRadialGradient(X,Y,0,X,Y,R*3);
+ glow.addColorStop(0,night?'#fdfdfd44':'#fff0aeaa');glow.addColorStop(1,'#ffb76500');
+ ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);ctx.fillStyle=night?'#e2dbdb':'#ffe6b5';ctx.beginPath();ctx.arc(X,Y,night?R*.38:R*.75,0,Math.PI*2);ctx.fill();
+ let seed=61;function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ for(let k=0;k<2;k++){
+   let x=0,base=h*(.68+k*.04);while(x<w){
+     let bw=(.02+.055*random())*h,bh=h*(.035+random()**3*.25)*(.35+Math.abs(x/w-.73)*1.5);
+     ctx.fillStyle=k?'#171a31db':'#44344e80';ctx.fillRect(x,base-bh,bw,bh+1);
+     if(random()>.75)ctx.fillRect(x+bw*.48,base-bh*1.16,2,bh*.17);
+     ctx.fillStyle=night?'#ffcd82bb':'#ffce9880';
+     for(let a=5;a<bw-3;a+=h*.011)for(let b=h*.012;b<bh;b+=h*.015)if(random()>.72)ctx.fillRect(x+a,base-b,h*.004,h*.005);
+     x+=bw+random()*5;
+   }
+ }
+ for(let i=0;i<1300;i++){
+   let x=random()*w,y=h*(.72+random()*.28);
+   ctx.fillStyle=Math.abs(x-X)<R*random()?'#ffd69b52':random()>.5?'#ffbfbb18':'#0d162a35';
+   ctx.fillRect(x,y,random()*.035*w,random()*2);
+ }
+ ctx.fillStyle='#0c10252a';ctx.fillRect(0,0,w,h);
+}
+
+function draw(){
+ if(!layer)return;
+ const w=layer.naturalWidth,h=layer.naturalHeight,d=h/1080,lw=w/d;
+ canvas.width=detail?1680:w;
+ canvas.height=detail?(index===3?340:760):h;
+ sky(canvas.width,canvas.height);
+ if(!detail){ctx.drawImage(layer,0,0);return}
+ // Crops are specified in the same 1080-unit coordinates as the Rust renderer.
+ function stamp(cx,cy,width,height,x,y,zoom=2){
+   ctx.drawImage(layer,(cx-width/2)*d,(cy-height/2)*d,width*d,height*d,
+     x-width*zoom/2,y-height*zoom/2,width*zoom,height*zoom);
+ }
+ const top=(y=116)=>stamp(lw/2,41,780,58,840,y);
+ const player=(y=350)=>stamp(lw/2,454,540,54,840,y);
+ const sides=(y=602)=>{stamp(175,540,350,54,470,y);stamp(lw-175,540,350,54,1210,y)};
+ switch(index){
+ case 3: top(170); break;
+ case 4: case 5:
+   top(90);
+   stamp(lw/2,454,520,132,840,337,1.9);
+   stamp(175,563,350,98,412,588);
+   stamp(lw-175,563,350,98,1268,588);
+   stamp(lw/2,128,140,48,840,552,1.6);
+   stamp(lw/2,1036,140,48,840,668,1.6);
+   break;
+ case 9:
+   top(89);
+   stamp(lw/2,88,540,42,840,198,1.6);
+   stamp(234,202,412,202,434,460,1.8);
+   stamp(270,758,510,196,1254,460,1.55);
+   break;
+ case 10:
+   top(100);
+   stamp(lw/2,140,140,70,840,307);
+   stamp(lw-225,190,420,130,1120,325,1.6);
+   player(548);sides(646);break;
+ case 11:
+   top(105);
+   for(let i=0;i<6;i++)stamp(lw/2,304+80*i,356,58,440+(i%2)*800,270+Math.floor(i/2)*165);
+   break;
+ case 12:
+   stamp(lw/2,41,780,58,840,60,1.45);
+   stamp(702,406,1356,614,840,420,1.04);
+   break;
+ case 14:
+   top(105); player(310);
+   stamp(lw-158,149,316,52,1240,212,1.8);
+   stamp(lw-175,540,350,54,1250,367);
+   stamp(lw/2,978,720,108,840,570);
+   break;
+ case 15: case 16:
+   top(178);sides(440);break;
+ case 17:
+   top(178);player(444);break;
+ case 18:
+   top(110);player(367);sides(594);
+   stamp(lw-170,149,340,50,1234,232,1.85);break;
+ default: top(132);player(355);sides(594)
+ }
+}
+function mode(close){
+ detail=close;
+ $('detail').setAttribute('aria-pressed',String(detail));
+ $('full').setAttribute('aria-pressed',String(!detail));draw()
+}
+const number=i=>String(i).padStart(2,'0');
+function show(n){
+ index=(n+frames.length)%frames.length;
+ const i=index,[name,lang,ping,color,description]=cases[i];
+ $('counter').textContent=number(i+1)+' / '+frames.length;
+ $('title').textContent=name;
+ $('desc').textContent=description;
+ canvas.setAttribute('aria-label',name+'. '+description);
+ Array.from($('list').children).forEach((el,k)=>el.setAttribute('aria-pressed',String(i===k)));
+ const img=new Image();
+ img.onload=()=>{
+   if(i!==index)return;
+   layer=img;
+   $('desc').textContent=description+' · '+img.width+' × '+img.height;
+   draw();
+   document.documentElement.dataset.frame=number(i);
+ };
+ img.src=frames[i];
+}
+cases.forEach(([title,lang,ping,color],i)=>{
+ const btn=document.createElement('button'),label=document.createElement('span'),sub=document.createElement('small');
+ btn.style.setProperty('--dot',dots[color]);label.textContent=title;
+ sub.textContent=lang+' · '+ping;
+ label.append(sub);btn.append(label);btn.onclick=()=>{show(i);if(canvas.getBoundingClientRect().top<0)document.querySelector('.title').scrollIntoView()};
+ $('list').append(btn);
+});
+$('prev').onclick=()=>show(index-1);
+$('next').onclick=()=>show(index+1);
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('select,input')||e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.key==='ArrowRight')show(index+1);
+ if(e.key==='ArrowLeft')show(index-1);
+});
+$('detail').onclick=()=>mode(true);
+$('full').onclick=()=>mode(false);
+$('back').onchange=draw;
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ const url=URL.createObjectURL(file),img=new Image();
+ try{
+   img.src=url;await img.decode();picture=img;
+   if(!$('back').querySelector('[value=file]'))$('back').add(new Option('Свой фон','file'));
+   $('back').value='file';draw();
+ }catch{alert('Не удалось открыть изображение. Выберите другой файл.')}
+ finally{URL.revokeObjectURL(url)}
+};
+function download(src,suffix){
+ const link=document.createElement('a');link.download='Menyoo-'+number(index+1)+'-'+suffix+'.png';link.href=src;link.click()
+}
+$('raw').onclick=()=>download(frames[index],'HUD');
+$('save').onclick=()=>canvas.toBlob(blob=>{
+ if(!blob)return;
+ const url=URL.createObjectURL(blob);download(url,detail?'detail':'full');
+ setTimeout(()=>URL.revokeObjectURL(url),5000);
+});
+const shot=/^#(shot|full)-(\d+)$/.exec(location.hash);
+if(shot){
+ const style=document.createElement('style');
+ style.textContent='header,main>:not(#frame){display:none!important}main{width:100%}#view{max-height:none}#frame{border-radius:0}';
+ document.head.append(style);
+}
+mode(shot?.[1]!=='full');show(shot?Number(shot[2]):0);
+</script>
+</html>

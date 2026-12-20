@@ -1,0 +1,4 @@
+interface:
+  display_name: "Spofy Trainer + Online"
+  short_description: "Check your Windows runner and install Spofy"
+  default_prompt: "Use $install-spofy to check my runner and install Spofy Trainer + Online."

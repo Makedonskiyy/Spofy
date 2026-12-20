@@ -1,0 +1,79 @@
+[← Spofy Trainer + Online](../README.md)
+
+[English](INSTALL.md) · [Русский](INSTALL.ru.md) · [Français](INSTALL.fr.md) · [Español](INSTALL.es.md) · [Deutsch](INSTALL.de.md) · [Português](INSTALL.pt-BR.md) · [Italiano](INSTALL.it.md) · **Türkçe** · [简体中文](INSTALL.zh-CN.md) · [繁體中文](INSTALL.zh-TW.md)
+
+# Windows’ta Spofy Trainer + Online kurulumu
+
+**Şimdilik yalnızca kaynak kodu mevcut.** Windows x64, oyun dosyaları ve ayrı bir başlatıcı gerekir. Yükleyici oyun klasörünü yalnızca okur ve modu başlatıcının `mods` klasörüne kurar.
+
+## Yapay zekâ aracısıyla kurulum
+
+```text
+Bu kılavuza göre Spofy’ı kur. Başlatıcının adını, sürümünü ve her iki klasörün yolunu sor. Bilgisayarımda arama yapmadan, araç yüklemeden veya derlemeden önce izin iste. x64 DLL desteğini doğrula.
+https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
+```
+
+[SKILL.md](../skills/install-spofy/SKILL.md) · [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
+
+## 1. Bilgisayarı hazırlayın
+
+Oyunu ve başlatıcıyı kapatın. `x86_64-pc-windows-msvc` için kararlı Rust 1.88+ sürümünü kurun. C++ ile masaüstü geliştirme iş yükünden MSVC x64 ve Windows SDK bileşenlerini yükleyin. ZIP dosyasını iki klasörün dışında bir yere çıkartın veya depoyu Git ile klonlayın. `Cargo.toml` klasöründe Developer PowerShell for VS açın.
+
+[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) · [Rust](https://rustup.rs/) · [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+
+```powershell
+git clone https://github.com/Makedonskiyy/Spofy.git
+cd Spofy
+```
+
+## 2. Örnek yolları kendi klasörlerinizle değiştirin
+
+```powershell
+$installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
+$setup = @{
+    GameDir   = 'D:\Games\GTA VI\Game'
+    RunnerDir = 'E:\Tools\VODKA'
+}
+```
+
+`GameDir` içinde `.rpf` dosyaları, `RunnerDir` içinde `vodka.exe` bulunur. **VODKA kullanıyorsanız sonraki bloğu atlayın.** Başka bir başlatıcı için kullandığınız sürümün mevcut `mods` alt klasöründen x64 DLL dosyaları yüklediğini belgelerden veya günlükten doğrulayın. Ardından gerçek çalıştırılabilir dosya adını girin. Emin değilseniz durun.
+
+```powershell
+$setup.RunnerExe = 'Other Runner.exe'
+$setup.ConfirmModsSupport = $true
+```
+
+İndirme veya kurulum yapmadan hedefi kontrol edin. Çakışma olursa DLL dosyasının hangi moda ait olduğunu belirleyin ve eski modu `mods` dışında yedekleyin. Diğer kütüphaneleri taşımayın.
+
+```powershell
+& $installer @setup -WhatIf
+```
+
+## 3. Trainer ve Online bileşenlerini yerel olarak derleyin
+
+```powershell
+& $installer @setup -BuildFromSource
+```
+
+[Kararlı sürüm](https://github.com/Makedonskiyy/Spofy/releases) yayımlandığında **derlemek yerine** şu komutu kullanın. PowerShell 5.1+ arşivin SHA-256 değerini GitHub ile karşılaştırır. Hazır sürüm için Git veya Rust gerekmez.
+
+```powershell
+& $installer @setup
+```
+
+## 4. Özet değerini yükleyicinin çıktısıyla karşılaştırın
+
+```powershell
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+```
+
+Oyunu başlatıcıdan açın. **F7** veya **RB/R1 + yön tuşlarında aşağı** kombinasyonunu kullanın. **Online** bölümünde özel oturum oluşturup kodu paylaşın. Arkadaşınız aynı sürümle kod üzerinden katılmalıdır. Menü açılmazsa `mods\menyooStuff\menyoo_proxy.log` dosyasına bakın.
+
+**Güncelleme veya kaldırma.** İki programı da kapatın ve `mods\MenyooDX12.dll` dosyasını başlatıcı klasörünün dışına taşıyın. Ayarlar ve çeviriler için `menyooStuff` klasörünü saklayın. Güncellemek için yeni sürümle kurulumu tekrarlayın.
+
+> [!WARNING]
+> Antivirüs bir dosyayı engellerse durun, koruma geçmişini ve dosyanın kaynağını kontrol edin. Korumayı açık tutun.
+
+---
+
+Rockstar Games veya Take-Two Interactive ile bağlantısı olmayan bağımsız, resmî olmayan bir projedir. [MIT](../LICENSE)

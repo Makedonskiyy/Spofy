@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Плашки игроков · Menyoo Online</title>
+<style>
+@font-face{font-family:Inter;src:url(../assets/fonts/Inter-SemiBold.otf);font-weight:600}
+*{box-sizing:border-box}
+body{margin:0;background:#131416;color:white;font:600 14px Inter,sans-serif}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:2px}
+section{height:400px;background:var(--scene,linear-gradient(135deg,#605e53,#323331)) 77% 22% / 1530px 916px;display:grid;justify-items:center;align-content:space-between;padding:63px 0 0}
+.pill{display:flex;align-items:center;gap:5px;height:40px;padding:0 21px;border-radius:20px;background:rgba(4,4,4,.6);font:600 20px/24px Inter,sans-serif;position:relative;white-space:nowrap}
+.pill::before{content:"";width:10px;height:10px;border-radius:50%;background:#31c31e}
+.distance{color:rgb(255 255 255/.5)}
+.hurt{padding-bottom:4px}
+.hp{position:absolute;height:3px;top:32px;left:21px;right:21px;background:#ffffff30;border-radius:3px}
+.hp::after{display:block;content:"";height:100%;width:var(--hp);background:var(--fill,#31c31e);border-radius:3px}
+.stars{margin-left:3px;display:flex;gap:2px;fill:#ffd15e}
+footer{width:100%;padding:45px 0 20px;text-align:center;background:linear-gradient(transparent,#101012eb);font-size:14px}
+label{display:block;margin:20px;color:#ddd}
+</style>
+<main></main>
+<label>Свой фон для сравнения <input type="file" accept="image/*"></label>
+<script>
+const star = '<svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0 8.32 4 12.68 4.49 9.45 7.46 10.32 11.76 6.5 9.6 2.68 11.76 3.55 7.46 .32 4.49 4.68 4Z"/></svg>';
+for(const [hp,stars,caption] of [[100,0,'Полное здоровье'],[62,0,'62% здоровья'],[23,3,'23% здоровья · Розыск']]){
+    document.querySelector('main').insertAdjacentHTML('beforeend',`<section>
+    <div class="pill ${hp<100?'hurt':''}">Garten<span class="distance">15м</span>
+    ${stars?'<span class="stars">'+star.repeat(stars)+'</span>':''}
+    ${hp<100?'<span class="hp" style="--hp:'+hp+'%;--fill:'+(hp<=25?'#ff635b':'#31c31e')+'"></span>':''}</div>
+    <footer>${caption}</footer></section>`);
+}
+document.querySelector('input').onchange=e=>{
+    const file=e.target.files[0];
+    if(file) document.body.style.setProperty('--scene','url("'+URL.createObjectURL(file)+'")');
+};
+</script>
+</html>

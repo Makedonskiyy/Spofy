@@ -1,0 +1,72 @@
+<div align="center">
+
+[English](docs/INSTALL.md) · [Русский](docs/INSTALL.ru.md) · [Français](docs/INSTALL.fr.md) · [Español](docs/INSTALL.es.md) · [Deutsch](docs/INSTALL.de.md) · [Português](docs/INSTALL.pt-BR.md) · [Italiano](docs/INSTALL.it.md) · [Türkçe](docs/INSTALL.tr.md) · [简体中文](docs/INSTALL.zh-CN.md) · [繁體中文](docs/INSTALL.zh-TW.md)
+
+<img src="docs/screenshots/spofy_trainer.png" width="100%" alt="Spofy">
+
+# Spofy Trainer + Online
+
+[![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-1878ed?style=flat-square&logo=rust&logoColor=white&labelColor=111827)](Cargo.toml)
+![Windows x64](https://img.shields.io/badge/Windows-x64-1878ed?style=flat-square&labelColor=111827)
+![DirectX 12](https://img.shields.io/badge/DirectX-12-1878ed?style=flat-square&labelColor=111827)
+[![Languages](https://img.shields.io/badge/Languages-10-1878ed?style=flat-square&labelColor=111827)](config/languages)
+[![MIT license](https://img.shields.io/badge/License-MIT-1878ed?style=flat-square&labelColor=111827)](LICENSE)
+
+A Windows trainer and co-op menu for GTA VI. Host a private lobby, share a short code and explore together.
+
+**[Installation guide](docs/INSTALL.md)** &nbsp; · &nbsp; [First session](#first-session) &nbsp; · &nbsp; [Troubleshooting](#troubleshooting) &nbsp; · &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
+
+</div>
+
+## Installation
+
+> [!IMPORTANT]
+> **Source only for now.** Build locally until the first [stable release](https://github.com/Makedonskiyy/Spofy/releases). The source ZIP contains no ready-to-install DLL. You supply the game and a compatible Windows x64 runner.
+
+### Install with an AI agent
+
+Paste this into an agent that has access to your PC. You can enter custom paths or let the agent search locations you approve.
+
+```text
+Install Spofy Trainer + Online using this guide:
+https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
+Ask which runner I use and where it and the game are installed.
+Ask permission before searching my PC. Verify DLL support in mods.
+If no release is available, ask before installing tools or building locally.
+```
+
+Already installed the skill? Use `$install-spofy`. You can also review the [agent instructions](skills/install-spofy/SKILL.md) and [PowerShell installer](skills/install-spofy/scripts/Install-Spofy.ps1).
+
+### Install manually
+
+1. Close the game and runner. Locate the game data folder with `.rpf` files and the folder containing the runner executable.
+2. Follow the [Windows setup guide](docs/INSTALL.md) to check your paths with `-WhatIf`. VODKA can be installed anywhere outside the game directory. Other runners need verified support for loading x64 DLLs from `mods`.
+3. Build from source and verify the installed file. Open the menu with <kbd>F7</kbd> or <kbd>RB / R1</kbd> + <kbd>D-pad ↓</kbd> unless you changed your bindings.
+
+## First session
+
+![Play page with private lobby settings and co-op modes](docs/screenshots/spofy-play-en.png)
+
+| Host | Guest |
+| --- | --- |
+| Open **Online → Play**, set your lobby name and party size, then choose **Host Story Co-Op** or **Host Free Roam**. Keep **Public Lobby** off for a private session. | Use the same Spofy revision as the host. Open **Play → Join by Code**, paste the invitation with <kbd>Ctrl</kbd> + <kbd>V</kbd> and enter the password if prompted. |
+
+| Join by code | Player status |
+| --- | --- |
+| [![Enter a lobby code](docs/screenshots/spofy-code-en.png)](docs/screenshots/spofy-code-en.png) | [![Check ping and choose a story partner](docs/screenshots/spofy-player-en.png)](docs/screenshots/spofy-player-en.png) |
+
+*These previews use the menu renderer at 1920 × 1080 with sample data. The example code is not a live invitation.*
+
+## Troubleshooting
+
+| Problem | First check |
+| --- | --- |
+| The menu stays closed | Check the active runner's `mods` folder, `open_key` in `menyooConfig.ini` and the load path in `menyoo_proxy.log`. |
+| A code fails to resolve | Check both client revisions, the code and the host's network status. Short codes depend on a reachable session lookup service. |
+| Movement stutters | Compare the player's ping with frame times in `mods\menyooStuff\menyoo_diagnostics.log`. Include the runner version, commit and reproduction steps in a report. Redact personal paths, IPs, codes and passwords. |
+
+## Project and rights
+
+Spofy Trainer + Online is an independent, unofficial community project. It is not affiliated with, sponsored by, endorsed by or approved by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names and marks belong to their respective owners. Spofy claims no rights to the game or its assets and is not intended to infringe anyone’s intellectual property. The game and runner are distributed separately.
+
+Based on [Menyoo DX12](https://github.com/joeplenty/menyoo-dx12) under the [MIT license](LICENSE). The [earlier development history](https://github.com/Makedonskiyy/Spofy/tree/history) is preserved. The names `MenyooDX12.dll` and `menyooStuff` remain for compatibility. [Inter](assets/fonts/Inter-OFL.txt) is bundled with the project.

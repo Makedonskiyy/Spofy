@@ -1,0 +1,79 @@
+[← Spofy Trainer + Online](../README.md)
+
+[English](INSTALL.md) · [Русский](INSTALL.ru.md) · [Français](INSTALL.fr.md) · [Español](INSTALL.es.md) · [Deutsch](INSTALL.de.md) · [Português](INSTALL.pt-BR.md) · [Italiano](INSTALL.it.md) · [Türkçe](INSTALL.tr.md) · **简体中文** · [繁體中文](INSTALL.zh-TW.md)
+
+# 在 Windows 上安装 Spofy Trainer + Online
+
+**目前仅提供源代码。** 你需要 Windows x64、游戏文件和单独安装的启动器。安装程序只读取游戏目录，将模组写入启动器的 `mods` 文件夹。
+
+## 使用 AI 助手安装
+
+```text
+请按照下方指南安装 Spofy。先询问我使用的启动器名称、版本以及游戏和启动器的路径。搜索电脑、安装工具或编译前请征得我的同意。确认启动器支持加载 x64 DLL。
+https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
+```
+
+[SKILL.md](../skills/install-spofy/SKILL.md) · [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
+
+## 1. 准备环境
+
+关闭游戏和启动器。安装适用于 `x86_64-pc-windows-msvc` 的稳定版 Rust 1.88 或更高版本。通过“使用 C++ 的桌面开发”工作负载安装 MSVC x64 和 Windows SDK。将 ZIP 解压到游戏和启动器目录之外，或用 Git 克隆仓库。在 `Cargo.toml` 所在目录打开 Developer PowerShell for VS。
+
+[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) · [Rust](https://rustup.rs/) · [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+
+```powershell
+git clone https://github.com/Makedonskiyy/Spofy.git
+cd Spofy
+```
+
+## 2. 替换两个示例路径
+
+```powershell
+$installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
+$setup = @{
+    GameDir   = 'D:\Games\GTA VI\Game'
+    RunnerDir = 'E:\Tools\VODKA'
+}
+```
+
+`GameDir` 是包含 `.rpf` 文件的游戏数据目录，`RunnerDir` 是包含 `vodka.exe` 的目录。**使用 VODKA 时请跳过下一个代码块。** 如使用其他启动器，请查阅文档或加载日志，确认当前版本会从已有的 `mods` 子目录加载 x64 DLL，再填入实际的可执行文件名。无法确认时请停止。
+
+```powershell
+$setup.RunnerExe = 'Other Runner.exe'
+$setup.ConfirmModsSupport = $true
+```
+
+预览安装路径，此步骤不会下载或安装文件。如有冲突，先查明 DLL 属于哪个模组，再将旧模组备份到 `mods` 以外的位置。请勿移动其他程序的库文件。
+
+```powershell
+& $installer @setup -WhatIf
+```
+
+## 3. 在本机编译 Trainer 和 Online
+
+```powershell
+& $installer @setup -BuildFromSource
+```
+
+发布[稳定版](https://github.com/Makedonskiyy/Spofy/releases)后，可用以下命令**代替本地编译**。PowerShell 5.1 或更高版本会根据 GitHub 提供的 SHA-256 校验压缩包。安装预编译版本无需 Git 或 Rust。
+
+```powershell
+& $installer @setup
+```
+
+## 4. 将哈希值与安装程序的输出进行比对
+
+```powershell
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+```
+
+通过启动器进入游戏，按 **F7** 或 **RB/R1 + 方向键下**。在 **Online** 中创建私人房间并分享邀请码。好友需使用相同版本并通过邀请码加入。如果无法打开菜单，请检查 `mods\menyooStuff\menyoo_proxy.log`。
+
+**更新或卸载。** 关闭游戏和启动器，将 `mods\MenyooDX12.dll` 移出启动器目录。保留 `menyooStuff` 中的设置和翻译。更新时使用新版文件重复安装步骤。
+
+> [!WARNING]
+> 如果杀毒软件拦截了文件，请停止操作，检查保护历史记录并核实文件来源。保持防护开启。
+
+---
+
+本项目为独立的非官方项目，与 Rockstar Games 或 Take-Two Interactive 无隶属关系。 [MIT](../LICENSE)
