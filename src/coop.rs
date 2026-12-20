@@ -13,6 +13,7 @@
 //!      loopback testing — all speaking unified `MYCP` v3 (`160 B` fixed state + 9 packet families).
 
 pub(crate) mod handoff;
+mod ice;
 mod probes;
 mod routes;
 mod schedule;
@@ -1616,6 +1617,7 @@ struct RemotePeer {
     veh_type_icon: u8,
     // Wave 4 3-path UDP hole-punch & seamless <2.5s relay failover state
     last_direct_rx: Option<Instant>,
+    ice: Option<Box<ice::Link>>,
     route_checks: routes::Checks,
     punch_public_addr: Option<SocketAddr>,
     punch_lan_addr: Option<SocketAddr>,
@@ -1908,6 +1910,7 @@ struct CoopRuntime {
     relay_rejoin_attempts: u8,
     last_status_cache_ms: u64,
     // Wave 4 STUN observed public endpoint + simultaneous 3-path hole-punch table
+    ice_base: Option<SocketAddr>,
     local_public_addr: WireAddr,
     punch_epoch: u8,
     pending_punch_targets: Vec<PendingPunchMeta>,
@@ -2135,6 +2138,7 @@ impl CoopRuntime {
             last_relay_rejoin_ms: 0,
             relay_rejoin_attempts: 0,
             last_status_cache_ms: 0,
+            ice_base: None,
             local_public_addr: WireAddr::NONE,
             punch_epoch: 0,
             pending_punch_targets: Vec::new(),
@@ -12493,6 +12497,7 @@ fn reset_runtime_session_fields(rt: &mut CoopRuntime) {
     rt.last_relay_rejoin_ms = 0;
     rt.relay_rejoin_attempts = 0;
     rt.last_status_cache_ms = 0;
+    rt.ice_base = None;
     rt.local_public_addr = WireAddr::NONE;
     rt.punch_epoch = 0;
     rt.pending_punch_targets.clear();
@@ -13678,6 +13683,7 @@ fn register_room(
     } else {
         None
     };
+    let ice_base = ice::base(resolved, local_port);
     let keepalive_sock = sock.try_clone().ok();
     {
         let mut rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -13701,6 +13707,7 @@ fn register_room(
         rt.remote_display = relay_str.clone();
         reset_runtime_session_fields(&mut rt);
         rt.room_pass_hash64 = pass_hash64;
+        rt.ice_base = ice_base;
         rt.local_public_addr = local_public_addr;
         rt.last_beacon_tx = Some(Instant::now());
         rt.last_relay_hb_tx = Some(Instant::now());
@@ -14253,6 +14260,7 @@ fn join_room_by_code_with_secret(
     } else {
         None
     };
+    let ice_base = ice::base(resolved, local_port);
     let keepalive_sock = sock.try_clone().ok();
     {
         let mut rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -14277,6 +14285,7 @@ fn join_room_by_code_with_secret(
         rt.remote_display = format!("Room {code_str} ({relay_str})");
         reset_runtime_session_fields(&mut rt);
         rt.room_pass_hash64 = pass_hash64;
+        rt.ice_base = ice_base;
         rt.local_public_addr = local_public_addr;
         rt.punch_epoch = 1;
         rt.pending_punch_targets = seed_punch_targets;
@@ -17125,6 +17134,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     let mut relay_removed_peers: Vec<(u32, bool)> = Vec::new();
     let mut host_migrated: Option<(RoomCode, u32, u32)> = None;
     let mut direct_ping_replies: Vec<(SocketAddr, u32, u64)> = Vec::new();
+    let mut ice_offers = Vec::new();
+    let mut stun_budget = 16;
     let mut direct_samples = Vec::new();
     let mut rejoined_room: Option<u32> = None;
     let mut need_late_join_bag_push = false;
@@ -17165,16 +17176,17 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
             }
         }
     }
-    for (index, sock_opt) in [&rt.socket, &rt.ipv4_socket].into_iter().enumerate() {
-        if index != 0 && rt.transport.is_some() {
+    let network = &mut *rt;
+    for (index, sock_opt) in [&network.socket, &network.ipv4_socket].into_iter().enumerate() {
+        if index != 0 && network.transport.is_some() {
             break; // The worker multiplexes both sockets.
         }
         let Some(sock) = sock_opt else {
             continue;
         };
         for _ in 0..MAX_UDP_DRAIN_PER_SOCKET {
-            let next = if let Some(io) = &rt.transport {
-                io.recv(&mut buf, sock, rt.ipv4_socket.as_ref())
+            let next = if let Some(io) = &network.transport {
+                io.recv(&mut buf, sock, network.ipv4_socket.as_ref())
             } else {
                 sock.recv_from(&mut buf).map(|(n, addr)| (n, addr, coop_now_ms()))
             };
@@ -17187,9 +17199,16 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                 expected_ctrl_addr.is_some_and(|exp| exp == src);
                             match rmsg {
                                 RelayMessage::RelayForward { room_code, target_peer_id, sender_peer_id, payload } => {
-                                    if !from_expected_ctrl || room_code != rt.room_code
-                                        || (target_peer_id != 0 && target_peer_id != rt.local_peer_id)
+                                    if !from_expected_ctrl || room_code != network.room_code
+                                        || (target_peer_id != 0 && target_peer_id != network.local_peer_id)
                                     {
+                                        continue;
+                                    }
+                                    if network.ice_base.is_some() && target_peer_id == local_pid
+                                        && ice_offers.len() < usize::from(MAX_LOBBY_PLAYERS)
+                                        && let Some(offer) = ice::Offer::parse(&payload)
+                                    {
+                                        ice_offers.push((sender_peer_id, offer));
                                         continue;
                                     }
                                     if payload.len() >= 8
@@ -17204,7 +17223,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                             name,
                                         }) = RelayMessage::decode(&payload)
                                         {
-                                            if peer_id == sender_peer_id && room_code == rt.room_code {
+                                            if peer_id == sender_peer_id && room_code == network.room_code {
                                                 incoming_room_meta =
                                                     Some((room_code, peer_id, flags, max_players, name));
                                             }
@@ -17315,14 +17334,14 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                     }
                                 }
                                 RelayMessage::Pong { nonce, client_ms }
-                                    if from_expected_ctrl && nonce == rt.ping_nonce
+                                    if from_expected_ctrl && nonce == network.ping_nonce
                                         && arrival_ms.saturating_sub(client_ms) < 2_000 =>
                                 {
                                     let sample = arrival_ms.saturating_sub(client_ms).min(9999) as u32;
                                     rtt_samples.push(sample);
                                 }
                                 RelayMessage::Pong { nonce, client_ms }
-                                    if rt.relay_addr.is_some()
+                                    if network.relay_addr.is_some()
                                         && direct_samples.len() < MAX_COOP_PEERS =>
                                 {
                                     direct_samples.push((src, nonce, client_ms, arrival_ms));
@@ -17364,6 +17383,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                 _ => {}
                             }
                         }
+                    } else if network.ice_base.is_some() && stun_budget > 0 && ice::is_stun(&buf[..n]) {
+                        stun_budget -= 1;
+                        ice::receive(&mut network.peers, now, src, &buf[..n]);
                     } else if buf[0..4] == DEDICATED_AUTH_MAGIC {
                         let from_expected_ctrl =
                             expected_ctrl_addr.is_some_and(|exp| exp == src);
@@ -17432,10 +17454,13 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
             send_room_meta_locked(&rt, !rt.peers.is_empty());
         }
     }
+    ice::drive(&mut rt, now, &ice_offers);
     for (src, nonce, stamp, arrival) in direct_samples {
         let periodic = nonce == rt.ping_nonce;
         for peer in &mut rt.peers {
-            if let Some(ms) = peer.route_checks.confirm(src, nonce, stamp, arrival) {
+            if !ice::negotiated(peer)
+                && let Some(ms) = peer.route_checks.confirm(src, nonce, stamp, arrival)
+            {
                 if routes::prefer(peer.direct_verified.then_some(peer.rtt_ms), ms) {
                     peer.addr = src;
                     peer.rtt_ms = ms;
@@ -17726,6 +17751,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         .encode();
         for (pid, pub_opt, lan_opt, nat_t) in punch_targets {
             upsert_pending_punch_locked(&mut rt, pid, pub_opt, lan_opt, nat_t);
+            if rt.peers.iter().any(|p| p.peer_id == pid && ice::negotiated(p)) {
+                continue;
+            }
             let resolved_pub = pub_opt.or_else(|| {
                 rt.peers
                     .iter()
@@ -17796,7 +17824,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 let candidate = rt.peers.iter_mut().find(|p| p.peer_id == state.peer_id);
                 if let Some(p) = candidate {
                     // Only test addresses observed on announced public or LAN paths.
-                    if (p.punch_public_addr.is_some_and(|a| a.ip() == src.ip())
+                    if !ice::negotiated(p)
+                        && (p.punch_public_addr.is_some_and(|a| a.ip() == src.ip())
                         || p.punch_lan_addr == Some(src))
                         && let Some(nonce) = p.route_checks.begin(src, now_ms)
                     {
@@ -18693,6 +18722,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         last_veh_radio_hash: None,
                         veh_type_icon: VEH_TYPE_ICON_CAR,
                         last_direct_rx: (!via_relay).then_some(now),
+                        ice: None,
                         route_checks: routes::Checks::default(),
                         punch_public_addr: punch_meta
                             .as_ref()
@@ -21587,6 +21617,10 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     now.duration_since(t) >= Duration::from_millis(timeout)
                 });
                 if stale_direct {
+                    if ice::negotiated(peer) && let Some(link) = peer.ice.as_mut() {
+                        link.fallback(now);
+                        crate::diagnostics::event("net.ice_relay");
+                    }
                     peer.direct_verified = false;
                     peer.rtt_ms = 0;
                     peer.pending_direct_ping = None;
@@ -21598,7 +21632,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         peer.name
                     );
                 }
-            } else if let Some(pub_sa) = peer.punch_public_addr {
+            } else if !ice::negotiated(peer) && let Some(pub_sa) = peer.punch_public_addr {
                 let interval = if peer.punch_burst_count < PUNCH_FAST_MAX_BURSTS {
                     PUNCH_FAST_INTERVAL_MS
                 } else {
@@ -23187,8 +23221,8 @@ mod tests {
             seq: 1,
             ..CoopPacket::default()
         };
-        let _ = mock_host.send_to(&host_ff_pkt.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(15));
+        mock_host.send_to(&host_ff_pkt.encode(), csrc).expect("host policy");
+        wait_for_datagrams(1);
         let _ = tick_network_and_peers(&local);
         assert!(host_friendly_fire_active());
         assert!(effective_friendly_fire());
@@ -23202,9 +23236,9 @@ mod tests {
         }
         .encode();
         for _ in 0..5 {
-            let _ = mock_host.send_to(&err_pkt, csrc);
+            mock_host.send_to(&err_pkt, csrc).expect("relay error");
         }
-        std::thread::sleep(Duration::from_millis(15));
+        wait_for_datagrams(5);
         let disc_act = tick_network_and_peers(&local);
         assert!(!is_active(), "RoomNotFound must auto-disconnect cleanly");
         assert!(!host_friendly_fire_active());
@@ -30561,6 +30595,7 @@ mod tests {
             last_veh_radio_hash: None,
             veh_type_icon: VEH_TYPE_ICON_CAR,
             last_direct_rx: None,
+            ice: None,
             route_checks: routes::Checks::default(),
             punch_public_addr: None,
             punch_lan_addr: None,

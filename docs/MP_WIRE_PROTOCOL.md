@@ -76,6 +76,16 @@ Every `MYRL` packet starts with an exact 8-byte header (`myrl_header_t`: `"MYRL"
 - **Region IDs (`MYRL_REGION_*`):** `0 = Auto`, `1 = US-East`, `2 = EU-Central`, `3 = SA`, `4 = AP-East`, `254 = Custom`, `255 = Local LAN`.
 - **NAT Types (`MYRL_NAT_*`):** `0 = Unknown`, `1 = Open`, `2 = Cone`, `3 = Sequential`, `4 = Symmetric` — computed via `myrl_classify_nat(&ref_a, &ref_b, local_port)` from two distinct regional relays (or one relay with `--stun-port`).
 
+### ICE for short-code rooms
+
+Spofy peers use the [str0m ICE agent](https://docs.rs/is/) in full UDP mode. The agent runs on the existing network tick and shares the gameplay socket. A room's MYRL registration supplies the server-reflexive address for that port. Peer introductions and PunchSync provide the other player's public endpoint and a LAN candidate when the public IP matches. ICE can also discover peer-reflexive candidates during authenticated STUN checks.
+
+Each pair exchanges a 37-byte payload inside a targeted `RelayForward` from the current room relay. The fields are ASCII `SICE`, version byte 1, an 8-byte username fragment, a 16-byte password and an 8-byte echo of the remote fragment (initially zero). The fragment and password become lowercase hex strings for STUN. The higher peer ID takes the controlling role. Receivers require the current room code, their own target ID and a known sender. Use trusted relays. Signalling is not end-to-end encrypted and these temporary credentials must never be logged.
+
+A nominated, connected pair replaces relay delivery for that player only. Gameplay stays on MYRL during checks. On loss of the direct path, the existing relay carries gameplay while ICE retries after a cooldown. Older peers can still use the legacy reachability checks. Direct LAN sessions and dedicated servers skip this negotiation.
+
+Auto ranks reachable room relays by measured latency, missing replies and load at creation time. Each relay owns a separate room directory. Recovery uses the room's registered relay and does not migrate the room or require a new invite code. MYRL provides the fallback instead of a separate TURN service. This does not provide generic WebRTC interoperability or guarantee direct connectivity across every NAT.
+
 ---
 
 ## 4. C99 / PlayStation 5 Client Quick-Start

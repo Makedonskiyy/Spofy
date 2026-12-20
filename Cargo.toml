@@ -33,11 +33,13 @@ path = "src/main.rs"
 
 [features]
 default = ["coop"]
-coop = ["dep:spofy-mp-proto", "dep:spofy-relay", "dep:serde_json"]
+coop = ["dep:getrandom", "dep:is", "dep:spofy-mp-proto", "dep:spofy-relay", "dep:serde_json"]
 coop-standalone = ["coop"]
 live-verify = []
 
 [dependencies]
+getrandom = { version = "0.4", optional = true }
+is = { version = "=0.11.1", optional = true }
 serde_json = { version = "1", optional = true }
 spofy-mp-proto = { path = "crates/spofy-mp-proto", optional = true }
 spofy-relay = { path = "crates/spofy-relay", optional = true }
