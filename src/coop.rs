@@ -24393,8 +24393,15 @@ mod tests {
         }
         .encode();
         host_sock.send_to(&meta_renamed, srv_addr).unwrap();
-        std::thread::sleep(Duration::from_millis(15));
-        let _ = tick_network_and_peers(&local);
+        // This traverses both the relay and the guest worker. Other packets can arrive first.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            let _ = tick_network_and_peers(&local);
+            if status().lobby_name == "Beach Drift Night" {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
         assert_eq!(status().lobby_name, "Beach Drift Night");
         assert_eq!(status().lobby_max_players, 14);
         assert_eq!(session_bar_snapshot().unwrap().lobby_name, "Beach Drift Night");
@@ -26920,7 +26927,7 @@ mod tests {
             ..CoopPacket::default()
         };
         p_sock.send_to(&glitch_pkt.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let act_glitch = tick_network_and_peers(&local);
         assert!(
             act_glitch.peers[0].in_vehicle && act_glitch.peers[0].spawned_veh_ptr == driver_veh_ptr,
@@ -26936,7 +26943,7 @@ mod tests {
             ..glitch_pkt
         };
         p_sock.send_to(&real_bail.encode(), hdst).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
+        wait_for_datagrams(1);
         let act_bail = tick_network_and_peers(&local);
         assert!(
             !act_bail.peers[0].in_vehicle
