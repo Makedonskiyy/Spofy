@@ -83,11 +83,17 @@ function Get-SpofyPackage([string]$Stage) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)
     try {
-        # Only extract the mods build and translations. Never use an archive path as a destination.
+        # Extract only the selected build, game data and translations. Never use an archive path as a destination.
         foreach ($entry in $zip.Entries) {
             if ($entry.FullName -ceq "$root/bins/$mode/Spofy.dll") {
                 $name = 'Spofy.dll'
                 $limit = 128MB
+            } elseif ($entry.FullName -ceq "$root/Spofy/rvas.json") {
+                $name = 'rvas.json'
+                $limit = 1MB
+            } elseif ($entry.FullName -ceq "$root/Spofy/names.json") {
+                $name = 'names.json'
+                $limit = 16MB
             } elseif ($entry.FullName -cmatch ("^" + [regex]::Escape($root) + '/Spofy/languages/([a-z]{2}-[A-Z]{2}\.json)$')) {
                 $name = $Matches[1]
                 $limit = 8MB
@@ -99,7 +105,22 @@ function Get-SpofyPackage([string]$Stage) {
     if (!(Test-Path -LiteralPath (Join-Path $Stage 'Spofy.dll') -PathType Leaf)) {
         throw "$tag has no $mode build for mods. Select another edition or release."
     }
+    if ([version]$tag.Substring(1) -ge [version]'4.6.1') { Assert-SpofyData $Stage }
+    else { Write-Warning 'Legacy package. Without a matching map, only the overlay works.' }
     Write-Host "Spofy $tag ($mode) | $($asset[0].digest)"
+}
+
+function Assert-SpofyData([string]$Stage) {
+    $map = Join-Path $Stage 'rvas.json'
+    $catalog = Join-Path $Stage 'names.json'
+    if (!(Test-Path -LiteralPath $map -PathType Leaf) -or !(Test-Path -LiteralPath $catalog -PathType Leaf)) {
+        throw 'Missing Spofy game data.'
+    }
+    $entry = ([IO.File]::ReadAllText($map) | ConvertFrom-Json).hooks.main_tick_callsite
+    if (!$entry -or $entry -match '^(0x)?0+$' -or
+        [IO.File]::ReadAllText($catalog) -notmatch '"vehicles"\s*:\s*\{\s*"') {
+        throw 'Invalid Spofy game data.'
+    }
 }
 
 function Build-SpofyPackage([string]$Stage) {
@@ -116,6 +137,8 @@ function Build-SpofyPackage([string]$Stage) {
         & cargo build --release --target x86_64-pc-windows-msvc --target-dir $target -p spofy-trainer-proxy --no-default-features --features $features --lib
         if ($LASTEXITCODE -ne 0) { throw 'Spofy build failed.' }
         Copy-Item -LiteralPath (Join-Path $target 'x86_64-pc-windows-msvc\release\dxgi.dll') -Destination (Join-Path $Stage 'Spofy.dll')
+        Copy-Item -LiteralPath 'config\rvas.json','config\names.json' -Destination $Stage
+        Assert-SpofyData $Stage
         Get-ChildItem -LiteralPath 'config\languages' -File -Filter '*.json' | Copy-Item -Destination $Stage
     } finally { Pop-Location }
 }
@@ -138,7 +161,6 @@ $stuff = Join-Path $mods 'Spofy'
 $languages = Join-Path $stuff 'languages'
 $dll = Join-Path $mods 'Spofy.dll'
 Assert-SpofyTarget
-Write-Warning 'No game map is bundled. Without compatible game integration, only the overlay works. Player actions, vehicle spawning and shared-world play are unavailable.'
 $action = if ($BuildFromSource) { "Build Spofy ($mode) from source and install" } else { "Install verified Spofy $ReleaseTag ($mode)" }
 if (!$PSCmdlet.ShouldProcess($dll, $action)) { return }
 
@@ -148,10 +170,15 @@ try {
     if ($BuildFromSource) { Build-SpofyPackage $stage } else { Get-SpofyPackage $stage }
     $binary = Join-Path $stage 'Spofy.dll'
     $hash = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash
-    $packs = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.json')
+    $packs = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.json' | Where-Object Name -Match '^[a-z]{2}-[A-Z]{2}\.json$')
     if ($packs.Name -notcontains 'ru-RU.json' -or $packs.Name -notcontains 'en-US.json') { throw 'Incomplete language packs.' }
     Assert-SpofyTarget
     $null = [IO.Directory]::CreateDirectory($languages)
+    foreach ($file in 'rvas.json','names.json') {
+        $src = Join-Path $stage $file
+        $dest = Join-Path $stuff $file
+        if ((Test-Path -LiteralPath $src) -and !(Test-Path -LiteralPath $dest)) { [IO.File]::Copy($src, $dest, $false) }
+    }
     foreach ($pack in $packs) {
         $dest = Join-Path $languages $pack.Name
         if (!(Test-Path -LiteralPath $dest)) { [IO.File]::Copy($pack.FullName, $dest, $false) }

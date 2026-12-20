@@ -225,6 +225,64 @@ fn publish(staged: &Path, target: &Path, backup: &Path) -> io::Result<()> {
     Ok(())
 }
 
+// Restore missing companion files only. A local override can target a different
+// game build, so it must never be replaced by an unattended update.
+fn stage_data(
+    archive: File,
+    member: &str,
+    dir: &Path,
+) -> Result<Vec<(tempfile::NamedTempFile, PathBuf)>> {
+    let root = member.split_once('/').ok_or("Missing package root")?.0;
+    let mut zip = zip::ZipArchive::new(archive)?;
+    let dir = dir.join("Spofy");
+    if !dir.try_exists()? {
+        fs::create_dir(&dir)?;
+    }
+    use std::os::windows::fs::MetadataExt;
+    let meta = fs::symlink_metadata(&dir)?;
+    if !meta.is_dir()
+        || meta.file_attributes()
+            & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
+            != 0
+    {
+        return Err("Invalid Spofy directory".into());
+    }
+    let mut pending = Vec::new();
+    for (name, max) in [("rvas.json", 1 << 20), ("names.json", 16 << 20)] {
+        let mut entry = zip.by_name(&format!("{root}/Spofy/{name}"))?;
+        let len = entry.size();
+        if !entry.is_file() || !(1..=max).contains(&len) {
+            return Err("Invalid companion file".into());
+        }
+        let mut bytes = Vec::with_capacity(len as usize);
+        if (&mut entry).take(len + 1).read_to_end(&mut bytes)? as u64 != len {
+            return Err("Incomplete companion file".into());
+        }
+        let data: Value = serde_json::from_slice(&bytes)?;
+        let valid = if name == "rvas.json" {
+            data["hooks"]["main_tick_callsite"]
+                .as_str()
+                .and_then(|v| u64::from_str_radix(v.trim_start_matches("0x"), 16).ok())
+                .is_some_and(|v| v != 0)
+        } else {
+            data["vehicles"].as_object().is_some_and(|v| !v.is_empty())
+        };
+        if !valid {
+            return Err("Empty companion data".into());
+        }
+        let target = dir.join(name);
+        if target.try_exists()? {
+            identity(&target)?;
+            continue;
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+        file.write_all(&bytes)?;
+        file.as_file().sync_all()?;
+        pending.push((file, target));
+    }
+    Ok(pending)
+}
+
 impl Package {
     pub fn install(&self) -> Result<()> {
         let mut response = agent(180).get(&self.url).call()?;
@@ -237,21 +295,37 @@ impl Package {
         let mut staged = tempfile::Builder::new()
             .prefix(".spofy-")
             .tempfile_in(dir)?;
-        extract(archive, &self.member, staged.as_file_mut())
+        extract(archive.try_clone()?, &self.member, staged.as_file_mut())
             .inspect_err(|_| crate::diagnostics::event("update.archive.invalid_module"))?;
         let staged = staged.into_temp_path();
+        let pending = stage_data(archive, &self.member, dir)?;
         if identity(&self.target)? != self.identity {
             return Err("Module changed since startup".into());
         }
         let mut backup = self.target.as_os_str().to_owned();
         backup.push(format!(".spofy-v{VERSION}.bak"));
-        publish(&staged, &self.target, Path::new(&backup)).inspect_err(|e| {
-            crate::diagnostics::value(
-                "update.publish.os_error",
-                e.raw_os_error().unwrap_or_default() as u64,
-            );
-        })?;
-        Ok(())
+        let mut installed = Vec::new();
+        let result = (|| -> Result<()> {
+            for (file, path) in pending {
+                let key = identity(file.path())?;
+                file.persist_noclobber(&path)?;
+                installed.push((path, key));
+            }
+            publish(&staged, &self.target, Path::new(&backup)).inspect_err(|e| {
+                crate::diagnostics::value(
+                    "update.publish.os_error",
+                    e.raw_os_error().unwrap_or_default() as u64,
+                );
+            })?;
+            Ok(())
+        })();
+        result.inspect_err(|_| {
+            for (path, key) in installed {
+                if identity(&path).ok() == Some(key) {
+                    let _ = fs::remove_file(path);
+                }
+            }
+        })
     }
 }
 

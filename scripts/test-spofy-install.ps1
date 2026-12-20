@@ -7,7 +7,7 @@ $game = Join-Path $fixture 'Game Data'
 $runner = Join-Path $fixture 'Runner'
 $mods = Join-Path $runner 'mods'
 $zipPath = Join-Path $fixture 'release.zip'
-$archive = 'Spofy-v1.2.3-Windows-x64.zip'
+$archive = 'Spofy-v4.6.1-Windows-x64.zip'
 $params = @{ GameDir = $game; RunnerDir = $runner }
 
 function Get-Process { param($Name, $ErrorAction) if ($Name -contains $runningFixture) { return $true } }
@@ -15,10 +15,10 @@ function Invoke-RestMethod {
     param($Uri, $TimeoutSec)
     $endpoint = if ($requestedTag) { "tags/$requestedTag" } else { 'latest' }
     if ($Uri -cne "https://api.github.com/repos/Makedonskiyy/Spofy/releases/$endpoint") { throw 'Wrong repository' }
-    @{tag_name='v1.2.3'; assets=@(@{
+    @{tag_name='v4.6.1'; assets=@(@{
         name=$archive
         digest="sha256:$fixtureHash"
-        browser_download_url="https://github.com/Makedonskiyy/Spofy/releases/download/v1.2.3/$archive"
+        browser_download_url="https://github.com/Makedonskiyy/Spofy/releases/download/v4.6.1/$archive"
     })}
 }
 function Invoke-WebRequest {
@@ -42,9 +42,12 @@ try {
     if (Test-Path -LiteralPath $mods) { throw 'WhatIf touched mods' }
     $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
     try {
+        foreach ($file in 'names.json','rvas.json') {
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $PSScriptRoot "..\config\$file"), "Spofy-v4.6.1-Windows-x64/Spofy/$file")
+        }
         foreach ($name in @('bins/both/Spofy.dll','bins/trainer/Spofy.dll','bins/online/Spofy.dll','Spofy/languages/en-US.json',
             'Spofy/languages/ru-RU.json','Spofy/plugins/extra.dll','../game.exe','dxgi.dll')) {
-            $writer = [IO.StreamWriter]::new($zip.CreateEntry("Spofy-v1.2.3-Windows-x64/$name").Open())
+            $writer = [IO.StreamWriter]::new($zip.CreateEntry("Spofy-v4.6.1-Windows-x64/$name").Open())
             try { $writer.Write($name) } finally { $writer.Dispose() }
         }
     } finally { $zip.Dispose() }
@@ -62,13 +65,15 @@ try {
     if ([IO.File]::ReadAllText((Join-Path $mods 'Spofy.dll')) -cne 'bins/both/Spofy.dll' -or
         [IO.File]::ReadAllText($ini) -cne 'my settings' -or [IO.File]::ReadAllText($translation) -cne 'my translation' -or
         !(Test-Path -LiteralPath (Join-Path $mods 'Spofy\languages\en-US.json')) -or
-        @(Get-ChildItem -LiteralPath $mods -Recurse -File).Count -ne 4 -or
+        @(Get-ChildItem -LiteralPath $mods -Recurse -File).Count -ne 6 -or
+        !(Test-Path -LiteralPath (Join-Path $mods 'Spofy\rvas.json')) -or
+        !(Test-Path -LiteralPath (Join-Path $mods 'Spofy\names.json')) -or
         @(Get-ChildItem -LiteralPath $game -File).Count -ne 1) { throw 'Unexpected installation contents' }
     foreach ($edition in @('Trainer','Online','Both')) {
         $target = Join-Path $fixture $edition
         $null = [IO.Directory]::CreateDirectory($target)
         [IO.File]::WriteAllText((Join-Path $target 'vodka.exe'), 'fixture')
-        $requestedTag = 'v1.2.3'
+        $requestedTag = 'v4.6.1'
         & $install -GameDir $game -RunnerDir $target -Edition $edition -ReleaseTag $requestedTag
         $expected = "bins/$($edition.ToLowerInvariant())/Spofy.dll"
         if ([IO.File]::ReadAllText((Join-Path $target 'mods\Spofy.dll')) -cne $expected) { throw "Wrong edition: $edition" }
@@ -76,13 +81,21 @@ try {
     $params.RunnerDir = $secondTarget = Join-Path $fixture 'Wrong Tag'
     $null = [IO.Directory]::CreateDirectory($secondTarget)
     [IO.File]::WriteAllText((Join-Path $secondTarget 'vodka.exe'), 'fixture')
-    $params.ReleaseTag = $requestedTag = 'v1.2.4'
+    $params.ReleaseTag = $requestedTag = 'v4.6.2'
     Assert-SpofyFailure 'Release tag mismatch'
     $requestedTag = $null
     $params.Remove('ReleaseTag')
+    $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Update')
+    try { $zip.GetEntry('Spofy-v4.6.1-Windows-x64/Spofy/rvas.json').Delete() } finally { $zip.Dispose() }
+    $fixtureHash = (Get-FileHash -LiteralPath $zipPath).Hash
+    Assert-SpofyFailure 'Missing Spofy game data'
+    $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Update')
+    try {
+        $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $PSScriptRoot '..\config\rvas.json'), 'Spofy-v4.6.1-Windows-x64/Spofy/rvas.json')
+    } finally { $zip.Dispose() }
     $params.Edition = 'Online'
     $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Update')
-    try { $zip.GetEntry('Spofy-v1.2.3-Windows-x64/bins/online/Spofy.dll').Delete() } finally { $zip.Dispose() }
+    try { $zip.GetEntry('Spofy-v4.6.1-Windows-x64/bins/online/Spofy.dll').Delete() } finally { $zip.Dispose() }
     $fixtureHash = (Get-FileHash -LiteralPath $zipPath).Hash
     Assert-SpofyFailure 'no online build for mods'
     if (Test-Path -LiteralPath (Join-Path $secondTarget 'mods')) { throw 'Substituted an unavailable edition' }
@@ -95,6 +108,9 @@ try {
     [IO.File]::WriteAllText((Join-Path $source 'proxy\Cargo.toml'), 'fixture')
     foreach ($lang in @('ru-RU','en-US')) {
         [IO.File]::WriteAllText((Join-Path $source "config\languages\$lang.json"), '{}')
+    }
+    foreach ($file in 'names.json','rvas.json') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\config\$file") -Destination (Join-Path $source 'config')
     }
     function cargo {
         if ($args -notcontains 'coop,proxy-asi' -or $args -notcontains '--no-default-features') {

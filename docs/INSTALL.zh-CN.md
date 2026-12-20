@@ -4,7 +4,7 @@
 
 # 如何在 Windows 上安装 Spofy，与好友联机玩 GTA 6
 
-> 公开压缩包不含有效的游戏地址映射。未连接游戏时只有界面可用，无法生成载具、使用玩家功能或联机。
+> 从 v4.6.1 开始，Windows 客户端包含适用于 GTA VI 1.0.2.1 的地址映射和目录。请在主菜单中检查游戏连接。仅显示界面时无法生成载具或联机。
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

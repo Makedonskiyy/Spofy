@@ -4,7 +4,7 @@
 
 # Spofy für GTA 6 unter Windows installieren
 
-> Das öffentliche ZIP enthält keine aktive Adresstabelle. Ohne Spielanbindung funktioniert nur das Overlay. Fahrzeuge, Spieleraktionen und Koop sind nicht verfügbar.
+> Ab v4.6.1 enthält der Windows-Client die Adresstabelle und den Katalog für GTA VI 1.0.2.1. Prüfe die Spielanbindung im Hauptmenü. Im reinen Overlay-Modus sind Fahrzeugerstellung und Koop nicht verfügbar.
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

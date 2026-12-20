@@ -4,7 +4,7 @@
 
 # Installer Spofy pour jouer à GTA 6 en ligne sur PC
 
-> Le ZIP public ne contient pas de table d’adresses active. Sans intégration au jeu, seule la surcouche fonctionne. Les véhicules, les actions du joueur et la coopération sont indisponibles.
+> À partir de la v4.6.1, le client Windows inclut la table d’adresses et le catalogue pour GTA VI 1.0.2.1. Vérifiez la connexion au jeu dans le menu principal. La surcouche seule ne permet ni de faire apparaître des véhicules ni de jouer en coopération.
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

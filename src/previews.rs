@@ -5,6 +5,8 @@
 //! disk I/O), and supports live in-game viewport snapping to save new `.png` previews directly
 //! into `Spofy/Previews/`.
 
+pub(crate) mod vehicles;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -424,6 +426,7 @@ struct CardIndexState {
 /// `clear()` / `Ctrl + F7`) so browsing menus performs zero per-frame filesystem syscalls.
 #[derive(Default)]
 pub struct PreviewCache {
+    vehicles: vehicles::VehicleImages,
     entries: HashMap<PathBuf, (u64, Option<Vec<u32>>)>,
     card_entries: HashMap<PathBuf, (u64, Option<(usize, usize, Vec<u32>)>)>,
     missing: HashSet<PathBuf>,
@@ -437,6 +440,7 @@ impl PreviewCache {
     const MAX_MISSING: usize = 2048;
 
     pub fn clear(&mut self) {
+        self.vehicles = Default::default();
         self.entries.clear();
         self.card_entries.clear();
         self.missing.clear();
@@ -626,6 +630,12 @@ impl PreviewCache {
         stuff_dir: &Path,
         spec: &PreviewSpec,
     ) -> Option<ResolvedPreview<'_>> {
+        if let Some(id) = vehicles::model_id(spec)
+            && self.vehicles.resolve(stuff_dir, id).is_some()
+        {
+            let (width, height, pixels) = self.vehicles.image()?;
+            return Some(ResolvedPreview::PortraitCard { width, height, pixels });
+        }
         if let Some(card_path) = self.resolve_portrait_card_path(stuff_dir, spec) {
             if let Some((_, Some((cw, ch, px)))) = self.card_entries.get(&card_path) {
                 return Some(ResolvedPreview::PortraitCard {

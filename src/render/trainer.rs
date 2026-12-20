@@ -638,6 +638,7 @@ impl MenyooRenderer {
         menu_w: i32,
     ) {
         let w = (menu_w * 65 / 100).clamp(210, 390);
+        let stats = crate::previews::vehicles::stats(spec);
         let image = self.previews.resolve_with_cards(&state.stuff_dir, spec);
         let (sw, sh, data) = match image {
             Some(ResolvedPreview::PortraitCard {
@@ -648,18 +649,25 @@ impl MenyooRenderer {
             Some(ResolvedPreview::Landscape(p)) => (PREVIEW_W, PREVIEW_H, Some(p)),
             None => (16, 6, None),
         };
-        let h = (w * sh as i32 / sw.max(1) as i32).clamp(80, 600);
+        let hide_image = spec.kind == PreviewKind::Vehicle && data.is_none();
+        let h = if hide_image {
+            0
+        } else {
+            (w * sh as i32 / sw.max(1) as i32).clamp(80, 600)
+        };
         let cap = (w / 6).clamp(38, 60);
         let (x, y) = compute_preview_card_rect_for_width(
             menu_x,
             header_y,
             menu_w,
             w,
-            h + cap + 6,
+            h + cap + 6 + if stats.is_some() { 113 } else { 0 },
             state.cfg.show_instructional,
             self.canvas.logical_w(),
         );
-        self.canvas.fill_rounded_rect(x, y, w, h, 16., BLACK);
+        if h > 0 {
+            self.canvas.fill_rounded_rect(x, y, w, h, 16., BLACK);
+        }
         if let Some(px) = data {
             let k = ((w - 8) as f32 / sw as f32).min((h - 8) as f32 / sh as f32);
             let (iw, ih) = ((sw as f32 * k) as i32, (sh as f32 * k) as i32);
@@ -673,7 +681,7 @@ impl MenyooRenderer {
                 sh,
                 px,
             );
-        } else {
+        } else if !hide_image {
             let kind = match spec.kind {
                 PreviewKind::Vehicle => MenuIcon::Vehicle,
                 PreviewKind::Ped => MenuIcon::Player,
@@ -686,16 +694,23 @@ impl MenyooRenderer {
             self.canvas
                 .blit_alpha_mask(x + w / 2, y + h / 2, sz, mask, SOFT);
         }
-        self.canvas
-            .stroke_rounded_rect(x, y, w, h, 16., 16., 16., 16., 1., LINE);
-        let by = y + h + 6;
+        if h > 0 {
+            self.canvas
+                .stroke_rounded_rect(x, y, w, h, 16., 16., 16., 16., 1., LINE);
+        }
+        let by = if hide_image { y } else { y + h + 6 };
         self.canvas.fill_rounded_rect(x, by, w, cap, 14., BLACK);
         let title = tr(&spec.title);
-        let sub = tr(if spec.subtitle.is_empty() {
-            &spec.badge
+        let price = stats.as_ref().and_then(|v| v.price);
+        let sub = if let Some(p) = price {
+            Cow::Owned(format!("${},{:03}", p / 1000, p % 1000))
         } else {
-            &spec.subtitle
-        });
+            tr(if spec.subtitle.is_empty() {
+                &spec.badge
+            } else {
+                &spec.subtitle
+            })
+        };
         let size = (w / 17).clamp(14, 20);
         let right = if sub.is_empty() || sub == title {
             0
@@ -721,9 +736,80 @@ impl MenyooRenderer {
             size - 1,
             REG,
             false,
-            SOFT,
+            if price.is_some() { GREEN } else { SOFT },
             false,
         );
+        if let Some(stats) = stats {
+            let labels = match state.cfg.language.split('-').next().unwrap_or("") {
+                "ru" => ["Скорость", "Асфальт", "Бездорожье", "Места"],
+                "fr" => ["Vitesse", "Route", "Hors piste", "Places"],
+                "de" => ["Tempo", "Straße", "Gelände", "Sitze"],
+                "pt" => ["Velocidade", "Estrada", "Terra", "Lugares"],
+                "es" => ["Velocidad", "Carretera", "Tierra", "Plazas"],
+                "it" => ["Velocità", "Strada", "Fuoristrada", "Posti"],
+                "tr" => ["Hız", "Yol", "Arazi", "Koltuk"],
+                "zh" if state.cfg.language.ends_with("TW") => ["速度", "公路", "越野", "座位"],
+                "zh" => ["速度", "公路", "越野", "座位"],
+                _ => ["Speed", "Road", "Off-road", "Seats"],
+            };
+            let sep = if matches!(
+                state.cfg.language.split('-').next(),
+                Some("ru" | "de" | "es" | "fr" | "pt" | "it" | "tr")
+            ) {
+                ','
+            } else {
+                '.'
+            };
+            let speed = format!("{}{}{} / 10", stats.speed / 10, sep, stats.speed % 10);
+            let inset = w / 20;
+            let col = (w - inset * 3) / 2;
+            let top = by + cap + 5;
+            self.canvas.fill_rounded_rect(x, top, w, 108, 14., BLACK);
+            for (i, val) in [
+                speed,
+                stats.road.to_string(),
+                stats.offroad.to_string(),
+                stats.seats.to_string(),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let left = x + inset + (i as i32 % 2) * (col + inset);
+                let cy = top + 16 + (i as i32 / 2) * 50;
+                self.line_text(
+                    labels[i],
+                    left,
+                    cy,
+                    col,
+                    (size - 2).max(13),
+                    REG,
+                    false,
+                    SOFT,
+                    false,
+                );
+                self.line_text(
+                    val,
+                    left,
+                    cy + 20,
+                    col,
+                    size,
+                    BOLD,
+                    true,
+                    if i == 0 { BLUE } else { WHITE },
+                    false,
+                );
+            }
+            self.canvas
+                .fill_rounded_rect(x + inset, top + 103, w - 2 * inset, 3, 1.5, LINE);
+            self.canvas.fill_rounded_rect(
+                x + inset,
+                top + 103,
+                (w - 2 * inset) * i32::from(stats.speed) / 100,
+                3,
+                1.5,
+                BLUE,
+            );
+        }
     }
 
     pub(super) fn draw_text_prompt(

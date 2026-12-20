@@ -4,7 +4,7 @@
 
 # PC’de arkadaşlarla GTA 6 oynamak için Spofy kurulumu
 
-> Genel ZIP etkin bir adres haritası içermez. Oyun bağlantısı olmadan yalnızca arayüz çalışır. Araç oluşturma, oyuncu işlemleri ve birlikte oynama kullanılamaz.
+> v4.6.1 sürümünden itibaren Windows istemcisi GTA VI 1.0.2.1 adres haritasını ve kataloğunu içerir. Ana menüde oyun bağlantısını kontrol edin. Yalnızca arayüz modunda araç oluşturma ve birlikte oynama kullanılamaz.
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

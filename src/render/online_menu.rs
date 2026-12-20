@@ -1054,27 +1054,14 @@ impl MenyooRenderer {
                 self.canvas.fill_rect(x + 105 + tw, 493, 2, 26, ACCENT);
             }
             if lock {
-                Glyph::Eye.draw(
+                let eye = if s.panel.reveal { Glyph::Eye } else { Glyph::EyeOff };
+                eye.draw(
                     &mut self.canvas,
-                    g.eye.0 + 27,
-                    506,
-                    if hover(g.eye) || s.panel.reveal {
-                        ACCENT
-                    } else {
-                        SUB
-                    },
+                    g.eye.0 + g.eye.2 / 2,
+                    g.eye.cy(),
+                    if hover(g.eye) || s.panel.reveal { ACCENT } else { SUB },
                     rgb(16, 16, 17),
                 );
-                if !s.panel.reveal {
-                    self.canvas.draw_line(
-                        (g.eye.0 + 17) as f32,
-                        496.,
-                        (g.eye.0 + 37) as f32,
-                        516.,
-                        2.,
-                        SUB,
-                    );
-                }
             }
         } else if let Some((_, since)) = armed {
             let remaining = (1.0 - since.elapsed().as_secs_f32() / 4.).clamp(0., 1.);

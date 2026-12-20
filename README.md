@@ -14,7 +14,9 @@
 
 Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Auto VI on Windows. Create a private multiplayer lobby, invite friends by code and explore the world together.
 
-> **Compatibility** — Public builds do not include an active game map. Without compatible game integration you get the overlay only. Spawning, player actions and shared-world co-op are unavailable in that mode, including with Both. Check the status in the main menu before trying to join.
+> **Compatibility** — Windows clients from v4.6.1 include the address map and names catalog from [Menyoo DX12 v4.3.2](https://github.com/joeplenty/menyoo-dx12/releases/tag/v4.3.2) for GTA VI 1.0.2.1. Check integration in the main menu. Overlay-only mode cannot spawn vehicles or run co-op.
+
+**Vehicle previews** — For exact models, place your compatible [optional WebP pack](https://github.com/joeplenty/menyoo-dx12/pull/170) as `mods/Spofy/previews.zip` without extracting it. Use only artwork you have permission to use. Press Ctrl+F7 to reload. [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings and prices appear for verified base vehicles only. Speed is a score out of 10.
 
 **[Spofy Docs](https://makedonskiyy.github.io/Spofy-Docs/)** &nbsp; / &nbsp; **[Installation guide](docs/INSTALL.md)** &nbsp; / &nbsp; [Play online with friends](#how-to-play-gta-6-online-with-friends) &nbsp; / &nbsp; [Troubleshooting](#troubleshooting) &nbsp; / &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
 

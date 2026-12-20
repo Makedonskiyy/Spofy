@@ -4,7 +4,7 @@
 
 # Install Spofy for GTA 6 on Windows
 
-> The public ZIP has no active game map. Without game integration only the overlay works. Spawning, player actions and co-op are unavailable.
+> From v4.6.1, the Windows client includes a game map and catalog for GTA VI 1.0.2.1. Check integration in the main menu. Overlay-only mode cannot spawn vehicles or start co-op.
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

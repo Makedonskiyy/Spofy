@@ -4555,8 +4555,7 @@ if ($Interactive -and (-not $GameDir) -and (-not $InstallDir) -and (-not $Launch
     Write-Host "   [1] Spofy Trainer   (Solo mod menu -- zero Co-Op UI or networking)" -ForegroundColor Green
     Write-Host "   [2] Spofy Online Co-Op   (Pure 1:1 Shared World Co-Op -- zero trainer cheats)" -ForegroundColor Cyan
     Write-Host "   [3] Both                  (Spofy Trainer + Spofy Online Co-Op)" -ForegroundColor Green
-    Write-Host "  No game map is included. Without game integration only the overlay works." -ForegroundColor Yellow
-    Write-Host "  Spawning, player actions and shared play require compatible game integration." -ForegroundColor Yellow
+    Write-Host "  Includes game data for build 1.0.2.1. Check game integration in the Spofy menu." -ForegroundColor Cyan
     Write-Host "  (Using OptiScaler / ReShade / another dxgi.dll mod? Installer offers 1-click version.dll!)" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "  Maintenance & Utilities:" -ForegroundColor White

@@ -13,7 +13,7 @@ Use a native multiple-choice question when available (Codex, Claude or another a
 
 1. Ask **Which Spofy release?** Read the [stable release](https://api.github.com/repos/Makedonskiyy/Spofy/releases/latest) and [released versions](https://api.github.com/repos/Makedonskiyy/Spofy/releases). Offer the current stable tag first, up to three older stable tags with a full Windows x64 ZIP, or another exact published stable tag. Exclude drafts and prereleases. Show actual tags. If the list is unavailable, explain the error and stop before installation. Pin the selected tag for preview and installation. Offer a source build separately only on request.
 2. Ask **Which edition?** Offer **Both** (Trainer + Online), **Trainer** (single-player tools) and **Online** (co-op without trainer cheats). The full Windows ZIP contains the client variants. The separate Online launcher ZIP and Linux hosting tools are different products. For v4.5.0 only Both supports the mods loader. From v4.6.0 all three editions support mods. If a variant is missing, ask again instead of changing editions silently.
-3. Before copying anything, explain that the public package has no active game map. Without compatible game integration only the overlay works. Vehicle spawning, player actions and shared-world play are unavailable even with Both. A zero-filled example file cannot enable them. If the user needs gameplay, confirm that they still want to install with this limitation.
+3. From v4.6.1, the Windows client includes the map and catalog for GTA VI 1.0.2.1. Explain the build requirement. Older packages may be overlay-only without a compatible map. The zero-filled example cannot enable gameplay.
 
 ## Identify the game and runner
 
@@ -51,7 +51,7 @@ if ($verifiedExe) {
 
 Report the selected tag, edition, game folder, runner, evidence and full target path. If there is a possible duplicate loader, identify it first. Agree on a backup outside `mods` before moving an older copy. Leave unrelated mods and proxies untouched. Repeat the preview after any change.
 
-Run `& $installer @setup` for a stable release. PowerShell 5.1+ and .NET suffice. The script checks the GitHub asset digest and extracts only the mods DLL and language packs. If there is no stable release, say so and offer a local build. Never silently substitute an old Menyoo release. Stop on network errors, checksum failures or security alerts.
+Run `& $installer @setup` for a stable release. PowerShell 5.1+ and .NET suffice. The script checks the GitHub asset digest and extracts the selected mods DLL, game data and language packs. If there is no stable release, say so and offer a local build. Never silently substitute an old Menyoo release. Stop on network errors, checksum failures or security alerts.
 
 ## Build only when requested
 
@@ -61,6 +61,6 @@ Clone `https://github.com/Makedonskiyy/Spofy.git` into a new directory outside t
 
 ## Verify
 
-Compare `Get-FileHash -LiteralPath (Join-Path $runner 'mods\Spofy.dll') -Algorithm SHA256` with the installer output. Check `mods\Spofy\languages`. Report the version or revision, path, hash, any preserved files and how to remove the DLL. Check open_key in spofyConfig.ini. The default is F7 and 36 means Home. Report the edition separately from game integration. A successful DLL copy does not confirm gameplay support. Do not start the game unless requested.
+Compare `Get-FileHash -LiteralPath (Join-Path $runner 'mods\Spofy.dll') -Algorithm SHA256` with the installer output. Check `mods\Spofy\languages`. For v4.6.1+ verify `mods\Spofy\rvas.json` and `mods\Spofy\names.json`. Leave existing overrides intact. If the user supplies a compatible vehicle preview ZIP, place it at `mods\Spofy\previews.zip` without extracting or running any package content. Report the version or revision, path, hash, any preserved files and how to remove the DLL. Check open_key in spofyConfig.ini. The default is F7 and 36 means Home. Report the edition separately from game integration. A successful DLL copy does not confirm gameplay support. Do not start the game unless requested.
 
 If security software blocks a file, report the path and warning, check protection history and verify the source. Keep protection enabled and do not add exclusions or restore quarantined files. Report remaining files after any partial installation.

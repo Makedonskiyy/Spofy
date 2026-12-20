@@ -20,6 +20,7 @@ pub(super) enum Glyph {
     Globe,
     Pencil,
     Eye,
+    EyeOff,
     Pin,
     Flag,
     Copy,
@@ -234,24 +235,23 @@ impl Glyph {
                     (9, 20),
                 ],
             ),
-            Eye => {
-                path(
-                    canvas,
-                    &[
-                        (2, 12),
-                        (6, 7),
-                        (9, 6),
-                        (15, 6),
-                        (18, 7),
-                        (22, 12),
-                        (18, 17),
-                        (15, 18),
-                        (9, 18),
-                        (6, 17),
-                        (2, 12),
-                    ],
-                );
-                dot(canvas, 12., 12., 3.5)
+            Eye | EyeOff => {
+                // Both arcs share the same centre as the pupil and the hit target.
+                for side in [-1., 1.] {
+                    let mut prev = (u + 1., v + 12.);
+                    for i in 1..=16 {
+                        let t = i as f32 / 8. - 1.;
+                        let pt = (u + 12. + t * 11., v + 12. + side * 7. * (1. - t * t));
+                        canvas.draw_line(prev.0, prev.1, pt.0, pt.1, 1.9, color);
+                        prev = pt;
+                    }
+                }
+                ring(canvas, 12., 12., 3.2);
+                if matches!(self, EyeOff) {
+                    for (width, ink) in [(5., ground), (2., color)] {
+                        canvas.draw_line(u + 3., v + 3., u + 21., v + 21., width, ink);
+                    }
+                }
             }
             Pin => {
                 dot(canvas, 12., 9., 8.);

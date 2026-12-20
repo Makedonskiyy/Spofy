@@ -30,6 +30,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
+if (!$RvasPath) { $RvasPath = Join-Path $RepoRoot 'config\rvas.json' }
+if (!$NamesPath) { $NamesPath = Join-Path $RepoRoot 'config\names.json' }
+if ($NamesPath -eq 'none') { throw 'Release packages require names.json.' }
 if (-not $OutDir) { $OutDir = Join-Path $RepoRoot "dist" }
 
 Add-Type -AssemblyName System.IO.Compression
@@ -458,32 +461,18 @@ if ($RvasPath) {
             }
         }
     }
-    if ($nzCount -lt 10) {
+    if ($nzCount -lt 1500 -or $rvaJson.schema_version -ne 60 -or !$rvaJson.hooks.main_tick_callsite -or $rvaJson.hooks.main_tick_callsite -match "^(0x)?0+$") {
         throw "Refusing to bundle empty rvas.json ($nzCount non-zero entries): $RvasPath"
     }
     Copy-Item -LiteralPath $RvasPath -Destination "$stage\Spofy\rvas.json" -Force
     Copy-Item -LiteralPath $RvasPath -Destination "$stage\config\rvas.json" -Force
     Write-Host "[Bundle] Bundled rvas.json ($nzCount active RVAs) in Spofy/ and config/." -ForegroundColor Green
 }
-$resolvedNamesPath = $NamesPath
-if (-not $resolvedNamesPath) {
-    foreach ($candNames in @(
-        $env:MENYOO_NAMES_JSON,
-        $env:MENYOO_EMBED_NAMES_PATH,
-        (Join-Path (Split-Path -Parent $RepoRoot) "scratch\release_pkg\names_sanitized.json"),
-        (Join-Path $RepoRoot "config\names.json")
-    )) {
-        if ($candNames -and (Test-Path -LiteralPath $candNames -PathType Leaf)) {
-            $resolvedNamesPath = $candNames
-            break
-        }
+if ($NamesPath) {
+    if (-not (Test-Path -LiteralPath $NamesPath -PathType Leaf)) {
+        throw "NamesPath not found: $NamesPath"
     }
-}
-if ($resolvedNamesPath -and ($resolvedNamesPath -ine "none")) {
-    if (-not (Test-Path -LiteralPath $resolvedNamesPath -PathType Leaf)) {
-        throw "NamesPath not found: $resolvedNamesPath"
-    }
-    $namesRaw = Get-Content -LiteralPath $resolvedNamesPath -Raw -Encoding UTF8
+    $namesRaw = Get-Content -LiteralPath $NamesPath -Raw -Encoding UTF8
     $namesCount = 0
     try {
         $namesJson = $namesRaw | ConvertFrom-Json
@@ -524,10 +513,10 @@ if ($resolvedNamesPath -and ($resolvedNamesPath -ine "none")) {
         }
     }
     if ($namesCount -lt 10) {
-        throw "Refusing to bundle empty names.json ($namesCount entries): $resolvedNamesPath"
+        throw "Refusing to bundle empty names.json ($namesCount entries): $NamesPath"
     }
-    Copy-Item -LiteralPath $resolvedNamesPath -Destination "$stage\Spofy\names.json" -Force
-    Copy-Item -LiteralPath $resolvedNamesPath -Destination "$stage\config\names.json" -Force
+    Copy-Item -LiteralPath $NamesPath -Destination "$stage\Spofy\names.json" -Force
+    Copy-Item -LiteralPath $NamesPath -Destination "$stage\config\names.json" -Force
     Write-Host "[Bundle] Bundled names.json ($namesCount catalog names, incl. v3.6.x/v3.7.x updater compat) in Spofy/ and config/." -ForegroundColor Green
 }
 # Never bundle generic AI fallback PNGs (assets\Previews).
@@ -680,6 +669,9 @@ if ($shouldPackageOnline) {
     Copy-Item -LiteralPath $resolvedLauncher  -Destination "$onlineStage\spofy-online-launcher.exe" -Force
     Copy-Item -LiteralPath $resolvedServer    -Destination "$onlineStage\spofy-server.exe" -Force
     Copy-Item -LiteralPath $resolvedOnlineDll -Destination "$onlineStage\bins\online\dxgi.dll" -Force
+    $null = New-Item -Type Directory -Path "$onlineStage\bins\online\Spofy" -Force
+    Copy-Item -LiteralPath $RvasPath -Destination "$onlineStage\bins\online\Spofy\rvas.json" -Force
+    Copy-Item -LiteralPath $NamesPath -Destination "$onlineStage\bins\online\Spofy\names.json" -Force
 
     foreach ($resName in @("freeroam-core", "rp-starter")) {
         $resSrc = Join-Path "$RepoRoot\examples\server-resources" $resName

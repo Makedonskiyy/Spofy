@@ -4,7 +4,7 @@
 
 # Como instalar o Spofy para jogar GTA 6 online no PC
 
-> O ZIP público não inclui um mapa de endereços ativo. Sem integração com o jogo, só a interface funciona. A criação de veículos, as ações do jogador e o modo cooperativo ficam indisponíveis.
+> A partir da v4.6.1 o cliente Windows inclui o mapa de endereços e o catálogo para GTA VI 1.0.2.1. Confira a integração no menu principal. O modo de interface isolada não permite criar veículos nem jogar em modo cooperativo.
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

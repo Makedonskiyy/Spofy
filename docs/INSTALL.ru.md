@@ -4,7 +4,7 @@
 
 # Как установить Spofy и играть в GTA 6 онлайн на ПК
 
-> В архиве нет активной карты игры. Без связи с игрой работает только оверлей. Спавн, функции игрока и совместная игра недоступны.
+> С v4.6.1 клиент для Windows включает карту адресов и каталог для GTA VI 1.0.2.1. Проверьте подключение к игре в главном меню. В режиме «Только оверлей» спавн и кооператив недоступны.
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

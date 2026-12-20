@@ -149,13 +149,22 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\scripts\package-release.ps1 -Version $env:RELEASE_TAG -OutDir ".\release-dist" -SkipBuild -PackageOnlineStandalone -NamesPath none -CardsPackZip none
+          & .\scripts\package-release.ps1 -Version $env:RELEASE_TAG -OutDir ".\release-dist" -SkipBuild -PackageOnlineStandalone -RvasPath '.\config\rvas.json' -NamesPath '.\config\names.json' -CardsPackZip none
 
       - name: Verify single-role PE export isolation
         shell: pwsh
         run: |
           @'
-          import struct
+          import struct, zipfile, pathlib
+          archives = list(pathlib.Path('release-dist').glob('Spofy-*-Windows-x64.zip'))
+          assert len(archives) == 2, archives
+          for archive in archives:
+              root = archive.stem
+              dirs = ['bins/online/Spofy'] if root.startswith('Spofy-Online-') else ['Spofy', 'config']
+              with zipfile.ZipFile(archive) as z:
+                  for folder in dirs:
+                      for name in ('names.json', 'rvas.json'):
+                          assert z.read(f'{root}/{folder}/{name}') == pathlib.Path('config', name).read_bytes(), name
 
           def read_pe_exports(path):
               with open(path, 'rb') as f:
@@ -205,6 +214,8 @@ jobs:
       - name: Test all nine DLLs with the packaged updater
         shell: pwsh
         run: |
+          $env:MENYOO_EMBED_RVAS_PATH = (Resolve-Path config/rvas.json).Path
+          $env:MENYOO_EMBED_NAMES_PATH = (Resolve-Path config/names.json).Path
           $env:SPOFY_RELEASE_ZIP = (Resolve-Path "release-dist/Spofy-$env:RELEASE_TAG-Windows-x64.zip").Path
           cargo test -p spofy-trainer --lib verify_release_update -- --ignored --test-threads=1 --nocapture
 
@@ -443,7 +454,9 @@ jobs:
           cat > ../notes.md <<EOF
           **[Download Trainer + Online for Windows x64]($url/releases/download/$TAG/Spofy-$TAG-Windows-x64.zip)**
 
-          **Compatibility warning** — No active game map is included. Without compatible game integration, Spofy runs in overlay mode. Vehicle spawning, player cheats and shared-world gameplay are unavailable. Installing Both does not unlock these features. Check compatibility before updating.
+          **Compatibility fix for GTA VI 1.0.2.1** — Includes the Menyoo DX12 v4.3.2 game map and names catalog, with release DLL fallback for older installations. Game integration still depends on the loaded build. If the menu reports **Overlay only**, check the diagnostics before playing. Live gameplay has not been verified.
+
+          Larger single-line notices, updated password visibility controls and exact-ID WebP previews. Place your compatible [optional pack](https://github.com/joeplenty/menyoo-dx12/pull/170) at mods/Spofy/previews.zip. Selected base models include [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings. No third-party artwork is bundled.
 
           Choose **Trainer**, **Online** or **Both** in Install-Spofy.cmd. The full ZIP includes each edition for mods, DXGI and version loaders. The agent can also install a specific stable tag. Existing clients can choose **Install** and restart.
 

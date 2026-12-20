@@ -4,7 +4,7 @@
 
 # 如何在 Windows 上安裝 Spofy，與好友連線玩 GTA 6
 
-> 公開壓縮檔不含有效的遊戲位址對應表。未連接遊戲時只能使用介面，無法產生載具、使用玩家功能或連線遊玩。
+> 自 v4.6.1 起，Windows 用戶端包含 GTA VI 1.0.2.1 的位址對應表與目錄。請在主選單確認遊戲連線。僅顯示介面時無法產生載具或連線遊玩。
 >
 > `mods` / v4.5.0 → Both / v4.6.0+ → Both, Trainer, Online
 
@@ -49,7 +49,7 @@ cd Spofy
 $installer = '.\skills\install-spofy\scripts\Install-Spofy.ps1'
 $setup = @{
     Edition   = 'Both'  # Both | Trainer | Online
-    ReleaseTag = 'latest'  # latest | v4.6.0
+    ReleaseTag = 'latest'  # latest | v4.6.1
     GameDir   = 'D:\Games\GTA VI\Game'
     RunnerDir = 'E:\Tools\VODKA'
 }

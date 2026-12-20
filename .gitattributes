@@ -1,0 +1,2 @@
+config/rvas.json -text -diff
+config/names.json -text -diff

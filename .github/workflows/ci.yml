@@ -27,7 +27,7 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Verify config/rvas.example.json has zero non-zero RVAs
+      - name: Verify empty example and pinned release game data
         shell: pwsh
         run: |
           @'
@@ -44,7 +44,17 @@ jobs:
           if bad:
               print('ERROR: non-zero entries in config/rvas.example.json:', bad[:20])
               sys.exit(1)
-          print('OK: config/rvas.example.json has 0 non-zero RVAs')
+          import hashlib, pathlib
+          def verified(name, digest):
+              raw = pathlib.Path('config', name).read_bytes()
+              assert hashlib.sha256(raw).hexdigest() == digest, name
+              return json.loads(raw)
+          active = verified('rvas.json', 'b29d3bc20a58d21804fa5d2d83627c1f642623d41e16062832c62ab944906233')
+          names = verified('names.json', '4aa22dface2e8a80c078252446cadeee3637b076af6fc403b1d30eb5955a5bd7')
+          assert active['schema_version'] == 60 and int(active['hooks']['main_tick_callsite'], 0)
+          for section in ('globals', 'offsets', 'functions', 'hooks'):
+              assert active[section].keys() == data[section].keys(), section
+          assert names['schema_version'] == 6 and len(names['vehicles']) >= 327
           '@ | python -
 
       - name: Validate PowerShell installer & packager AST

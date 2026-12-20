@@ -323,6 +323,17 @@ fn minify_json(raw: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+// Older Spofy updaters replace only the loaded DLL. Release clients must
+// remain usable even when the previous installation had no external data.
+fn bundled_data(name: &str) -> Option<PathBuf> {
+    if env::var("PROFILE").as_deref() != Ok("release") {
+        return None;
+    }
+    let file = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR")?).join("config").join(name);
+    assert!(file.is_file(), "Missing required Spofy data: {name}");
+    Some(file)
+}
+
 fn emit_embedded_names(out_dir: &PathBuf) {
     println!("cargo:rerun-if-env-changed=MENYOO_EMBED_NAMES_PATH");
     let json_dst = out_dir.join("embedded_names.json");
@@ -343,15 +354,7 @@ fn emit_embedded_names(out_dir: &PathBuf) {
     let candidate: Option<PathBuf> = env::var_os("MENYOO_EMBED_NAMES_PATH")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
-        .or_else(|| {
-            let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR")?);
-            let fallback = manifest
-                .parent()?
-                .join("scratch")
-                .join("release_pkg")
-                .join("names_sanitized.json");
-            fallback.is_file().then_some(fallback)
-        });
+        .or_else(|| bundled_data("names.json"));
 
     if let Some(src) = candidate {
         println!("cargo:rerun-if-changed={}", src.display());
@@ -369,6 +372,7 @@ fn emit_embedded_names(out_dir: &PathBuf) {
         }
     }
 
+    assert!(env::var("PROFILE").as_deref() != Ok("release"), "Invalid names catalog");
     fs::write(&json_dst, b"").expect("write empty embedded_names.json");
     fs::write(
         &rs_dst,
@@ -516,26 +520,22 @@ fn main() {
     let candidate: Option<PathBuf> = env::var_os("MENYOO_EMBED_RVAS_PATH")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
-        .or_else(|| {
-            let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR")?);
-            let fallback = manifest
-                .parent()?
-                .join("scratch")
-                .join("release_pkg")
-                .join("rvas_sanitized.json");
-            fallback.is_file().then_some(fallback)
-        });
+        .or_else(|| bundled_data("rvas.json"));
 
     if let Some(src) = candidate {
         println!("cargo:rerun-if-changed={}", src.display());
         if let Ok(text) = fs::read_to_string(&src) {
             if !text.trim().is_empty() {
                 let code = generate_packed_rs(&text);
+                if env::var("PROFILE").as_deref() == Ok("release") {
+                    assert!(parse_rva_entries(&text).len() > 1500, "Incomplete game map");
+                }
                 fs::write(&dst, code).expect("write embedded_rvas_gen.rs");
                 return;
             }
         }
     }
 
+    assert!(env::var("PROFILE").as_deref() != Ok("release"), "Invalid game map");
     fs::write(&dst, generate_empty_rs()).expect("write empty embedded_rvas_gen.rs");
 }

@@ -52,6 +52,17 @@ fn archive(member: &str, bytes: &[u8]) -> File {
             .unwrap();
         zip.write_all(bytes).unwrap();
     }
+    if let Some((root, _)) = member.split_once('/') {
+        for name in ["rvas.json", "names.json"] {
+            zip.start_file(
+                format!("{root}/Spofy/{name}"),
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            zip.write_all(&fs::read(format!("config/{name}")).unwrap())
+                .unwrap();
+        }
+    }
     zip.finish().unwrap()
 }
 
@@ -88,7 +99,19 @@ fn only_the_loaded_variant_changes_and_previous_file_stays_readable() {
     assert!(p.stage(archive(&p.member, b"invalid")).is_err());
     assert!(p.stage(archive("dxgi.dll", &data)).is_err());
     assert_eq!(fs::read(&p.target).unwrap(), b"previous");
+    let backup = dir.path().join(format!("Spofy.dll.spofy-v{VERSION}.bak"));
+    fs::write(&backup, b"existing").unwrap();
+    assert!(p.stage(archive(&p.member, &data)).is_err());
+    assert!(!dir.path().join("Spofy/rvas.json").exists());
+    fs::remove_file(backup).unwrap();
+    let custom = dir.path().join("Spofy/names.json");
+    fs::write(&custom, b"custom").unwrap();
     p.stage(archive(&p.member, &data)).unwrap();
+    assert_eq!(fs::read(custom).unwrap(), b"custom");
+    assert_eq!(
+        fs::read(dir.path().join("Spofy/rvas.json")).unwrap(),
+        fs::read("config/rvas.json").unwrap()
+    );
     assert_eq!(fs::read(&p.target).unwrap(), data);
     assert_eq!(
         fs::read(dir.path().join(format!("Spofy.dll.spofy-v{VERSION}.bak"))).unwrap(),
@@ -156,12 +179,28 @@ fn failed_publish_rolls_back_and_never_clobbers_a_backup() {
     assert_eq!(fs::read(target).unwrap(), b"original");
 }
 
+#[test]
+fn bundled_game_data_works_without_a_previous_installation() {
+    let source = fs::read_to_string("config/rvas.json").unwrap();
+    let map = crate::trainer::RvaTable::load_from_json_str(&source);
+    assert_ne!(map.main_tick_callsite, 0);
+    if crate::trainer::has_embedded_rvas() && crate::names::has_embedded_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let fallback = crate::trainer::RvaTable::load(dir.path());
+        assert_eq!(fallback.main_tick_callsite, map.main_tick_callsite);
+        assert_eq!(crate::names::lookup_vehicle(0x98616824b640027a).as_deref(), Some("Truffade Thrax"));
+    }
+}
+
 // Called with the local release candidate by the packaging job. Without the
 // override this is an explicit end-to-end check of the public, anonymous API.
 #[test]
 #[ignore = "requires a packaged ZIP or the matching published GitHub release"]
 fn verify_release_update() -> Result<()> {
     let archive = if let Some(path) = std::env::var_os("SPOFY_RELEASE_ZIP") {
+        assert!(crate::trainer::has_embedded_rvas());
+        assert!(crate::names::has_embedded_names());
+        bundled_game_data_works_without_a_previous_installation();
         let path = PathBuf::from(path);
         assert_eq!(
             path.file_name().unwrap().to_str().unwrap(),
@@ -214,6 +253,12 @@ fn verify_release_update() -> Result<()> {
         package.stage(archive.try_clone()?)?;
         assert!(fs::metadata(&package.target)?.len() > 65536);
         assert_eq!(fs::read(config)?, b"preserve");
+        for name in ["rvas.json", "names.json"] {
+            assert_eq!(
+                Sha256::digest(fs::read(dir.path().join("Spofy").join(name))?),
+                Sha256::digest(fs::read(format!("config/{name}"))?)
+            );
+        }
         let backup = dir.path().join(format!("{dll}.spofy-v{VERSION}.bak"));
         assert_eq!(fs::read(backup)?, b"old client");
         println!("Verified {}", package.member);
