@@ -33,7 +33,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$SCRIPT_VERSION = "v4.4.0"
+$SCRIPT_VERSION = "v4.5.0"
 $RepoRoot = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 
 function Copy-TreeLiteral([string]$SrcDir, [string]$DstDir) {
@@ -4320,8 +4320,8 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     }
 
     $latestTag = "$($release.tag_name)".Trim()
-    if (-not $latestTag) {
-        throw "GitHub Releases API returned an empty release tag. Download manually from https://github.com/Makedonskiyy/Spofy/releases/latest."
+    if ($release.draft -or $release.prerelease -or $latestTag -cnotmatch '^v\d+\.\d+\.\d+$') {
+        throw "GitHub Releases API returned an invalid release tag. Download manually from https://github.com/Makedonskiyy/Spofy/releases/latest."
     }
 
     Write-Host "  Current version : $localVer" -ForegroundColor White
@@ -4342,9 +4342,10 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     }
 
     $asset = @($release.assets | Where-Object {
-        $_.name -match '^Spofy-v\d+\.\d+\.\d+-Windows-x64\.zip$'
-    } | Select-Object -First 1)
-    if ($asset.Count -eq 0 -or (-not $asset[0].browser_download_url)) {
+        $_.name -ceq "Spofy-$latestTag-Windows-x64.zip"
+    })
+    if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$' -or
+        $asset[0].browser_download_url -cne "https://github.com/Makedonskiyy/Spofy/releases/download/$latestTag/Spofy-$latestTag-Windows-x64.zip") {
         throw "No official Spofy-v*-Windows-x64.zip asset found on release $latestTag."
     }
     $downloadUrl = "$($asset[0].browser_download_url)".Trim()
@@ -4388,6 +4389,9 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
             throw "Downloaded archive '$assetName' is missing or truncated. Please try again."
         }
 
+        if ("sha256:$((Get-FileHash -LiteralPath $zipFile -Algorithm SHA256).Hash)" -ne $asset[0].digest) {
+            throw "Spofy ZIP SHA-256 mismatch. No files installed."
+        }
         Write-Host "  [Extract] Extracting $assetName..." -ForegroundColor Cyan
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -4,7 +4,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "v4.4.0",
+    [string]$Version = "v4.5.0",
     [string]$OutDir = "",
     [string]$RvasPath = "",
     [string]$NamesPath = "",

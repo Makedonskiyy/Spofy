@@ -21,7 +21,7 @@ Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Au
 ## Installation
 
 > [!IMPORTANT]
-> **Source only for now.** Build locally until the first [stable release](https://github.com/Makedonskiyy/Spofy/releases). The source ZIP contains no ready-to-install DLL. You supply the game and a compatible Windows x64 runner.
+> **[Download Spofy for Windows x64](https://github.com/Makedonskiyy/Spofy/releases/latest)**. Choose the full `Spofy-v…-Windows-x64.zip` for Trainer + Online. The separate `Spofy-Online` ZIP includes the launcher and server. Linux x86-64 and ARM64 downloads are for hosting a server or relay.
 
 ### Install with an AI agent
 
@@ -41,7 +41,9 @@ Already installed the skill? Use `$install-spofy`. You can also review the [agen
 
 1. Close the game and runner. Locate the game data folder with `.rpf` files and the folder containing the runner executable.
 2. Follow the [Windows setup guide](docs/INSTALL.md) to check your paths with `-WhatIf`. VODKA can be installed anywhere outside the game directory. Other runners need verified support for loading x64 DLLs from `mods`.
-3. Build from source and verify the installed file. Open the menu with <kbd>F7</kbd> or <kbd>RB / R1</kbd> + <kbd>D-pad ↓</kbd> unless you changed your bindings.
+3. Extract the full release and run `Install-Spofy.cmd`, or use the verified PowerShell installer. Open the menu with <kbd>F7</kbd> or <kbd>RB / R1</kbd> + <kbd>D-pad ↓</kbd> unless you changed your bindings.
+
+Spofy checks GitHub once at startup. Choose **Install** to update the active client DLL, then restart the game. **Skip** keeps the current version. Use the manual download for the launcher, server or relay.
 
 ## How to play GTA 6 online with friends
 

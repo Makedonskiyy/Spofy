@@ -37,7 +37,7 @@ MAX_PPS_PER_IP="1200"
 METRICS_INTERVAL_SECS="60"
 REPO_URL="https://github.com/Makedonskiyy/Spofy.git"
 REPO_REF="main"
-RELEASE_BIN_URL="https://github.com/Makedonskiyy/Spofy/releases/latest/download/spofy-relay-linux-x86_64"
+RELEASE_BIN_URL=""
 PREBUILT_BINARY=""
 SOURCE_BUILD="0"
 SSH_PORT=""
@@ -84,7 +84,7 @@ Options:
   --repo <url>                     Git repository URL for source build fallback
                                    (default: https://github.com/Makedonskiyy/Spofy.git)
   --ref <branch|tag|sha>           Git ref for source build fallback (default: main)
-  --release-url <url>              Override prebuilt static Linux x86_64 ELF download URL
+  --release-url <url>              Override prebuilt static Linux ELF download URL
   --source-build                   Force compiling from source instead of downloading prebuilt ELF
   --binary <path>                  Install an already-compiled Linux x86_64/arm64 binary
                                    directly (zero download, zero Rust toolchain)
@@ -350,21 +350,23 @@ build_or_install_binary() {
     local staged_bin=""
     local host_arch
     host_arch="$(uname -m 2>/dev/null || echo unknown)"
+    if [[ "$host_arch" == "arm64" ]]; then host_arch="aarch64"; fi
 
     if [[ -n "$PREBUILT_BINARY" ]]; then
         [[ -f "$PREBUILT_BINARY" ]] || die "Prebuilt binary not found: ${PREBUILT_BINARY}"
         staged_bin="$PREBUILT_BINARY"
         log_info "Installing prebuilt binary from ${PREBUILT_BINARY}"
-    elif [[ "$SOURCE_BUILD" != "1" && "$host_arch" == "x86_64" ]]; then
+    elif [[ "$SOURCE_BUILD" != "1" && ( "$host_arch" == "x86_64" || "$host_arch" == "aarch64" ) ]]; then
         mkdir -p "$BUILD_ROOT"
-        local dl_bin="${BUILD_ROOT}/spofy-relay-linux-x86_64"
-        log_info "Downloading zero-dependency static Linux x86_64 binary from official GitHub Releases..."
+        local dl_bin="${BUILD_ROOT}/spofy-relay-linux-${host_arch}"
+        RELEASE_BIN_URL="${RELEASE_BIN_URL:-https://github.com/Makedonskiyy/Spofy/releases/latest/download/spofy-relay-linux-${host_arch}}"
+        log_info "Downloading zero-dependency static Linux ${host_arch} binary from official GitHub Releases..."
         if curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --connect-timeout 15 -o "${dl_bin}.tmp" "$RELEASE_BIN_URL"; then
             chmod 0755 "${dl_bin}.tmp"
             if head -c 4 "${dl_bin}.tmp" 2>/dev/null | grep -q $'\x7fELF' && "${dl_bin}.tmp" --help >/dev/null 2>&1; then
                 mv -f "${dl_bin}.tmp" "$dl_bin"
                 staged_bin="$dl_bin"
-                log_ok "Verified native static-PIE Linux x86_64 ELF (zero Rust, zero Wine required)."
+                log_ok "Verified native static-PIE Linux ${host_arch} ELF (zero Rust, zero Wine required)."
             else
                 rm -f "${dl_bin}.tmp"
                 log_warn "Downloaded release file failed ELF/--help verification; falling back to source build."
@@ -374,7 +376,7 @@ build_or_install_binary() {
             log_warn "Could not download prebuilt binary (${RELEASE_BIN_URL}); falling back to source build."
         fi
     elif [[ "$SOURCE_BUILD" != "1" ]]; then
-        log_info "Host architecture is '${host_arch}' (prebuilt ELF targets x86_64); using Rust source build (or pass --binary <path>)."
+        log_info "Host architecture is '${host_arch}' (prebuilt ELF targets x86_64 and aarch64); using Rust source build (or pass --binary <path>)."
     fi
 
     if [[ -z "$staged_bin" ]]; then

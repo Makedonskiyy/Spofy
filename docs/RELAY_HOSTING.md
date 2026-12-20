@@ -26,7 +26,7 @@ sudo bash scripts/deploy-relay-ubuntu.sh --region sa --binary ./spofy-relay
 
 ### What `deploy-relay-ubuntu.sh` Configures Automatically
 
-- **Zero Rust / Zero Wine on `x86_64`:** Automatically downloads the prebuilt static-PIE `spofy-relay-linux-x86_64` ELF directly from official GitHub Releases (verified `\x7fELF` + `--help` self-test), falling back to a Rust source build only on `aarch64`, offline hosts, or when `--source-build` is passed.
+- On Linux x86-64 and ARM64, the deployment script downloads the matching static relay from GitHub Releases. Pass `--binary` for a local copy or `--source-build` to compile it.
 - **Built-In Application-Level DDoS & Griefing Guards:** Throttles unauthenticated control/STUN/listing traffic per source IP (`--max-unauth-pps-per-ip`, default `25` pps/IP — never affects authenticated gameplay packets) and caps concurrent rooms per IP (`--max-rooms-per-ip`, default `4`) to block lobby-slot exhaustion.
 - **Zero Secrets:** No API keys, accounts, or private credentials are required or written to disk.
 - **Unprivileged Service Account:** Creates a locked-down system user `menyoo` (`/usr/sbin/nologin`, no home directory).

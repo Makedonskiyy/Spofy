@@ -6,7 +6,7 @@
 
 Spofy is an unofficial GTA 6 trainer and online co-op mod for Grand Theft Auto VI. Use this guide to set up a private multiplayer session and invite friends with a short code.
 
-**Source only.** Use Windows x64, your own game files and a separate runner. The game folder is read only during setup. The mod goes into the runner’s `mods` folder.
+**[Download the Windows x64 release](https://github.com/Makedonskiyy/Spofy/releases/latest)** Use Windows x64, your own game files and a separate runner. The game folder is read only during setup. The mod goes into the runner’s `mods` folder.
 
 ## Install with an agent
 
@@ -19,7 +19,7 @@ https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/S
 
 ## 1. Prepare your PC
 
-Close the game and runner. Install stable Rust 1.88+ for `x86_64-pc-windows-msvc`, MSVC x64 and Windows SDK via the C++ desktop workload. Extract the source ZIP outside both folders or clone with Git. Open Developer PowerShell for VS at the root next to `Cargo.toml`.
+Close the game and runner. Extract the full ZIP and run `Install-Spofy.cmd`. For the PowerShell method below, extract the source ZIP and open PowerShell 5.1+ in its root. Only local builds need Rust and Build Tools.
 
 [ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
@@ -51,17 +51,23 @@ Preview the target. This checks paths and loader conflicts without downloading o
 & $installer @setup -WhatIf
 ```
 
-## 3. Build locally with Trainer and Online
+## 3. Install Trainer + Online
+
+The installer verifies SHA-256. For future updates, choose Install in Spofy and restart the game.
+
+```powershell
+& $installer @setup
+```
+
+<details><summary>Optional local build</summary>
+
+Close the game and runner. Install stable Rust 1.88+ for `x86_64-pc-windows-msvc`, MSVC x64 and Windows SDK via the C++ desktop workload. Extract the source ZIP outside both folders or clone with Git. Open Developer PowerShell for VS at the root next to `Cargo.toml`.
 
 ```powershell
 & $installer @setup -BuildFromSource
 ```
 
-Once a [stable release](https://github.com/Makedonskiyy/Spofy/releases) is available, use the following command **instead of building**. PowerShell 5.1+ checks the archive against GitHub’s SHA-256 digest. Git and Rust are optional for a ready-made release.
-
-```powershell
-& $installer @setup
-```
+</details>
 
 ## 4. Compare the hash with the installer output
 

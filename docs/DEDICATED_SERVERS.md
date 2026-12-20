@@ -11,7 +11,7 @@
 ## 1. Quick Start on Windows
 
 ### Option A: 1-Click GUI via Spofy Online Launcher (Easiest)
-1. Download and extract **`Spofy-Online-v4.4.0-Windows-x64.zip`** from [Releases](https://github.com/Makedonskiyy/Spofy/releases/latest).
+1. Download and extract **`Spofy-Online-v4.5.0-Windows-x64.zip`** from [Releases](https://github.com/Makedonskiyy/Spofy/releases/latest).
 2. Open **`spofy-online-launcher.exe`** and click the **`Host`** tab.
 3. Fill in your Server Name, Description, Tags, Max Players (`2–64`), UDP Port (`27025`), optional Password, and toggle **Register on Public Master List**.
 4. Click **`Start Server`** — the launcher writes `server.toml`, spawns `spofy-server.exe`, and shows a live console where you can type `status`, `players`, `say <msg>`, `reload`, `kick <id>`, or `ban <uid> <reason>`.

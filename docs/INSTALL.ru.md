@@ -6,7 +6,7 @@
 
 Spofy — неофициальный трейнер и мод для совместной игры в Grand Theft Auto VI на Windows. В этом руководстве разберём, как установить мод, создать закрытую сессию и пригласить друзей по короткому коду.
 
-**Пока доступны только исходники.** Нужны Windows x64, файлы игры и отдельный раннер. Установщик только читает папку игры. Мод попадёт в `mods` раннера.
+**[Скачать выпуск для Windows x64](https://github.com/Makedonskiyy/Spofy/releases/latest)** Нужны Windows x64, файлы игры и отдельный раннер. Установщик только читает папку игры. Мод попадёт в `mods` раннера.
 
 ## Установка через ИИ-агента
 
@@ -19,7 +19,7 @@ https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/S
 
 ## 1. Подготовьте компьютер
 
-Закройте игру и раннер. Нужны стабильный Rust 1.88+ для `x86_64-pc-windows-msvc`, MSVC x64 и Windows SDK из набора «Разработка классических приложений на C++». Распакуйте ZIP вне обеих папок или клонируйте проект через Git. Откройте Developer PowerShell for VS в папке с `Cargo.toml`.
+Закройте игру и раннер. Распакуйте полный архив и запустите `Install-Spofy.cmd`. Для способа ниже распакуйте ZIP с исходниками и откройте PowerShell 5.1+ в его корне. Rust и Build Tools нужны только для локальной сборки.
 
 [ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
@@ -51,17 +51,23 @@ $setup.ConfirmModsSupport = $true
 & $installer @setup -WhatIf
 ```
 
-## 3. Соберите Trainer и Online на своём ПК
+## 3. Установите Trainer + Online
+
+Установщик проверяет SHA-256. Для последующих обновлений нажмите «Установить» в Spofy и перезапустите игру.
+
+```powershell
+& $installer @setup
+```
+
+<details><summary>Локальная сборка по желанию</summary>
+
+Закройте игру и раннер. Нужны стабильный Rust 1.88+ для `x86_64-pc-windows-msvc`, MSVC x64 и Windows SDK из набора «Разработка классических приложений на C++». Распакуйте ZIP вне обеих папок или клонируйте проект через Git. Откройте Developer PowerShell for VS в папке с `Cargo.toml`.
 
 ```powershell
 & $installer @setup -BuildFromSource
 ```
 
-После выхода [стабильной версии](https://github.com/Makedonskiyy/Spofy/releases) используйте следующую команду **вместо сборки**. PowerShell 5.1+ сверит SHA-256 архива с данными GitHub. Для готового выпуска Git и Rust не понадобятся.
-
-```powershell
-& $installer @setup
-```
+</details>
 
 ## 4. Сверьте хеш с выводом установщика
 

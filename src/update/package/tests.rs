@@ -100,3 +100,64 @@ fn only_the_loaded_variant_changes_and_previous_file_stays_readable() {
     assert!(!dir.path().join("spofy.ini").exists());
     assert!(p.stage(archive(&p.member, &data)).is_err());
 }
+
+// Called with the local release candidate by the packaging job. Without the
+// override this is an explicit end-to-end check of the public, anonymous API.
+#[test]
+#[ignore = "requires a packaged ZIP or the matching published GitHub release"]
+fn verify_release_update() -> Result<()> {
+    let archive = if let Some(path) = std::env::var_os("SPOFY_RELEASE_ZIP") {
+        let path = PathBuf::from(path);
+        assert_eq!(
+            path.file_name().unwrap().to_str().unwrap(),
+            format!("Spofy-v{VERSION}-Windows-x64.zip")
+        );
+        let mut file = File::open(path)?;
+        let mut hash = Sha256::new();
+        let size = io::copy(&mut file, &mut hash)?;
+        file.rewind()?;
+        verified_archive(file, size, &format!("{:x}", hash.finalize()))?
+    } else {
+        let mut response = agent(8).get(API).call()?;
+        let data = response
+            .body_mut()
+            .with_config()
+            .limit(512 * 1024)
+            .read_to_vec()?;
+        let release: Value = serde_json::from_slice(&data)?;
+        assert_eq!(select(&release, "4.4.0").as_deref(), Some(VERSION));
+        assert!(select(&release, VERSION).is_none());
+        let (url, digest, size) = artifact(&release, VERSION).expect("missing verified client");
+        let mut response = agent(180).get(&url).call()?;
+        verified_archive(response.body_mut().as_reader(), size, &digest)?
+    };
+    for (role, dll) in [
+        ("both", "Spofy.dll"),
+        ("both", "dxgi.dll"),
+        ("both", "version.dll"),
+        ("trainer", "dxgi.dll"),
+        ("online", "dxgi.dll"),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let target = dir.path().join(dll);
+        fs::write(&target, b"old client")?;
+        let config = dir.path().join("spofyConfig.ini");
+        fs::write(&config, b"preserve")?;
+        let package = Package {
+            url: String::new(),
+            digest: String::new(),
+            size: 0,
+            identity: identity(&target)?,
+            target,
+            member: member(VERSION, role, dll),
+        };
+        let _open = File::open(&package.target)?;
+        package.stage(archive.try_clone()?)?;
+        assert!(fs::metadata(&package.target)?.len() > 65536);
+        assert_eq!(fs::read(config)?, b"preserve");
+        let backup = dir.path().join(format!("{dll}.spofy-v{VERSION}.bak"));
+        assert_eq!(fs::read(backup)?, b"old client");
+        println!("Verified {}", package.member);
+    }
+    Ok(())
+}

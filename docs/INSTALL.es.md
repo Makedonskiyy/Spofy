@@ -6,7 +6,7 @@
 
 Spofy es un mod no oficial de Grand Theft Auto VI que incluye un menú de trucos y un modo cooperativo en línea. Aprende a instalarlo en Windows, crear una partida privada e invitar a tus amigos con un código corto.
 
-**Solo hay código fuente por ahora.** Necesitas Windows x64, los archivos del juego y un lanzador independiente. El instalador solo lee la carpeta del juego y coloca el mod en `mods` del lanzador.
+**[Descargar para Windows x64](https://github.com/Makedonskiyy/Spofy/releases/latest)** Necesitas Windows x64, los archivos del juego y un lanzador independiente. El instalador solo lee la carpeta del juego y coloca el mod en `mods` del lanzador.
 
 ## Instalación con un agente de IA
 
@@ -19,7 +19,7 @@ https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/S
 
 ## 1. Preparar el equipo
 
-Cierra el juego y el lanzador. Instala Rust estable 1.88+ para `x86_64-pc-windows-msvc`, MSVC x64 y Windows SDK con la carga de trabajo Desarrollo para el escritorio con C++. Extrae el ZIP fuera de ambas carpetas o clona el repositorio con Git. Abre Developer PowerShell for VS junto a `Cargo.toml`.
+Cierra el juego y el lanzador. Extrae el ZIP completo y ejecuta `Install-Spofy.cmd`. Para el método siguiente, extrae el ZIP del código fuente y abre PowerShell 5.1+ en la raíz. Solo necesitas Rust y Build Tools si vas a compilar.
 
 [ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
@@ -51,17 +51,23 @@ Comprueba el destino sin descargar ni instalar nada. En caso de conflicto, ident
 & $installer @setup -WhatIf
 ```
 
-## 3. Compilar Trainer y Online en tu equipo
+## 3. Instalar Trainer + Online
+
+El instalador verifica SHA-256. Para futuras actualizaciones, selecciona «Instalar» en Spofy y reinicia el juego.
+
+```powershell
+& $installer @setup
+```
+
+<details><summary>Compilación local opcional</summary>
+
+Cierra el juego y el lanzador. Instala Rust estable 1.88+ para `x86_64-pc-windows-msvc`, MSVC x64 y Windows SDK con la carga de trabajo Desarrollo para el escritorio con C++. Extrae el ZIP fuera de ambas carpetas o clona el repositorio con Git. Abre Developer PowerShell for VS junto a `Cargo.toml`.
 
 ```powershell
 & $installer @setup -BuildFromSource
 ```
 
-Cuando haya una [versión estable](https://github.com/Makedonskiyy/Spofy/releases), usa este comando **en lugar de compilar**. PowerShell 5.1+ verifica el SHA-256 del archivo con GitHub. Para la versión compilada no necesitas Git ni Rust.
-
-```powershell
-& $installer @setup
-```
+</details>
 
 ## 4. Comparar el hash con el resultado del instalador
 

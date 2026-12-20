@@ -643,7 +643,7 @@ fn export_startup_frames() {
         r.canvas.fill_rect(0, 0, 1920, 1080, rgb(36, 38, 43));
         s.startup.page = page;
         s.startup.selected = 1;
-        r.draw_startup(&s, "4.5.0", n == 1);
+        r.draw_startup(&s, "4.6.0", n == 1);
         save(&r, 100+n);
     }
 }

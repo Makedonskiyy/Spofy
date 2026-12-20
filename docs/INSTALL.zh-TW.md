@@ -6,7 +6,7 @@
 
 Spofy 是《俠盜獵車手 VI》（Grand Theft Auto VI）的非官方模組，提供遊戲修改器與多人連線合作功能。本指南說明如何安裝模組、建立私人房間，並透過簡短的邀請碼邀請好友加入。
 
-**目前僅提供原始碼。** 你需要 Windows x64、遊戲檔案和獨立的啟動器。安裝程式只會讀取遊戲目錄，並將模組寫入啟動器的 `mods` 資料夾。
+**[下載 Windows x64 版本](https://github.com/Makedonskiyy/Spofy/releases/latest)** 你需要 Windows x64、遊戲檔案和獨立的啟動器。安裝程式只會讀取遊戲目錄，並將模組寫入啟動器的 `mods` 資料夾。
 
 ## 使用 AI 助理安裝
 
@@ -19,7 +19,7 @@ https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/S
 
 ## 1. 準備環境
 
-關閉遊戲和啟動器。安裝適用於 `x86_64-pc-windows-msvc` 的 Rust 穩定版 1.88 或更新版本。透過「使用 C++ 的桌面開發」工作負載安裝 MSVC x64 和 Windows SDK。將 ZIP 解壓縮到遊戲和啟動器目錄以外的位置，或使用 Git 複製儲存庫。在 `Cargo.toml` 所在目錄開啟 Developer PowerShell for VS。
+關閉遊戲和啟動器。解壓縮完整 ZIP 並執行 `Install-Spofy.cmd`。若要使用以下方法，請解壓縮原始碼 ZIP 並在根目錄開啟 PowerShell 5.1+。只有本機編譯才需要 Rust 和 Build Tools。
 
 [ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
@@ -51,17 +51,23 @@ $setup.ConfirmModsSupport = $true
 & $installer @setup -WhatIf
 ```
 
-## 3. 在本機編譯 Trainer 和 Online
+## 3. 安裝 Trainer + Online
+
+安裝程式會驗證 SHA-256。日後更新時，在 Spofy 中選擇「安裝」，然後重新啟動遊戲。
+
+```powershell
+& $installer @setup
+```
+
+<details><summary>選用的本機編譯</summary>
+
+關閉遊戲和啟動器。安裝適用於 `x86_64-pc-windows-msvc` 的 Rust 穩定版 1.88 或更新版本。透過「使用 C++ 的桌面開發」工作負載安裝 MSVC x64 和 Windows SDK。將 ZIP 解壓縮到遊戲和啟動器目錄以外的位置，或使用 Git 複製儲存庫。在 `Cargo.toml` 所在目錄開啟 Developer PowerShell for VS。
 
 ```powershell
 & $installer @setup -BuildFromSource
 ```
 
-[穩定版](https://github.com/Makedonskiyy/Spofy/releases)發布後，可用以下命令**取代本機編譯**。PowerShell 5.1 或更新版本會使用 GitHub 提供的 SHA-256 驗證壓縮檔。安裝已編譯的版本無需 Git 或 Rust。
-
-```powershell
-& $installer @setup
-```
+</details>
 
 ## 4. 比對雜湊值與安裝程式的輸出
 

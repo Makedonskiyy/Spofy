@@ -6,7 +6,7 @@
 
 Spofy, Grand Theft Auto VI için oyun içi ayarlar ve çevrimiçi eşli oyun sunan resmî olmayan bir moddur. Bu rehberde modu Windows’a kurmayı, özel bir oturum oluşturmayı ve kısa bir kodla arkadaşlarını davet etmeyi öğrenebilirsin.
 
-**Şimdilik yalnızca kaynak kodu mevcut.** Windows x64, oyun dosyaları ve ayrı bir başlatıcı gerekir. Yükleyici oyun klasörünü yalnızca okur ve modu başlatıcının `mods` klasörüne kurar.
+**[Windows x64 sürümünü indir](https://github.com/Makedonskiyy/Spofy/releases/latest)** Windows x64, oyun dosyaları ve ayrı bir başlatıcı gerekir. Yükleyici oyun klasörünü yalnızca okur ve modu başlatıcının `mods` klasörüne kurar.
 
 ## Yapay zekâ aracısıyla kurulum
 
@@ -19,7 +19,7 @@ https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/S
 
 ## 1. Bilgisayarı hazırlayın
 
-Oyunu ve başlatıcıyı kapatın. `x86_64-pc-windows-msvc` için kararlı Rust 1.88+ sürümünü kurun. C++ ile masaüstü geliştirme iş yükünden MSVC x64 ve Windows SDK bileşenlerini yükleyin. ZIP dosyasını iki klasörün dışında bir yere çıkartın veya depoyu Git ile klonlayın. `Cargo.toml` klasöründe Developer PowerShell for VS açın.
+Oyunu ve başlatıcıyı kapatın. Tam ZIP paketini açıp `Install-Spofy.cmd` dosyasını çalıştırın. Aşağıdaki yöntem için kaynak kod ZIP dosyasını açın ve kök klasörde PowerShell 5.1+ başlatın. Rust ve Build Tools yalnızca yerel derleme için gereklidir.
 
 [ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
@@ -51,17 +51,23 @@ $setup.ConfirmModsSupport = $true
 & $installer @setup -WhatIf
 ```
 
-## 3. Trainer ve Online bileşenlerini yerel olarak derleyin
+## 3. Trainer + Online kurulumu
+
+Yükleyici SHA-256 değerini doğrular. Sonraki güncellemeler için Spofy içinde “Yükle” seçeneğini seçin ve oyunu yeniden başlatın.
+
+```powershell
+& $installer @setup
+```
+
+<details><summary>İsteğe bağlı yerel derleme</summary>
+
+Oyunu ve başlatıcıyı kapatın. `x86_64-pc-windows-msvc` için kararlı Rust 1.88+ sürümünü kurun. C++ ile masaüstü geliştirme iş yükünden MSVC x64 ve Windows SDK bileşenlerini yükleyin. ZIP dosyasını iki klasörün dışında bir yere çıkartın veya depoyu Git ile klonlayın. `Cargo.toml` klasöründe Developer PowerShell for VS açın.
 
 ```powershell
 & $installer @setup -BuildFromSource
 ```
 
-[Kararlı sürüm](https://github.com/Makedonskiyy/Spofy/releases) yayımlandığında **derlemek yerine** şu komutu kullanın. PowerShell 5.1+ arşivin SHA-256 değerini GitHub ile karşılaştırır. Hazır sürüm için Git veya Rust gerekmez.
-
-```powershell
-& $installer @setup
-```
+</details>
 
 ## 4. Özet değerini yükleyicinin çıktısıyla karşılaştırın
 
