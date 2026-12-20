@@ -399,7 +399,7 @@ stage_server_dirs_and_config() {
     # Seed official example Lua resources if present locally and not yet copied.
     local script_dir res_src=""
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    for cand in "${script_dir}/../examples/server-resources" "${script_dir}/../resources" "${BUILD_ROOT}/src/examples/server-resources"; do
+    for cand in "${script_dir}/resources" "${script_dir}/../examples/server-resources" "${script_dir}/../resources" "${BUILD_ROOT}/src/examples/server-resources"; do
         if [[ -d "$cand" ]]; then
             res_src="$cand"
             break

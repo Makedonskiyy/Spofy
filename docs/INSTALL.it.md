@@ -8,6 +8,16 @@ Spofy è una mod non ufficiale per Grand Theft Auto VI che include un trainer e 
 
 **[Scarica per Windows x64](https://github.com/Makedonskiyy/Spofy/releases/latest)** Servono Windows x64, i file del gioco e un launcher separato. Il programma legge la cartella del gioco e installa la mod in `mods` nel launcher.
 
+## Quale pacchetto scaricare?
+
+**`Spofy-v…-Windows-x64.zip`** — Per giocare con 2–5 amici, installate lo ZIP completo per Windows su ogni PC e scegliete **Both**. Una persona crea la stanza, le altre entrano con il codice. Il VPS è facoltativo.
+
+- [`Spofy-Online-v…-Windows-x64.zip`](DEDICATED_SERVERS.md#1-windows-x64) — Launcher online e server dedicato per Windows.
+- [`spofy-server`](HOSTING.md#dedicated-server) — Server persistente con SQLite e Lua.
+- [`spofy-relay`](RELAY_HOSTING.md) — Trova la stanza tramite codice e inoltra i dati se la connessione diretta fallisce.
+
+[Installazione e verifica su VPS Linux](HOSTING.md) / Intel & AMD → `x86_64` / ARM64 → `aarch64`.
+
 ## Installazione con un agente IA
 
 ```text

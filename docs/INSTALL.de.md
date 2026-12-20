@@ -8,6 +8,16 @@ Spofy ist ein inoffizieller Trainer und eine Online-Koop-Mod für Grand Theft Au
 
 **[Version für Windows x64 herunterladen](https://github.com/Makedonskiyy/Spofy/releases/latest)** Du brauchst Windows x64, die Spieldateien und einen separaten Launcher. Das Installationsskript liest den Spielordner und schreibt die Mod in den Ordner `mods` des Launchers.
 
+## Welches Paket brauche ich?
+
+**`Spofy-v…-Windows-x64.zip`** — Für 2–5 Freunde reicht die vollständige Windows-ZIP auf jedem PC. Wählt **Both**. Einer erstellt den Raum, die anderen treten per Code bei. Ein VPS ist optional.
+
+- [`Spofy-Online-v…-Windows-x64.zip`](DEDICATED_SERVERS.md#1-windows-x64) — Online-Launcher und dedizierter Server für Windows.
+- [`spofy-server`](HOSTING.md#dedicated-server) — Dauerhafter Server mit SQLite und Lua.
+- [`spofy-relay`](RELAY_HOSTING.md) — Vermittelt Raumcodes und leitet Daten weiter, wenn die direkte Verbindung scheitert.
+
+[Linux-VPS einrichten und prüfen](HOSTING.md) / Intel & AMD → `x86_64` / ARM64 → `aarch64`.
+
 ## Installation mit einem KI-Agenten
 
 ```text

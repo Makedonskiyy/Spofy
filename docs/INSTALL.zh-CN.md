@@ -8,6 +8,16 @@ Spofy 是《侠盗猎车手 VI》（Grand Theft Auto VI）的非官方模组，�
 
 **[下载 Windows x64 版本](https://github.com/Makedonskiyy/Spofy/releases/latest)** 你需要 Windows x64、游戏文件和单独安装的启动器。安装程序只读取游戏目录，将模组写入启动器的 `mods` 文件夹。
 
+## 应该下载哪个版本？
+
+**`Spofy-v…-Windows-x64.zip`** — 2–5 人联机时，每台电脑都下载 Windows 完整版 ZIP，安装时选择 **Both**。一人创建房间，其他人输入房间码即可加入。无需租用 VPS。
+
+- [`Spofy-Online-v…-Windows-x64.zip`](DEDICATED_SERVERS.md#1-windows-x64) — Windows 联机启动器和专用服务器。
+- [`spofy-server`](HOSTING.md#dedicated-server) — 支持 SQLite 和 Lua 的常驻服务器。
+- [`spofy-relay`](RELAY_HOSTING.md) — 通过房间码查找房间，在无法直连时转发数据。
+
+[Linux VPS 安装与验证](HOSTING.md) / Intel & AMD → `x86_64` / ARM64 → `aarch64`.
+
 ## 使用 AI 助手安装
 
 ```text

@@ -427,10 +427,11 @@ if (Test-Path -LiteralPath "$RepoRoot\examples\scripts" -PathType Container) {
     Copy-TreeLiteral "$RepoRoot\examples\scripts" "$stage\Spofy\scripts"
     Copy-TreeLiteral "$RepoRoot\examples\scripts" "$stage\examples\scripts"
 }
-foreach ($docName in @("ADDONS_AND_CUSTOMIZATION_GUIDE.md", "INSTALL.md", "FEATURES.md", "MULTIPLAYER.md", "DEDICATED_SERVERS.md", "LUA_SCRIPTING.md", "PLUGIN_SDK.md", "RELAY_HOSTING.md", "MP_WIRE_PROTOCOL.md", "TROUBLESHOOTING.md")) {
+New-Item -ItemType Directory -Path "$stage\docs" -Force | Out-Null
+Copy-Item -Path "$RepoRoot\docs\INSTALL*.md" -Destination "$stage\docs" -Force
+foreach ($docName in @("ADDONS_AND_CUSTOMIZATION_GUIDE.md", "FEATURES.md", "MULTIPLAYER.md", "DEDICATED_SERVERS.md", "HOSTING.md", "LUA_SCRIPTING.md", "PLUGIN_SDK.md", "RELAY_HOSTING.md", "MP_WIRE_PROTOCOL.md", "TROUBLESHOOTING.md")) {
     $docSrc = Join-Path "$RepoRoot\docs" $docName
     if (Test-Path -LiteralPath $docSrc -PathType Leaf) {
-        New-Item -ItemType Directory -Path "$stage\docs" -Force | Out-Null
         Copy-Item -LiteralPath $docSrc -Destination (Join-Path "$stage\docs" $docName) -Force
     }
 }
@@ -677,7 +678,8 @@ if ($shouldPackageOnline) {
             Copy-TreeLiteral $resSrc (Join-Path "$onlineStage\resources" $resName)
         }
     }
-    foreach ($oDoc in @("DEDICATED_SERVERS.md", "LUA_SCRIPTING.md", "MULTIPLAYER.md", "RELAY_HOSTING.md")) {
+    Copy-Item -Path "$RepoRoot\docs\INSTALL*.md" -Destination "$onlineStage\docs" -Force
+    foreach ($oDoc in @("DEDICATED_SERVERS.md", "HOSTING.md", "LUA_SCRIPTING.md", "MULTIPLAYER.md", "RELAY_HOSTING.md")) {
         $oDocSrc = Join-Path "$RepoRoot\docs" $oDoc
         if (Test-Path -LiteralPath $oDocSrc -PathType Leaf) {
             Copy-Item -LiteralPath $oDocSrc -Destination (Join-Path "$onlineStage\docs" $oDoc) -Force

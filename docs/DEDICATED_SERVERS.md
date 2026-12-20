@@ -1,59 +1,53 @@
 # Spofy Online Dedicated Servers (`spofy-server`)
 
-`spofy-server` is a standalone, authoritative multiplayer server for **Spofy Online** with embedded **SQLite** persistence, sandboxed **Lua 5.4** resource scripting, and automatic registration on the **Spofy Online Master List** so players can find and join your server from the Desktop Server Browser (`spofy-online-launcher.exe`) or in-game under **`Online -> Public & LAN Lobbies`**.
+[Choose a package](HOSTING.md) / [Linux installation](HOSTING.md#dedicated-server) / [Relay](RELAY_HOSTING.md)
 
-- Works with any DirectX 12 runner supported by Spofy Online (`bins\online\dxgi.dll`, zero trainer cheats).
-- Supports up to **64 players** per server (default **32**).
-- Runs natively on **Windows (x64)** and **Linux (x86_64 & ARM64)** with zero external database or runtime dependencies.
+A dedicated server runs separately from the players. It maintains session rules, stores player data in SQLite and loads Lua resources. Players still run the game locally. For a small room that ends when the host leaves, use [ordinary co-op](https://github.com/Makedonskiyy/Spofy#how-to-play-gta-6-online-with-friends) instead.
 
----
+## 1. Windows x64
 
-## 1. Quick Start on Windows
+Download **`Spofy-Online-v…-Windows-x64.zip`** from [Releases](https://github.com/Makedonskiyy/Spofy/releases/latest). Extract everything into a writable folder outside the game and runner. Keep `bins\online`, `resources`, the launcher and server together.
 
-### Option A: 1-Click GUI via Spofy Online Launcher (Easiest)
-1. Download and extract **`Spofy-Online-v4.5.0-Windows-x64.zip`** from [Releases](https://github.com/Makedonskiyy/Spofy/releases/latest).
-2. Open **`spofy-online-launcher.exe`** and click the **`Host`** tab.
-3. Fill in your Server Name, Description, Tags, Max Players (`2–64`), UDP Port (`27025`), optional Password, and toggle **Register on Public Master List**.
-4. Click **`Start Server`** — the launcher writes `server.toml`, spawns `spofy-server.exe`, and shows a live console where you can type `status`, `players`, `say <msg>`, `reload`, `kick <id>`, or `ban <uid> <reason>`.
+### Play on an existing server
 
-### Option B: Command Line (`spofy-server.exe`)
-1. Run `.\spofy-server.exe` once — if `server.toml` does not exist, it generates a default `server.toml` in the current folder.
-2. Edit `server.toml` in Notepad and run `.\spofy-server.exe` again (or pass `--config path\to\server.toml`).
-3. Allow **inbound UDP `27025`** in Windows Defender Firewall and port-forward **UDP `27025`** on your router if hosting from home.
+1. Close the game. Open `spofy-online-launcher.exe` and configure the compatible runner in **Settings**. Check any existing loader before allowing installation. The standalone ZIP includes an online-only DXGI client. Do not rename it to `version.dll` or load a second copy of Spofy.
+2. Select a listed server in **Servers** or enter the host's address in **Direct Connect**. Enter the session password when requested.
+3. Choose **Join**. If the launcher reports a loader conflict, stop and check the runner path. For a compatible mods loader, the [full client](https://github.com/Makedonskiyy/Spofy/releases/latest) includes a separate `bins\both\Spofy.dll`.
 
----
+### Host with the launcher
 
-## 2. Quick Start on Ubuntu Linux (1 Command)
+1. Open **Host**. Choose a server name, five slots for a small group and UDP port `27025`. Disable public registration and set a unique password for a private server.
+2. Click **Start Server**. Look for the listening address and loaded resources in the console. Enter `status`, then `players` once a friend joins.
+3. Allow inbound UDP on the chosen port in Windows Firewall for the intended network. For internet hosting behind a router, forward that UDP port to the Windows host. If your ISP uses carrier-grade NAT, use a reachable VPS or ordinary room-code co-op.
+4. Type `stop` to save and shut down before moving files. Back up `server.toml`, the whole `data` folder and any custom `resources`.
 
-Use the bundled deployer [`scripts/deploy-server-ubuntu.sh`](../scripts/deploy-server-ubuntu.sh) on any Ubuntu 24.04 VPS (x86_64 or ARM64):
+### Host without the launcher
 
-```bash
-sudo bash scripts/deploy-server-ubuntu.sh \
-  --name "My Community Freeroam" \
-  --description "Persistent SQLite economy + Lua scripts" \
-  --tags "freeroam,economy,lua" \
-  --port 27025 \
-  --max-players 32
+Open PowerShell in the extracted folder. Create a private configuration before exposing the service. Skip file creation if you already have settings.
+
+```powershell
+if (!(Test-Path .\server.toml)) {
+    @'
+name = "Friday Co-op"
+bind_addr = "0.0.0.0:27025"
+max_players = 5
+public = false
+master_relays = []
+password = ""
+'@ | Set-Content -Encoding ascii .\server.toml
+}
+notepad .\server.toml
 ```
 
-What the script sets up automatically:
-- Installs `/usr/local/bin/spofy-server` (downloads the matching prebuilt Linux ELF or compiles from source).
-- Creates an unprivileged `spofy-server` system user and `/opt/spofy-server/{server.toml,data/,resources/}`.
-- Copies starter Lua resources (`freeroam-core`, `rp-starter`) into `/opt/spofy-server/resources/`.
-- Enables a hardened `systemd` service (`spofy-server.service`) with UDP socket buffer tuning.
-- Opens **UDP `27025`** in UFW while keeping your active SSH port open.
+Set a password, save and close the editor. Then run `.\spofy-server.exe --config .\server.toml`. Without a configuration file the process creates one and starts with public defaults. Run it from the same directory on each start so relative paths resolve consistently.
 
-> **Cloud Firewall Reminder:** On Oracle Cloud, AWS, Hetzner, or DigitalOcean, also add an inbound **UDP `27025`** rule in your cloud provider's Security List / Firewall panel.
+### Update Windows hosting files
 
-Manage the service anytime:
+Close the launcher, game and server. Back up the entire installation. Run `Update-Spofy-Online.cmd` from File Explorer or extract the newer standalone ZIP into a fresh directory and restore your settings, database and custom resources. Check `status` and test a reconnect. The in-game prompt updates only the active client DLL.
 
-```bash
-sudo systemctl status spofy-server
-sudo journalctl -u spofy-server -f
-sudo systemctl restart spofy-server
-```
+## 2. Ubuntu VPS
 
----
+Follow [download and verification](HOSTING.md#download-and-verify) with `component=server`, then [install the service](HOSTING.md#dedicated-server). The tarball includes `deploy-server-ubuntu.sh` beside the executable. In a source checkout it lives in `scripts/`. The guide covers both CPU architectures, private setup, firewall rules, backups and recovery.
 
 ## 3. Configuration (`server.toml`)
 
@@ -67,6 +61,7 @@ bind_addr = "0.0.0.0:27025"
 max_players = 32
 # Leave empty for an open public server, or set a password for private/whitelisted access
 password = ""
+public = true
 # Master relays for Server Browser & in-game Public Lobbies (leave empty [] to unlist)
 master_relays = ["147.224.15.4:27019", "130.61.47.123:27019", "152.67.61.235:27019"]
 # Optional: server admins (matches persistent player_uid or case-insensitive display name; also editable via `op` / `deop`)
@@ -78,14 +73,15 @@ autosave_secs = 60
 
 | Field | Default | Description |
 | :--- | :--- | :--- |
-| `name` | `"Spofy Online Server"` | Server title shown in the Server Browser and in-game lobby list. |
+| `public` | `true` | Set to `false` to disable public listing. Set a password separately. |
+| `name` | `"Spofy Dedicated Server"` | Server title shown in the Server Browser and in-game lobby list. |
 | `description` | *(default summary)* | Longer description displayed in the Desktop Launcher detail panel. |
-| `tags` | `"freeroam,community"` | Comma-separated tags indexed by the Server Browser search bar. |
+| `tags` | `"freeroam,lua,sandbox"` | Comma-separated tags indexed by the Server Browser search bar. |
 | `bind_addr` | `"0.0.0.0:27025"` | Local UDP socket bind address and port. |
 | `public_addr` | *(unset)* | Explicit `IP:Port` advertised to master relays when behind NAT/reverse proxy. |
-| `max_players` | `32` | Maximum concurrent players (`2..=64`). |
+| `max_players` | `32` | The server accepts 1–64 slots. Use at least two for co-op. |
 | `password` | `""` | Optional lobby password; password-protected servers show a `[PW]` badge and prompt before joining. |
-| `master_relays` | US-West + EU-Central + SA-East | Official relays (**US-West San Jose `147.224.15.4:27019`**, **EU-Central Frankfurt `130.61.47.123:27019`**, **South America São Paulo `152.67.61.235:27019`**) pinged every ~12 seconds. Set `[]` for an unlisted direct-IP server. |
+| `master_relays` | Three configured endpoints | A public server sends listing heartbeats every 12 seconds by default. Use `[]` for direct connections only. |
 | `admins` | `[]` | List of server admin `player_uid`s or case-insensitive display names granted operator permissions on join (also toggleable live via `op` / `deop`). |
 | `db_path` | `"data/spofy_server.db"` | Path to the embedded SQLite database file (WAL mode enabled automatically). |
 | `resources_dir` | `"resources"` | Directory containing Lua 5.4 resource folders (`<name>/resource.toml` + `server.lua`). |
@@ -104,7 +100,7 @@ autosave_secs = 60
 | `vehicles` | `veh_uid` | `owner_uid`, `model_hash`, `plate`, `primary_rgb`, `secondary_rgb`, `mods_json`, `stored`, `garage_name`, `pos_x`, `pos_y`, `pos_z` |
 | `server_kv` | `(namespace, key)` | `value_json`, `updated_at` |
 
-Back up your server by copying `data/spofy_server.db` (or using `sqlite3 data/spofy_server.db ".backup backup.db"` while live).
+Stop the server before copying its entire data directory, or use `sqlite3 data/spofy_server.db ".backup backup.db"` for a live SQLite backup.
 
 ---
 
@@ -128,10 +124,7 @@ When running `spofy-server` in a terminal or inside the Desktop Launcher **`Host
 
 ## 6. How Players Connect
 
-### Desktop Server Browser (`spofy-online-launcher.exe`)
-1. Open **`Settings`** once and point the launcher to your DirectX 12 runner `.exe` (choose `dxgi.dll`, or `version.dll` if you already run OptiScaler / ReShade / another `dxgi.dll` mod).
-2. Open **`Servers`**, search or filter (`All`, `Has space`, `No password`, `Dedicated`), select a server, enter a password if required, and click **`Join`**.
-3. The launcher stages the zero-cheats Online-Only DLL (`bins\online\dxgi.dll`), writes `Spofy\auto_join.json`, and launches your runner straight into the server.
+See [Windows setup](#1-windows-x64) for the launcher, or use the in-game browser.
 
 ### In-Game (`Online -> Public & LAN Lobbies`)
 - Public dedicated servers also appear directly inside **`Online -> Public & LAN Lobbies`** tagged with **`[DEDICATED]`**, **`[LUA]`**, and **`[PW]`** (if password-locked), or players can connect directly via **`Online -> Join by Code`** using `IP:Port` (e.g. `203.0.113.10:27025`).

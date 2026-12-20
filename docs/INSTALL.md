@@ -8,6 +8,16 @@ Spofy is an unofficial GTA 6 trainer and online co-op mod for Grand Theft Auto V
 
 **[Download the Windows x64 release](https://github.com/Makedonskiyy/Spofy/releases/latest)** Use Windows x64, your own game files and a separate runner. The game folder is read only during setup. The mod goes into the runner’s `mods` folder.
 
+## Which package should I download?
+
+**`Spofy-v…-Windows-x64.zip`** — For 2–5 friends, use the full Windows ZIP on every PC. Choose **Both** in the installer. One player hosts and the others join by code. No VPS is required.
+
+- [`Spofy-Online-v…-Windows-x64.zip`](DEDICATED_SERVERS.md#1-windows-x64) — Online-only launcher and dedicated server for Windows.
+- [`spofy-server`](HOSTING.md#dedicated-server) — Runs a persistent server with SQLite and Lua.
+- [`spofy-relay`](RELAY_HOSTING.md) — Helps with room codes and forwards traffic when a direct connection fails.
+
+[Linux VPS setup and checks](HOSTING.md) / Intel & AMD → `x86_64` / ARM64 → `aarch64`.
+
 ## Install with an agent
 
 ```text

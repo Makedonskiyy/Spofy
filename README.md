@@ -20,8 +20,18 @@ Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Au
 
 ## Installation
 
-> [!IMPORTANT]
-> **[Download Spofy for Windows x64](https://github.com/Makedonskiyy/Spofy/releases/latest)**. Choose the full `Spofy-v…-Windows-x64.zip` for Trainer + Online. The separate `Spofy-Online` ZIP includes the launcher and server. Linux x86-64 and ARM64 downloads are for hosting a server or relay.
+**[Get the latest release](https://github.com/Makedonskiyy/Spofy/releases/latest)** / [Windows setup](docs/INSTALL.md) / [Hosting on a VPS](docs/HOSTING.md)
+
+For a private game with two to five friends, install the full client on every PC. One player hosts, the others join by code. You can use the built-in relay directory without renting a server.
+
+| I want to… | Download from Assets | Start here |
+| --- | --- | --- |
+| Play on Windows x64 | `Spofy-v…-Windows-x64.zip` | [Install Trainer, Online or Both](docs/INSTALL.md) |
+| Browse dedicated servers or host on Windows | `Spofy-Online-v…-Windows-x64.zip` | [Standalone launcher](docs/DEDICATED_SERVERS.md) |
+| Run a permanent server on Linux | `spofy-server-v…-linux-…-musl.tar.gz` | [Server, saves and Lua](docs/HOSTING.md#dedicated-server) |
+| Run my own connection service | `spofy-relay-v…-linux-…-musl.tar.gz` or the full Windows ZIP | [Relay and room codes](docs/RELAY_HOSTING.md) |
+
+Choose **x86_64** for Intel/AMD or **aarch64** for ARM64 on Linux. Bare Linux binaries are for scripted deployment. Source archives are for developers. The version number is shared across packages.
 
 ### Install with an AI agent
 
@@ -80,6 +90,26 @@ For more detail, see [connection options](docs/MULTIPLAYER.md) and [co-op perfor
 | The menu stays closed | Check the active runner's `mods` folder, `open_key` in `spofyConfig.ini` and the load path in `spofy_proxy.log`. |
 | A code fails to resolve | Check both client revisions, the code and the host's network status. Short codes depend on a reachable session lookup service. |
 | Movement stutters | Compare the player's ping with frame times in `mods\Spofy\spofy_diagnostics.log`. Include the runner version, commit and reproduction steps in a report. Redact personal paths, IPs, codes and passwords. |
+
+<details>
+<summary><strong>Maintainers / Publish a release from GitHub</strong></summary>
+
+1. Push changes to `main`. Wait for both [CI checks](https://github.com/Makedonskiyy/Spofy/actions/workflows/ci.yml) to pass on that exact commit.
+2. To rehearse, open [Release](https://github.com/Makedonskiyy/Spofy/actions/workflows/release.yml), select **Run workflow** on `main` and inspect the **verified** artifact. Manual runs cannot publish.
+3. To publish, create and push a new stable tag `vMAJOR.MINOR.PATCH` pointing to the tested commit. Use a higher version than Latest. Only do this when you intend to publish. With GitHub CLI in a browser-based shell, replace both placeholders:
+
+```bash
+gh api --method POST repos/Makedonskiyy/Spofy/git/refs \
+  -f ref='refs/tags/vMAJOR.MINOR.PATCH' -f sha='FULL_TESTED_COMMIT_SHA'
+```
+
+The tag is the release version. Actions stamps the Rust packages and installer in disposable checkouts. Source archives retain the development version. Tag builds reuse the successful main CI run. The separate ZIP test exercises the actual updater once for all five DLLs. Windows components and both Linux architectures build concurrently, subject to runner availability.
+
+4. Verify the **Release** summary and [Latest](https://github.com/Makedonskiyy/Spofy/releases/latest). Expect two Windows ZIPs, four Linux tarballs, four Linux executables and `SHA256SUMS.txt`. Temporary build artifacts expire after one day. Published downloads stay on GitHub.
+
+If CI fails, fix the problem on main first. A failed build before publication can be retried on the same tag. If publication has started, inspect Releases for a draft or an already published version before retrying. Never move a published tag or replace its binaries. Ship a higher patch version instead.
+
+</details>
 
 ## Project and rights
 

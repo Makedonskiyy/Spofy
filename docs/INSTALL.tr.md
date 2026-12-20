@@ -8,6 +8,16 @@ Spofy, Grand Theft Auto VI için oyun içi ayarlar ve çevrimiçi eşli oyun sun
 
 **[Windows x64 sürümünü indir](https://github.com/Makedonskiyy/Spofy/releases/latest)** Windows x64, oyun dosyaları ve ayrı bir başlatıcı gerekir. Yükleyici oyun klasörünü yalnızca okur ve modu başlatıcının `mods` klasörüne kurar.
 
+## Hangi paketi indirmeliyim?
+
+**`Spofy-v…-Windows-x64.zip`** — 2–5 kişi için her bilgisayara tam Windows ZIP paketini kurup **Both** seçeneğini seçin. Bir kişi oda açar, diğerleri kodla katılır. VPS gerekmez.
+
+- [`Spofy-Online-v…-Windows-x64.zip`](DEDICATED_SERVERS.md#1-windows-x64) — Windows için çevrimiçi başlatıcı ve özel sunucu.
+- [`spofy-server`](HOSTING.md#dedicated-server) — SQLite ve Lua destekli kalıcı sunucu.
+- [`spofy-relay`](RELAY_HOSTING.md) — Odayı kodla bulur ve doğrudan bağlantı kurulamazsa verileri iletir.
+
+[Linux VPS kurulumu ve kontrolü](HOSTING.md) / Intel & AMD → `x86_64` / ARM64 → `aarch64`.
+
 ## Yapay zekâ aracısıyla kurulum
 
 ```text
