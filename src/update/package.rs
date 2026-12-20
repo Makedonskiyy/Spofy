@@ -93,11 +93,7 @@ fn package(value: &Value, version: &str, client: Client) -> Option<Package> {
 }
 
 fn agent(seconds: u64) -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(rustls::crypto::ring::default_provider().into())
-        .build();
     ureq::Agent::config_builder()
-        .tls_config(tls)
         .https_only(true)
         .max_redirects(4)
         .user_agent(concat!("Spofy/", env!("CARGO_PKG_VERSION")))
