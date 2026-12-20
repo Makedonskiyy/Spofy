@@ -195,18 +195,18 @@ impl MenyooRenderer {
             if i < 2 {
                 self.panel_fill(
                     b,
-                    25.,
+                    b.3 as f32 / 2.,
                     if i == 0 {
                         rgb(7, 40, 25)
                     } else {
-                        rgb(23, 31, 42)
+                        Rgba::new(255, 255, 255, if focus { 19 } else { 10 })
                     },
                 );
             }
-            if focus {
-                self.panel_outline(b, 22., if i == 0 { GREEN } else { ACCENT });
+            if focus && i != 1 {
+                self.panel_outline(b, b.3 as f32 / 2., if i == 0 { GREEN } else { ACCENT });
             }
-            let mut size = if i == 2 { 18 } else { 30 };
+            let mut size = if i == 2 { 18 } else { 23 };
             while size > 14 && self.text.measure(labels[i], BOLD, size, true).0 > b.2 - 28 {
                 size -= 1;
             }
@@ -216,7 +216,8 @@ impl MenyooRenderer {
                 size,
                 match i {
                     0 => rgb(53, 211, 52),
-                    1 if focus => INK,
+                    1 if focus => rgb(185, 192, 202),
+                    1 => rgb(140, 148, 160),
                     _ => muted,
                 },
             );

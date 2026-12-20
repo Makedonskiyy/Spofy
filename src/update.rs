@@ -224,12 +224,12 @@ impl Startup {
 pub(crate) fn geometry(w: i32) -> (Rect, [Rect; 3]) {
     let width = (w - 40).clamp(240, 670);
     let x = (w - width) / 2;
-    let bw = ((width - 42) / 2).min(242);
+    let bw = ((width - 42) / 2).min(202);
     (
         Rect(x, 414, width, 252),
         [
-            Rect(w / 2 - bw - 7, 540, bw, 50),
-            Rect(w / 2 + 7, 540, bw, 50),
+            Rect(w / 2 - bw - 6, 543, bw, 42),
+            Rect(w / 2 + 6, 543, bw, 42),
             Rect(w / 2 - bw, 599, bw * 2, 42),
         ],
     )
