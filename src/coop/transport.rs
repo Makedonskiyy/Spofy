@@ -1,6 +1,6 @@
 //! Session UDP worker. The game tick owns protocol and entity state.
 use super::{MAX_UDP_PAYLOAD, coop_now_ms, send_socket};
-use menyoo_mp_proto::{COOP_MAGIC, PKT_STATE, PKT_WORLD_SYNC, RELAY_MAGIC, RLY_RELAY_FORWARD};
+use spofy_mp_proto::{COOP_MAGIC, PKT_STATE, PKT_WORLD_SYNC, RELAY_MAGIC, RLY_RELAY_FORWARD};
 use std::collections::VecDeque;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};

@@ -1,8 +1,8 @@
 //! Multiplayer v4 Engine (`MYCP` v3 + `MYRL` v1 Room-Code Rendezvous/Relay + Story Mode Co-Op
 //! + Fun Party Modes + Off-Screen Friend Compass + Live In-Game Chat).
 //!
-//! - **Zero external dependencies:** powered by workspace crates `menyoo-mp-proto` (`#![no_std]`+`alloc`)
-//!   and `menyoo-relay` (embedded 1-click local room-code rendezvous/NAT hole-punch/relay server).
+//! - **Zero external dependencies:** powered by workspace crates `spofy-mp-proto` (`#![no_std]`+`alloc`)
+//!   and `spofy-relay` (embedded 1-click local room-code rendezvous/NAT hole-punch/relay server).
 //! - **0.00 ms idle overhead** & zero sockets open when offline (single relaxed `AtomicBool` gate).
 //! - **4 Seamless Session Modes:**
 //!   1. `Create Room (6-Char Code)` via configured `MYRL` relay (`K7M-9P2`, auto-copied to clipboard).
@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU16, AtomicU32, A
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-pub use menyoo_mp_proto::{
+pub use spofy_mp_proto::{
     ACT_AIM, ACT_CROUCH, ACT_DEAD, ACT_FIRE, ACT_IN_CUTSCENE, ACT_IN_INTERIOR, ACT_IN_VEH,
     ACT_JUMP, ACT_MELEE, ACT_PASSENGER, ACT_PRONE, ACT_RAGDOLL, ACT_RELOAD, ACT_RUN, ACT_SPRINT,
     ACT_WALK, AdaptiveJitterEstimator, BAG_FLAG_FULL_SNAPSHOT, BAG_FLAG_RETRANSMIT, BagKind,
@@ -131,7 +131,7 @@ pub use menyoo_mp_proto::{
     select_prioritized_world_sync_peds, shortest_angle_delta_deg, spring_converge_pos,
     unpack_veh_throttle_brake, update_stationary_ped_settle, update_stationary_vehicle_settle,
 };
-use menyoo_relay::RelayServerHandle;
+use spofy_relay::RelayServerHandle;
 
 /// Compact LAN discovery beacon magic (`MYCB`).
 pub const LAN_BEACON_MAGIC: [u8; 4] = *b"MYCB";
@@ -325,7 +325,7 @@ impl RelayRegion {
 }
 
 /// Unified `v4.2.0` entry shown in the in-game `Public & LAN Lobbies` browser, covering BOTH
-/// dedicated `menyoo-server` instances (with Lua tags & direct address) and public P2P lobbies.
+/// dedicated `spofy-server` instances (with Lua tags & direct address) and public P2P lobbies.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PublicLobbyEntry {
     pub room_code: RoomCode,
@@ -393,7 +393,7 @@ impl PublicLobbyEntry {
     }
 }
 
-/// One-shot launch payload written by the Desktop Launcher to `menyooStuff/auto_join.json` (schema v1).
+/// One-shot launch payload written by the Desktop Launcher to `Spofy/auto_join.json` (schema v1).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AutoJoinRequest {
     pub schema: u32,
@@ -410,7 +410,7 @@ pub struct AutoJoinRequest {
     pub created_unix: u64,
 }
 
-/// Default UDP gameplay port for `menyoo-server` dedicated instances.
+/// Default UDP gameplay port for `spofy-server` dedicated instances.
 pub const DEFAULT_DEDICATED_SERVER_PORT: u16 = 27025;
 
 /// Live STUN / RTT probe telemetry for one regional relay endpoint.
@@ -1763,7 +1763,7 @@ struct CoopRuntime {
     /// Ephemeral non-blocking broadcast socket for 48-byte LAN beacons every 2s while hosting.
     beacon_tx_socket: Option<UdpSocket>,
     beacon_tx_v6_socket: Option<UdpSocket>,
-    /// Optional embedded `menyoo-relay` handle started via 1-click `Start Local Relay + Create Room`.
+    /// Optional embedded `spofy-relay` handle started via 1-click `Start Local Relay + Create Room`.
     embedded_relay: Option<RelayServerHandle>,
     relay_addr: Option<SocketAddr>,
     relay_display: String,
@@ -1838,7 +1838,7 @@ struct CoopRuntime {
     local_veh_net_seq: u32,
     handoff: Option<handoff::Pending>,
     recent_swap: Option<handoff::Recent>,
-    last_invite: Option<menyoo_mp_proto::DriverHandoff>,
+    last_invite: Option<spofy_mp_proto::DriverHandoff>,
     local_claimed_veh: Option<(u64, u64, u32)>,
     pending_tx_action_latch: u16,
     local_last_veh_pos: Option<[f32; 3]>,
@@ -2190,7 +2190,7 @@ static COOP_KEEPALIVE_GEN: AtomicU64 = AtomicU64::new(0);
 static TEST_KEEPALIVE_INTERVAL_MS: AtomicU64 = AtomicU64::new(0);
 
 /// Wave 8 (`#1232`): Lightweight background UDP relay keepalive thread (`0.00%` idle CPU) so
-/// solo Hosts & Clients stay registered on `menyoo-relay` and visible in Public Lobbies even while
+/// solo Hosts & Clients stay registered on `spofy-relay` and visible in Public Lobbies even while
 /// Alt-Tabbed (e.g. posting room codes in Discord), on the Pause Map (`ESC`), in cutscenes, or on
 /// loading screens where the game engine pauses `main_tick_callsite` (`tick_network_and_peers`)!
 ///
@@ -2218,7 +2218,7 @@ fn spawn_relay_keepalive_thread(
         (other, _) => other,
     };
     let _ = std::thread::Builder::new()
-        .name("menyoo-coop-keepalive".to_owned())
+        .name("spofy-coop-keepalive".to_owned())
         .spawn(move || {
             #[cfg(test)]
             let interval_ms = {
@@ -3057,7 +3057,7 @@ pub fn is_world_sync_authority() -> bool {
             || COOP_DEDICATED_WORLD_SYNC_AUTH.load(Ordering::Acquire))
 }
 
-/// Returns `true` when connected to a `menyoo-server` Dedicated Server.
+/// Returns `true` when connected to a `spofy-server` Dedicated Server.
 #[inline]
 pub fn is_dedicated_server() -> bool {
     is_active() && COOP_IS_DEDICATED.load(Ordering::Acquire)
@@ -3141,7 +3141,7 @@ pub fn leave_lobby_if_gen(expected_gen: u64) -> Vec<u64> {
     leave_lobby()
 }
 
-/// Stores the persistent fallback `player_uid` (loaded from `menyooConfig.ini`) used by in-game
+/// Stores the persistent fallback `player_uid` (loaded from `spofyConfig.ini`) used by in-game
 /// Dedicated Server joins when `auto_join.json` did not supply one.
 pub fn set_local_player_uid(uid: &str) {
     let clean = uid.trim().to_owned();
@@ -4755,7 +4755,7 @@ pub fn push_recent_custom_relay(addr: &str) {
     }
 }
 
-/// Replaces the Recent Custom Relays list (e.g. loaded from `menyooConfig.ini` at startup), normalizing & capping at `5`.
+/// Replaces the Recent Custom Relays list (e.g. loaded from `spofyConfig.ini` at startup), normalizing & capping at `5`.
 pub fn set_recent_custom_relays(relays: &[String]) {
     let mut cleaned: Vec<String> = Vec::with_capacity(MAX_RECENT_CUSTOM_RELAYS);
     for raw in relays {
@@ -5435,7 +5435,7 @@ fn sync_room_meta_if_host() {
     }
 }
 
-/// Starts a standalone in-process `menyoo-relay` UDP server on `port` (`0` = OS-assigned ephemeral port).
+/// Starts a standalone in-process `spofy-relay` UDP server on `port` (`0` = OS-assigned ephemeral port).
 /// Returns the actual bound UDP port and updates `embedded_relay_port()`.
 pub fn start_embedded_relay(port: u16) -> Result<u16, String> {
     stop_embedded_relay();
@@ -12255,7 +12255,7 @@ pub fn read_clipboard_text() -> Option<String> {
     }
 }
 
-/// Pure formatter for `menyooStuff/coop_invite.txt` (`GH #101` `HrHd`):
+/// Pure formatter for `Spofy/coop_invite.txt` (`GH #101` `HrHd`):
 /// enforces `live_host_port` (the actual OS-bound UDP socket port when hosting) across primary and
 /// all enumerated VPN (Radmin/Tailscale/ZeroTier/Hamachi/WireGuard) + physical LAN candidates.
 fn format_invite_file_contents(
@@ -12294,7 +12294,7 @@ fn format_invite_file_contents(
         String::new()
     };
 
-    let mut out = String::from("# Menyoo-DX12 Multiplayer v4 Invite Addresses\n");
+    let mut out = String::from("# Spofy Multiplayer v4 Invite Addresses\n");
     out.push_str(&format!("HOST_UDP_PORT={eff_port}\n"));
     if !primary_lan.is_empty() {
         out.push_str(&format!("LAN_IPV4={primary_lan}\n"));
@@ -12345,7 +12345,7 @@ fn format_invite_file_contents(
 }
 
 /// Writes LAN/VPN IPv4 (including ALL active Radmin/Tailscale/ZeroTier/Hamachi/WireGuard/LAN NICs)
-/// and Global IPv6 invite addresses using the ACTUAL OS-bound host UDP port cleanly to `menyooStuff/coop_invite.txt`.
+/// and Global IPv6 invite addresses using the ACTUAL OS-bound host UDP port cleanly to `Spofy/coop_invite.txt`.
 pub fn write_invite_file(stuff_dir: &Path, lan_v4: &str, ipv6: &str) -> Option<PathBuf> {
     let _ = std::fs::create_dir_all(stuff_dir);
     let path = stuff_dir.join("coop_invite.txt");
@@ -13475,7 +13475,7 @@ pub fn start_join_lobby_async(peer_addr: String, player_name: String) -> bool {
     true
 }
 
-/// Session Mode 2: Starts an embedded `menyoo-relay` UDP server on `0.0.0.0:27019` (+ `[::]:27019`),
+/// Session Mode 2: Starts an embedded `spofy-relay` UDP server on `0.0.0.0:27019` (+ `[::]:27019`),
 /// registers the host's 6-character room code directly via `127.0.0.1:27019` (100% immune to any
 /// stale remote `coop_relay_addr` saved from a previous session!), and copies `<BestIP>:27019 <CODE>`!
 pub fn start_local_relay_and_create_room(player_name: &str) -> Result<(String, String), String> {
@@ -14659,7 +14659,7 @@ pub fn join_lobby(peer_addr: &str, player_name: &str) -> Result<String, String> 
     Ok(remote_str)
 }
 
-/// `v4.2.0`: Connects directly to an authoritative `menyoo-server` UDP dedicated instance using
+/// `v4.2.0`: Connects directly to an authoritative `spofy-server` UDP dedicated instance using
 /// the `MYSA` v1 identity & password handshake, buffering any immediately-delivered welcome RPCs
 /// (`EVT_SERVER_SET_CASH`, `EVT_SERVER_NOTIFY`, `EVT_SERVER_WORLD_STATE`) for zero-loss replay.
 pub fn join_dedicated_server(
@@ -14912,7 +14912,7 @@ pub fn start_join_dedicated_async(
     true
 }
 
-/// Zero-dependency flat JSON parser for `menyooStuff/auto_join.json` (schema v1).
+/// Zero-dependency flat JSON parser for `Spofy/auto_join.json` (schema v1).
 pub fn parse_auto_join_json(raw: &str) -> Result<AutoJoinRequest, String> {
     let bytes = raw.as_bytes();
     let mut i = 0usize;
@@ -15086,7 +15086,7 @@ pub fn parse_auto_join_json(raw: &str) -> Result<AutoJoinRequest, String> {
     Ok(req)
 }
 
-/// Reads and deletes `path` (`menyooStuff/auto_join.json`) on clean parse so launcher auto-join
+/// Reads and deletes `path` (`Spofy/auto_join.json`) on clean parse so launcher auto-join
 /// fires strictly once per launch. Returns `Ok(None)` if the file is absent.
 pub fn consume_auto_join_file(path: &Path) -> Result<Option<AutoJoinRequest>, String> {
     if !path.is_file() {
@@ -15242,7 +15242,7 @@ pub fn start_auto_join_request_async(req: AutoJoinRequest) -> bool {
     true
 }
 
-/// Probes `menyooStuff/auto_join.json` ONCE on attach so `menyoo_main_tick_trampoline` wakes
+/// Probes `Spofy/auto_join.json` ONCE on attach so `menyoo_main_tick_trampoline` wakes
 /// Co-Op on the first live 3D frame with zero per-frame disk I/O when no launcher payload exists.
 pub fn probe_pending_auto_join(stuff_dir: &Path) {
     if stuff_dir.join("auto_join.json").is_file() {
@@ -15250,7 +15250,7 @@ pub fn probe_pending_auto_join(stuff_dir: &Path) {
     }
 }
 
-/// `v4.2.5`: Low-cost (`<= 1 Hz`) live check for a newly dropped `menyooStuff/auto_join.json`
+/// `v4.2.5`: Low-cost (`<= 1 Hz`) live check for a newly dropped `Spofy/auto_join.json`
 /// written by the Desktop Launcher's **Join Running Game** button while the game is already open!
 pub fn poll_live_auto_join_file() -> bool {
     if COOP_AUTO_JOIN_PENDING.load(Ordering::Relaxed) || COOP_CONNECTING.load(Ordering::Relaxed) {
@@ -15270,14 +15270,14 @@ pub fn poll_live_auto_join_file() -> bool {
     false
 }
 
-/// Returns `true` while a one-shot `menyooStuff/auto_join.json` payload is waiting for the first
+/// Returns `true` while a one-shot `Spofy/auto_join.json` payload is waiting for the first
 /// live 3D gameplay frame to trigger automatic server connection.
 #[inline]
 pub fn has_pending_auto_join() -> bool {
     COOP_AUTO_JOIN_PENDING.load(Ordering::Relaxed)
 }
 
-/// Consumes a pending `menyooStuff/auto_join.json` strictly once and spawns the async connect.
+/// Consumes a pending `Spofy/auto_join.json` strictly once and spawns the async connect.
 pub fn consume_pending_auto_join_once() -> bool {
     if !COOP_AUTO_JOIN_PENDING.swap(false, Ordering::AcqRel) {
         return false;
@@ -15287,7 +15287,7 @@ pub fn consume_pending_auto_join_once() -> bool {
     try_consume_auto_join_default_async()
 }
 
-/// Checks `menyooStuff/auto_join.json`, consumes it once if present (with 1-tick retry on transient
+/// Checks `Spofy/auto_join.json`, consumes it once if present (with 1-tick retry on transient
 /// parse errors), and launches an async join.
 pub fn try_consume_auto_join_default_async() -> bool {
     let path = crate::config::resolve_stuff_dir().join("auto_join.json");
@@ -16685,7 +16685,7 @@ pub fn project_peer_nametags(screen_w: f32, screen_h: f32) -> Vec<CoopNametag> {
 }
 
 /// Projects off-screen friend compass pointers (`[PS5] Alex • 185m`), yellow Story Objective,
-/// and cyan Street Race Finish markers using `menyoo_mp_proto::OffscreenCompassProjector`!
+/// and cyan Street Race Finish markers using `spofy_mp_proto::OffscreenCompassProjector`!
 pub fn project_compass_markers(screen_w: f32, screen_h: f32) -> Vec<CoopCompassMarker> {
     if !should_draw_compass() {
         return Vec::new();
@@ -22954,7 +22954,7 @@ mod tests {
         set_story_sync(true);
         set_friendly_fire(true);
 
-        // 1. Start embedded `menyoo-relay` + create 6-char room code!
+        // 1. Start embedded `spofy-relay` + create 6-char room code!
         let (code_str, relay_disp) =
             start_local_relay_and_create_room("HostPC").expect("start local relay + room");
         let parsed_code = RoomCode::parse(&code_str).expect("valid 6-char code");
@@ -24253,7 +24253,7 @@ mod tests {
         assert!(sym_skip.is_empty(), "Symmetric+Symmetric must skip wasted punch spam");
 
         // 3. Multi-Region STUN Auto-Ping + NAT Classification + Cross-Region Transparent Room Code Lookup!
-        use menyoo_relay::RelayConfig;
+        use spofy_relay::RelayConfig;
         let us_srv = RelayServerHandle::spawn(RelayConfig {
             bind_addr: "127.0.0.1:0".into(),
             stun_bind_addr: Some("127.0.0.1:0".into()),
@@ -26404,7 +26404,7 @@ mod tests {
         set_lobby_name("Дрифт 东京 🏎️🔥 Midnight Club Oversized Name Beyond 24 Bytes");
         let clamped_utf8 = effective_lobby_name();
         assert!(
-            clamped_utf8.len() <= menyoo_mp_proto::MAX_ROOM_NAME_BYTES && !clamped_utf8.is_empty()
+            clamped_utf8.len() <= spofy_mp_proto::MAX_ROOM_NAME_BYTES && !clamped_utf8.is_empty()
         );
         // Direct P2P live mid-session rename reaches connected peer cleanly!
         while peer_socks[0].1.recv_from(&mut drain_buf).is_ok() {}
@@ -27013,13 +27013,13 @@ mod tests {
         stop_lan_discovery();
 
         // Spawn a tight-TTL relay (`peer_timeout = 1s`, `empty_room_timeout = 1s`) simulating a
-        // custom self-hosted `menyoo-relay` where a solo Host Alt-Tabs to Discord or opens the
+        // custom self-hosted `spofy-relay` where a solo Host Alt-Tabs to Discord or opens the
         // Pause Map (`tick_network_and_peers` stops firing completely!).
-        let relay = menyoo_relay::RelayServerHandle::spawn(menyoo_relay::RelayConfig {
+        let relay = spofy_relay::RelayServerHandle::spawn(spofy_relay::RelayConfig {
             bind_addr: "127.0.0.1:0".to_owned(),
             peer_timeout: Duration::from_secs(1),
             empty_room_timeout: Duration::from_secs(1),
-            ..menyoo_relay::RelayConfig::default()
+            ..spofy_relay::RelayConfig::default()
         })
         .expect("spawn tight-TTL relay");
         let relay_str = relay.local_addr().to_string();
@@ -27505,7 +27505,7 @@ mod tests {
 
         // 3. `probe_regions_blocking()` probes UsEast, EuCentral & Sa in parallel while skipping unhosted
         //    `AP-East` `*.relay.menyoo.net` placeholder with 0 DNS stall!
-        use menyoo_relay::RelayConfig;
+        use spofy_relay::RelayConfig;
         let mock_us = RelayServerHandle::spawn(RelayConfig {
             bind_addr: "127.0.0.1:0".into(),
             stun_bind_addr: Some("127.0.0.1:0".into()),
@@ -27935,7 +27935,7 @@ mod tests {
 
         // 3. `start_host_session_smart_async` against a live loopback relay creates a room cleanly
         //    with always-on LAN v2 beacon socket + `"Online Co-Op"` toast + `status().session_mode`!
-        use menyoo_relay::RelayConfig;
+        use spofy_relay::RelayConfig;
         let relay = RelayServerHandle::spawn(RelayConfig {
             bind_addr: "127.0.0.1:0".into(),
             ..RelayConfig::default()
@@ -27987,7 +27987,7 @@ mod tests {
         let _ = drain_async_toasts();
 
         // Re-create room on relay directly so `start_join_smart_async` can join it (need a live room on relay).
-        // Register a host room with a raw UDP socket via `menyoo-mp-proto` so local client can join the same relay.
+        // Register a host room with a raw UDP socket via `spofy-mp-proto` so local client can join the same relay.
         let host_sock = UdpSocket::bind("127.0.0.1:0").unwrap();
         let _ = host_sock.set_read_timeout(Some(Duration::from_millis(500)));
         let create_req = RelayMessage::CreateRoom {

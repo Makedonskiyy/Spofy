@@ -1,7 +1,7 @@
 //! Negotiated seat exchange. Only the game thread may move occupants.
 //! One outstanding transaction per player, scoped to the current vehicle lease.
 use super::*;
-use menyoo_mp_proto::{DriverHandoff as Ticket, DriverStep as Step};
+use spofy_mp_proto::{DriverHandoff as Ticket, DriverStep as Step};
 
 const OFFER_MS: u64 = 15_000;
 const COMMIT_MS: u64 = 4_000;

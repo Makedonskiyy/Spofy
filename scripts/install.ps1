@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Universal Windows installer for Menyoo DX12 (`dxgi.dll` drop-in proxy + standalone preview).
+    Universal Windows installer for Spofy (`dxgi.dll` drop-in proxy + standalone preview).
 .DESCRIPTION
-    Builds `dxgi.dll` and `menyoo-preview.exe`, stages `menyooStuff/` (config, 32 studio preview
+    Builds `dxgi.dll` and `spofy-preview.exe`, stages `Spofy/` (config, 32 studio preview
     PNGs, Fonts, Sounds, saves, and `rvas.example.json`), and installs drop-in `dxgi.dll` into
     any DirectX 12 game or runner folder -- or launches the standalone desktop preview window.
 .EXAMPLE
@@ -163,11 +163,11 @@ function Copy-FileSafeHotSwap([string]$SrcPath, [string]$DstPath, [string]$Targe
         Write-Host "  [!] Could not update '$DstPath' -- the file is exclusively locked by another app or access was denied." -ForegroundColor Red
         if ($lockers.Count -gt 0) {
             Write-Host ("      Running app(s) inside this folder: {0}" -f ($lockers -join ", ")) -ForegroundColor Yellow
-            Write-Host ("      Please close {0} completely (check Task Manager if needed), then re-run Install-Menyoo.cmd / Update-Menyoo.cmd." -f ($lockers -join ", ")) -ForegroundColor Yellow
+            Write-Host ("      Please close {0} completely (check Task Manager if needed), then re-run Install-Spofy.cmd / Update-Spofy.cmd." -f ($lockers -join ", ")) -ForegroundColor Yellow
         } else {
-            Write-Host "      Please close your running launcher/game completely (check Task Manager if needed), then re-run Install-Menyoo.cmd / Update-Menyoo.cmd." -ForegroundColor Yellow
+            Write-Host "      Please close your running launcher/game completely (check Task Manager if needed), then re-run Install-Spofy.cmd / Update-Spofy.cmd." -ForegroundColor Yellow
         }
-        Write-Host "      (If installed under Program Files, right-click Install-Menyoo.cmd / Update-Menyoo.cmd -> Run as Administrator.)" -ForegroundColor DarkGray
+        Write-Host "      (If installed under Program Files, right-click Install-Spofy.cmd / Update-Spofy.cmd -> Run as Administrator.)" -ForegroundColor DarkGray
         Write-Host ""
         return $false
     }
@@ -179,8 +179,8 @@ function Copy-ProxyDllSafe([string]$SrcDll, [string]$DstDll, [string]$TargetDir)
     }
 }
 
-$COOP_FW_RULE_NAME = "Menyoo DX12 Co-Op UDP"
-$LEGACY_COOP_FW_RULE_NAME = "Menyoo DX12 P2P Co-Op (UDP 7788/27016/27019)"
+$COOP_FW_RULE_NAME = "Spofy Co-Op UDP"
+$LEGACY_COOP_FW_RULE_NAME = "Spofy P2P Co-Op (UDP 7788/27016/27019)"
 $COOP_FW_UDP_PORTS = "7788,27016-27020"
 $COOP_FW_PROFILES = "private,domain"
 
@@ -220,7 +220,7 @@ function Invoke-CoopFirewallRule([switch]$Remove, [switch]$NoElevate) {
             if ($Remove) {
                 Write-Host "  [Firewall] Not elevated -- skipped removing '$COOP_FW_RULE_NAME' (re-run as Administrator or run scripts\install.ps1 -RemoveCoopFirewall to remove it)." -ForegroundColor Yellow
             } else {
-                Write-Host "  [Firewall] Not elevated -- skipped adding '$COOP_FW_RULE_NAME' (UDP $COOP_FW_UDP_PORTS; Private/Domain). Run Install-Menyoo.cmd -> [5] as Admin if LAN peers cannot connect." -ForegroundColor Yellow
+                Write-Host "  [Firewall] Not elevated -- skipped adding '$COOP_FW_RULE_NAME' (UDP $COOP_FW_UDP_PORTS; Private/Domain). Run Install-Spofy.cmd -> [5] as Admin if LAN peers cannot connect." -ForegroundColor Yellow
             }
             return $false
         }
@@ -266,7 +266,7 @@ function Invoke-CoopFirewallRule([switch]$Remove, [switch]$NoElevate) {
         $rcIn = $LASTEXITCODE
         if ($rcIn -ne 0) {
             if ($NoElevate) {
-                Write-Host "  [Firewall] Note: Could not configure '$COOP_FW_RULE_NAME' automatically (netsh exit $rcIn) -- run Install-Menyoo.cmd -> [5] as Admin if LAN discovery is blocked." -ForegroundColor Yellow
+                Write-Host "  [Firewall] Note: Could not configure '$COOP_FW_RULE_NAME' automatically (netsh exit $rcIn) -- run Install-Spofy.cmd -> [5] as Admin if LAN discovery is blocked." -ForegroundColor Yellow
                 return $false
             }
             throw "netsh advfirewall failed (in=$rcIn)"
@@ -308,18 +308,18 @@ function Ensure-CoopLanFirewallForInstall([string]$ModeKey, [bool]$AllowPrompt =
             }
             return "declined-uac"
         }
-        Write-Host "  [Firewall] Skipped (not elevated; run Install-Menyoo.cmd -> [5] anytime if LAN peers cannot see your lobby)." -ForegroundColor DarkGray
+        Write-Host "  [Firewall] Skipped (not elevated; run Install-Spofy.cmd -> [5] anytime if LAN peers cannot see your lobby)." -ForegroundColor DarkGray
         return "skipped-not-elevated"
     }
 
-    Write-Host "[Firewall] Skipped LAN inbound rule '$COOP_FW_RULE_NAME' (not elevated; run Install-Menyoo.cmd -> [5] as Admin if LAN peers cannot connect)." -ForegroundColor Yellow
+    Write-Host "[Firewall] Skipped LAN inbound rule '$COOP_FW_RULE_NAME' (not elevated; run Install-Spofy.cmd -> [5] as Admin if LAN peers cannot connect)." -ForegroundColor Yellow
     return "skipped-not-elevated"
 }
 
 function Show-Banner {
     Write-Host ""
     Write-Host "  ================================================" -ForegroundColor Cyan
-    Write-Host "    MENYOO DX12 - Universal DirectX 12 Installer" -ForegroundColor Cyan
+    Write-Host "    SPOFY - Universal DirectX 12 Installer" -ForegroundColor Cyan
     Write-Host "  ================================================" -ForegroundColor Cyan
     Write-Host ""
 }
@@ -343,8 +343,8 @@ function Resolve-Binaries {
         "$RepoRoot\target\release\dxgi.dll"
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $exe = @(
-        "$RepoRoot\menyoo-preview.exe",
-        "$RepoRoot\target\release\menyoo-preview.exe"
+        "$RepoRoot\spofy-preview.exe",
+        "$RepoRoot\target\release\spofy-preview.exe"
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     return @{ Dll = $dll; Exe = $exe }
 }
@@ -367,25 +367,25 @@ function Throw-MissingDxgiDiagnosis {
     if (Test-IsRunningInsideZipTemp) {
         Write-Host ""
         Write-Host "  ==========================================================================" -ForegroundColor Red
-        Write-Host "   [!] YOU RAN Install-Menyoo.cmd FROM INSIDE THE .ZIP!" -ForegroundColor Red
+        Write-Host "   [!] YOU RAN Install-Spofy.cmd FROM INSIDE THE .ZIP!" -ForegroundColor Red
         Write-Host "  ==========================================================================" -ForegroundColor Red
-        Write-Host "   You ran Install-Menyoo.cmd from INSIDE the .zip! Close this window," -ForegroundColor Yellow
-        Write-Host "   right-click the .zip -> Extract All, then run Install-Menyoo.cmd from" -ForegroundColor Yellow
+        Write-Host "   You ran Install-Spofy.cmd from INSIDE the .zip! Close this window," -ForegroundColor Yellow
+        Write-Host "   right-click the .zip -> Extract All, then run Install-Spofy.cmd from" -ForegroundColor Yellow
         Write-Host "   the extracted folder. (You NEVER need Rust or 'cargo'.)" -ForegroundColor Yellow
         Write-Host ""
-        throw "You ran Install-Menyoo.cmd from INSIDE the .zip ('$RepoRoot')! Close this window, right-click the .zip -> Extract All, then run Install-Menyoo.cmd from the extracted folder."
+        throw "You ran Install-Spofy.cmd from INSIDE the .zip ('$RepoRoot')! Close this window, right-click the .zip -> Extract All, then run Install-Spofy.cmd from the extracted folder."
     }
 
     $hasExtractedReleaseMarkers =
-        (Test-Path -LiteralPath (Join-Path $RepoRoot "menyooStuff") -PathType Container) -or
-        (Test-Path -LiteralPath (Join-Path $RepoRoot "Uninstall-Menyoo.cmd") -PathType Leaf)
+        (Test-Path -LiteralPath (Join-Path $RepoRoot "Spofy") -PathType Container) -or
+        (Test-Path -LiteralPath (Join-Path $RepoRoot "Uninstall-Spofy.cmd") -PathType Leaf)
 
     if ($hasExtractedReleaseMarkers) {
         Write-Host ""
         Write-Host "  ==========================================================================" -ForegroundColor Red
         Write-Host "   [!] Windows Defender / your antivirus quarantined 'dxgi.dll' after extracting!" -ForegroundColor Red
         Write-Host "  ==========================================================================" -ForegroundColor Red
-        Write-Host "   Your extracted Release folder has menyooStuff\ / Uninstall-Menyoo.cmd, so" -ForegroundColor White
+        Write-Host "   Your extracted Release folder has Spofy\ / Uninstall-Spofy.cmd, so" -ForegroundColor White
         Write-Host "   you downloaded the right .zip -- but your antivirus removed 'dxgi.dll'." -ForegroundColor White
         Write-Host ""
         Write-Host "   Fix in 3 quick steps:" -ForegroundColor Yellow
@@ -447,8 +447,8 @@ function Ensure-Built {
             return $bins
         }
     } else {
-        if ($bins.Exe -and ($bins.Exe -eq "$RepoRoot\menyoo-preview.exe")) {
-            Write-Host "[Ready] Using prebuilt menyoo-preview.exe (no Rust required)." -ForegroundColor Green
+        if ($bins.Exe -and ($bins.Exe -eq "$RepoRoot\spofy-preview.exe")) {
+            Write-Host "[Ready] Using prebuilt spofy-preview.exe (no Rust required)." -ForegroundColor Green
             return $bins
         }
     }
@@ -459,7 +459,7 @@ function Ensure-Built {
     $hasCoreSource = (Test-Path -LiteralPath (Join-Path $RepoRoot "Cargo.toml") -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $RepoRoot "proxy\Cargo.toml") -PathType Leaf)
     if (-not $hasCoreSource) {
         if ($RequirePreview -and $bins.Exe) {
-            Write-Host "[Ready] Using existing menyoo-preview.exe (no Rust required)." -ForegroundColor Green
+            Write-Host "[Ready] Using existing spofy-preview.exe (no Rust required)." -ForegroundColor Green
             return $bins
         }
         if ((-not $RequirePreview) -and $bins.Dll) {
@@ -471,15 +471,15 @@ function Ensure-Built {
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
         if ($RequirePreview) {
             if ($bins.Exe) {
-                Write-Host "[Ready] Using existing menyoo-preview.exe (no Rust required)." -ForegroundColor Green
+                Write-Host "[Ready] Using existing spofy-preview.exe (no Rust required)." -ForegroundColor Green
                 return $bins
             }
             Write-Host ""
-            Write-Host "  [Info] Standalone Desktop Preview (menyoo-preview.exe) is not present in this folder" -ForegroundColor Yellow
+            Write-Host "  [Info] Standalone Desktop Preview (spofy-preview.exe) is not present in this folder" -ForegroundColor Yellow
             Write-Host "         (developer-only tool not required to play) and Rust/Cargo is not installed." -ForegroundColor Yellow
             if ($bins.Dll) {
-                Write-Host "         Your prebuilt dxgi.dll IS ready right here! Re-run Install-Menyoo.cmd and press [1]" -ForegroundColor Green
-                Write-Host "         to install Menyoo DX12 into your DirectX 12 game or runner folder." -ForegroundColor Green
+                Write-Host "         Your prebuilt dxgi.dll IS ready right here! Re-run Install-Spofy.cmd and press [1]" -ForegroundColor Green
+                Write-Host "         to install Spofy into your DirectX 12 game or runner folder." -ForegroundColor Green
             } else {
                 Write-Host "         Download the prebuilt Release .zip from GitHub Releases and press [1] to install." -ForegroundColor Cyan
             }
@@ -492,7 +492,7 @@ function Ensure-Built {
         }
         Throw-MissingDxgiDiagnosis
     }
-    Write-Host "[Build] Building dxgi.dll + menyoo-preview.exe (cargo build --release)..." -ForegroundColor Green
+    Write-Host "[Build] Building dxgi.dll + spofy-preview.exe (cargo build --release)..." -ForegroundColor Green
     Push-Location $RepoRoot
     try {
         & cargo build --release
@@ -502,7 +502,7 @@ function Ensure-Built {
     }
     $bins = Resolve-Binaries
     if (-not $bins.Dll) { throw "Expected dxgi.dll after build." }
-    if ($RequirePreview -and (-not $bins.Exe)) { throw "Expected menyoo-preview.exe after build." }
+    if ($RequirePreview -and (-not $bins.Exe)) { throw "Expected spofy-preview.exe after build." }
     return $bins
 }
 
@@ -737,7 +737,7 @@ function Find-CompanionDx12EngineDirs([string]$PickedDir, [int]$Depth = 0) {
         if ((Test-IsDesktopLauncherRoot $norm $true ($Depth + 1)).IsLauncherRoot) { return }
         $candExes = @(Get-ChildItem -LiteralPath $norm -Filter "*.exe" -File -ErrorAction SilentlyContinue |
             Where-Object {
-                ($_.Name -notmatch '^(menyoo-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper)') -and
+                ($_.Name -notmatch '^(spofy-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper)') -and
                 ($_.Name -notmatch '(?i)(launcher|launcher-setup|setup|installer[^\\]*)\.exe$')
             } |
             Sort-Object LastWriteTime -Descending |
@@ -812,7 +812,7 @@ function Find-CompanionDx12EngineDirs([string]$PickedDir, [int]$Depth = 0) {
     #     subfolders + their \bins, \bin, and \engine directories (sorted newest-first so newly unpacked runners match fast!).
     if ($found.Count -eq 0) {
         $childDirs = @(Get-ChildItem -LiteralPath $PickedDir -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notmatch '^(\.|menyooStuff|cache|logs|data|saves|screenshots|__pycache__|node_modules|Windows|Program Files)' } |
+            Where-Object { $_.Name -notmatch '^(\.|Spofy|cache|logs|data|saves|screenshots|__pycache__|node_modules|Windows|Program Files)' } |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 35)
         foreach ($cd in $childDirs) {
@@ -825,7 +825,7 @@ function Find-CompanionDx12EngineDirs([string]$PickedDir, [int]$Depth = 0) {
 
     # 2. Check .bat/.cmd launcher scripts in the picked directory for relative/absolute .exe targets.
     foreach ($bat in @(Get-ChildItem -LiteralPath $PickedDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".bat" -or $_.Extension -ieq ".cmd" })) {
-        if ($bat.Name -match '^(Install|Uninstall)-Menyoo\.cmd$') { continue }
+        if ($bat.Name -match '^(Install|Uninstall)-Spofy\.cmd$') { continue }
         $txt = Get-Content -LiteralPath $bat.FullName -Raw -ErrorAction SilentlyContinue
         if (-not $txt) { continue }
         $matches = [regex]::Matches($txt, '(?i)([A-Za-z]:\\[^"''\r\n<>|]+\.exe|[A-Za-z0-9_.\-\\]+\\[^"''\r\n<>|\s]+\.exe)')
@@ -843,7 +843,7 @@ function Find-CompanionDx12EngineDirs([string]$PickedDir, [int]$Depth = 0) {
     $stems = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($exe in @(Get-ChildItem -LiteralPath $PickedDir -Filter "*.exe" -File -ErrorAction SilentlyContinue)) {
         $stem = [System.IO.Path]::GetFileNameWithoutExtension($exe.Name)
-        if ($stem -and $stem -notmatch '^menyoo') { [void]$stems.Add($stem) }
+        if ($stem -and $stem -notmatch '^(menyoo|spofy)') { [void]$stems.Add($stem) }
     }
     $lnks = @(Get-ChildItem -LiteralPath $PickedDir -Filter "*.lnk" -File -ErrorAction SilentlyContinue)
     if ($lnks.Count -gt 0) {
@@ -892,7 +892,7 @@ function Find-CompanionDx12EngineDirs([string]$PickedDir, [int]$Depth = 0) {
     if ($found.Count -eq 0) {
         if ($env:LOCALAPPDATA -and (Test-Path -LiteralPath $env:LOCALAPPDATA -PathType Container)) {
             foreach ($appDir in @(Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -notmatch '^(\.|Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|MenyooDX12|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp|OneDrive)' } |
+                Where-Object { $_.Name -notmatch '^(\.|Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|Spofy|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp|OneDrive)' } |
                 Sort-Object LastWriteTime -Descending |
                 Select-Object -First 80)) {
                 & $scanRootForEngine $appDir.FullName
@@ -945,9 +945,9 @@ function Test-IsMenyooProxyDll([string]$DllPath) {
         try {
             $vi = $fi.VersionInfo
             if ($vi) {
-                if (($vi.ProductName -and ($vi.ProductName -match '(?i)Menyoo\s*DX12')) -or
-                    ($vi.InternalName -and ($vi.InternalName -ieq 'menyoo_dx12_proxy')) -or
-                    ($vi.FileDescription -and ($vi.FileDescription -match '(?i)Menyoo\s*DX12'))) {
+                if (($vi.ProductName -and ($vi.ProductName -match '(?i)Spofy DirectX 12 Overlay')) -or
+                    ($vi.InternalName -and ($vi.InternalName -ieq 'spofy_trainer_proxy')) -or
+                    ($vi.FileDescription -and ($vi.FileDescription -match '(?i)Spofy DirectX 12 Overlay'))) {
                     return $true
                 }
             }
@@ -966,16 +966,16 @@ function Test-IsMenyooProxyDll([string]$DllPath) {
             $fs.Dispose()
         }
         $ascii = [System.Text.Encoding]::ASCII.GetString($bytes, 0, $offset)
-        if (($ascii.IndexOf("MenyooDX12ProxyMarker", [System.StringComparison]::Ordinal) -ge 0) -or
-            ($ascii.IndexOf("menyoo_proxy.log", [System.StringComparison]::Ordinal) -ge 0) -or
-            ($ascii.IndexOf("menyoo_dx12_proxy", [System.StringComparison]::Ordinal) -ge 0)) {
+        if (($ascii.IndexOf("SpofyProxyMarker", [System.StringComparison]::Ordinal) -ge 0) -or
+            ($ascii.IndexOf("spofy_proxy.log", [System.StringComparison]::Ordinal) -ge 0) -or
+            ($ascii.IndexOf("spofy_trainer_proxy", [System.StringComparison]::Ordinal) -ge 0)) {
             return $true
         }
         $evenLen = $offset - ($offset % 2)
         if ($evenLen -ge 22) {
             $utf16 = [System.Text.Encoding]::Unicode.GetString($bytes, 0, $evenLen)
-            if (($utf16.IndexOf("Menyoo DX12", [System.StringComparison]::Ordinal) -ge 0) -or
-                ($utf16.IndexOf("menyoo_dx12_proxy", [System.StringComparison]::Ordinal) -ge 0)) {
+            if (($utf16.IndexOf("Spofy DirectX 12 Overlay", [System.StringComparison]::Ordinal) -ge 0) -or
+                ($utf16.IndexOf("spofy_trainer_proxy", [System.StringComparison]::Ordinal) -ge 0)) {
                 return $true
             }
         }
@@ -999,7 +999,7 @@ function Find-MenyooProxyDllsInDir([string]$Dir) {
             $hits.Add($norm)
         }
     }
-    foreach ($rel in @("dxgi.dll", "version.dll", "dxgi_chain.dll", "dinput8.dll", "winmm.dll", "dxgi-original.dll", "MenyooDX12.dll", "MenyooDX12.asi", "mods\MenyooDX12.dll", "mods\MenyooDX12.asi", "mods\menyoo.dll", "plugins\dxgi.dll", "plugins\MenyooDX12.dll", "plugins\MenyooDX12.asi")) {
+    foreach ($rel in @("dxgi.dll", "version.dll", "dxgi_chain.dll", "dinput8.dll", "winmm.dll", "dxgi-original.dll", "Spofy.dll", "Spofy.asi", "mods\Spofy.dll", "mods\Spofy.asi", "mods\menyoo.dll", "plugins\dxgi.dll", "plugins\Spofy.dll", "plugins\Spofy.asi")) {
         & $checkFile (Join-Path $Dir $rel)
     }
     $modsDir = Join-Path $Dir "mods"
@@ -1007,7 +1007,7 @@ function Find-MenyooProxyDllsInDir([string]$Dir) {
         foreach ($mf in @(Get-ChildItem -LiteralPath $modsDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".dll" -or $_.Extension -ieq ".asi" })) {
             & $checkFile $mf.FullName
         }
-        foreach ($mSub in @(Get-ChildItem -LiteralPath $modsDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ine "menyooStuff" } | Select-Object -First 12)) {
+        foreach ($mSub in @(Get-ChildItem -LiteralPath $modsDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ine "Spofy" } | Select-Object -First 12)) {
             foreach ($mf in @(Get-ChildItem -LiteralPath $mSub.FullName -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".dll" -or $_.Extension -ieq ".asi" })) {
                 & $checkFile $mf.FullName
             }
@@ -1034,8 +1034,8 @@ function Find-MenyooDirsRecursive(
     try { $startNorm = (Resolve-Path -LiteralPath $RootDir).Path.TrimEnd('\', '/') } catch { return }
     $repoNorm = if ($RepoRoot) { $RepoRoot.TrimEnd('\', '/') } else { "" }
     $exNorm = if ($ExcludeDir) { $ExcludeDir.TrimEnd('\', '/') } else { "" }
-    $skipSubRx = '^(\.|menyooStuff|cache|caches|shader_?cache|shaders|logs|data|saves|screenshots|dlcpacks|common|assets|textures|audio|media|videos|node_modules|__pycache__|CrashDumps|D3DSCache|GPUCache|Code Cache|CacheStorage|Service Worker|IndexedDB|Local Storage|Session Storage|blob_storage|WebStorage|EBWebView|Crashpad|Temp|tmp|Menyoo-Backup-.*|Menyoo-DX12.*|menyoo-dx12|Packages|Microsoft|Windows|ProgramData|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|NuGet|pip|uv|npm|Yarn|Code|Discord|Spotify|Slack|Teams|OneDrive|Antigravity|Cursor|Claude|Windsurf|Python|Git|Common|Docker|Ollama|SquirrelTemp|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|MenyooDX12|probes|scratch|dist)$'
-    $probeNames = @("dxgi.dll", "version.dll", "dxgi_chain.dll", "dinput8.dll", "winmm.dll", "dxgi-original.dll", "MenyooDX12.dll", "MenyooDX12.asi", "menyooStuff", "mods", "plugins")
+    $skipSubRx = '^(\.|Spofy|cache|caches|shader_?cache|shaders|logs|data|saves|screenshots|dlcpacks|common|assets|textures|audio|media|videos|node_modules|__pycache__|CrashDumps|D3DSCache|GPUCache|Code Cache|CacheStorage|Service Worker|IndexedDB|Local Storage|Session Storage|blob_storage|WebStorage|EBWebView|Crashpad|Temp|tmp|Spofy-Backup-.*|Spofy.*|spofy-trainer|Packages|Microsoft|Windows|ProgramData|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|NuGet|pip|uv|npm|Yarn|Code|Discord|Spotify|Slack|Teams|OneDrive|Antigravity|Cursor|Claude|Windsurf|Python|Git|Common|Docker|Ollama|SquirrelTemp|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|Spofy|probes|scratch|dist)$'
+    $probeNames = @("dxgi.dll", "version.dll", "dxgi_chain.dll", "dinput8.dll", "winmm.dll", "dxgi-original.dll", "Spofy.dll", "Spofy.asi", "Spofy", "mods", "plugins")
 
     $queue = New-Object 'System.Collections.Generic.Queue[object]'
     $queue.Enqueue([PSCustomObject]@{ Dir = $startNorm; Depth = 0 })
@@ -1170,7 +1170,7 @@ function Stage-StuffDir([string]$TargetStuff, [string]$SourceRoot = "", [switch]
         }
     }
 
-    $pluginsReadmeSrc = "$srcBase\menyooStuff\plugins\README.txt"
+    $pluginsReadmeSrc = "$srcBase\Spofy\plugins\README.txt"
     $pluginsReadmeDst = "$TargetStuff\plugins\README.txt"
     if (Test-Path -LiteralPath $pluginsReadmeSrc -PathType Leaf) {
         if ([System.IO.Path]::GetFullPath($pluginsReadmeSrc) -ine [System.IO.Path]::GetFullPath($pluginsReadmeDst)) {
@@ -1178,29 +1178,29 @@ function Stage-StuffDir([string]$TargetStuff, [string]$SourceRoot = "", [switch]
         }
     } elseif (-not (Test-Path -LiteralPath $pluginsReadmeDst -PathType Leaf)) {
         @'
-MENYOO DX12 - Plugins & Scripts Quick-Start Guide (menyooStuff\plugins\)
+SPOFY - Plugins & Scripts Quick-Start Guide (Spofy\plugins\)
 ========================================================================
 
 OPTION A: ZERO-COMPILE .ms SCRIPTS (30 Seconds -- Notepad Only!)
-- Create `menyooStuff\scripts\my_script.ms` in Notepad (see `demo_stunt_boost.ms`),
+- Create `Spofy\scripts\my_script.ms` in Notepad (see `demo_stunt_boost.ms`),
   press Ctrl + F7 in-game to hot-reload, and run from Main Menu -> Scripts & Macros.
 
 OPTION B: NATIVE 64-BIT .dll PLUGINS (Rust or C/C++, SDK v2)
 - Drop compiled 64-bit Windows plugin DLLs (*.dll) directly into this folder.
-- Menyoo DX12 loads every *.dll here on startup (when [plugins] enabled = true
-  in menyooStuff\menyooConfig.ini) and exposes their submenus under Main Menu -> Plugins.
+- Spofy loads every *.dll here on startup (when [plugins] enabled = true
+  in Spofy\spofyConfig.ini) and exposes their submenus under Main Menu -> Plugins.
 - Use Main Menu -> Plugins -> Reload Plugins to hot-reload updated DLLs live,
-  or Unload All Plugins to unload them cleanly. Diagnostics go to menyooStuff\plugins.log.
+  or Unload All Plugins to unload them cleanly. Diagnostics go to Spofy\plugins.log.
 - When this folder contains zero *.dll files, the plugin runtime adds 0.00 ms overhead.
-- Build the Rust SDK v2 template (`crates/menyoo-plugin-sdk` + `examples/hello-plugin`
+- Build the Rust SDK v2 template (`crates/spofy-plugin-sdk` + `examples/hello-plugin`
   in https://github.com/Makedonskiyy/Spofy):
     cargo build --release -p hello-plugin
-  Then copy `target\release\hello_plugin.dll` into `menyooStuff\plugins\`.
+  Then copy `target\release\hello_plugin.dll` into `Spofy\plugins\`.
 - Only load plugin DLLs from authors you trust -- native DLLs run in-process.
 '@ | Set-Content -LiteralPath $pluginsReadmeDst -Encoding ASCII
     }
 
-    $headersReadmeSrc = "$srcBase\menyooStuff\Headers\README.txt"
+    $headersReadmeSrc = "$srcBase\Spofy\Headers\README.txt"
     $headersReadmeDst = "$TargetStuff\Headers\README.txt"
     if (Test-Path -LiteralPath $headersReadmeSrc -PathType Leaf) {
         if ([System.IO.Path]::GetFullPath($headersReadmeSrc) -ine [System.IO.Path]::GetFullPath($headersReadmeDst)) {
@@ -1208,7 +1208,7 @@ OPTION B: NATIVE 64-BIT .dll PLUGINS (Rust or C/C++, SDK v2)
         }
     } elseif (-not (Test-Path -LiteralPath $headersReadmeDst -PathType Leaf)) {
         @'
-MENYOO DX12 - Custom Menu Header Banners (menyooStuff\Headers\)
+SPOFY - Custom Menu Header Banners (Spofy\Headers\)
 ===============================================================
 
 Drop any .png or .jpg/.jpeg banner image directly into this folder.
@@ -1216,18 +1216,18 @@ Recommended size: ~420x110 px (or any wide ~3.8:1 aspect ratio image;
 higher-resolution banners such as 840x220 or 1260x330 scale cleanly).
 
 HOW TO USE:
-1. Copy your .png or .jpg file into `menyooStuff\Headers\`.
+1. Copy your .png or .jpg file into `Spofy\Headers\`.
 2. In-game, open: Settings -> Appearance -> Menu Header Banner.
 3. Cycle `Header Banner File` Left/Right to preview and apply live
    (or click `Rescan Headers Folder` if you added a file while running).
 
-NOTE: When a custom header banner is active, `MENYOO DX12` stays
+NOTE: When a custom header banner is active, `SPOFY` stays
 credited in the menu footer bar.
 '@ | Set-Content -LiteralPath $headersReadmeDst -Encoding ASCII
     }
 
     $srcLanguages = @(
-        "$srcBase\menyooStuff\languages",
+        "$srcBase\Spofy\languages",
         "$srcBase\config\languages"
     ) | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
     if ($srcLanguages) {
@@ -1268,7 +1268,7 @@ credited in the menu footer bar.
     }
 
     $srcScripts = @(
-        "$srcBase\menyooStuff\scripts",
+        "$srcBase\Spofy\scripts",
         "$srcBase\config\scripts"
     ) | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
     if ($srcScripts) {
@@ -1281,14 +1281,14 @@ credited in the menu footer bar.
         }
     }
 
-    # Only copy custom user-captured previews if present in menyooStuff\Previews (never auto-copy generic AI assets\Previews).
-    $srcPreviews = "$srcBase\menyooStuff\Previews"
+    # Only copy custom user-captured previews if present in Spofy\Previews (never auto-copy generic AI assets\Previews).
+    $srcPreviews = "$srcBase\Spofy\Previews"
     if ((Test-Path -LiteralPath $srcPreviews -PathType Container) -and ([System.IO.Path]::GetFullPath($srcPreviews).TrimEnd('\') -ine [System.IO.Path]::GetFullPath("$TargetStuff\Previews").TrimEnd('\')) -and (@(Get-ChildItem -LiteralPath $srcPreviews -File -ErrorAction SilentlyContinue | Select-Object -First 1).Count -gt 0)) {
         Copy-TreeLiteral $srcPreviews "$TargetStuff\Previews"
     }
 
-    # Optional Portrait Info Cards pack (only installed if user explicitly placed menyooStuff\Cards)
-    $srcCards = "$srcBase\menyooStuff\Cards"
+    # Optional Portrait Info Cards pack (only installed if user explicitly placed Spofy\Cards)
+    $srcCards = "$srcBase\Spofy\Cards"
     if ((Test-Path -LiteralPath $srcCards -PathType Container) -and ([System.IO.Path]::GetFullPath($srcCards).TrimEnd('\') -ine [System.IO.Path]::GetFullPath("$TargetStuff\Cards").TrimEnd('\'))) {
         $cardPngs = @(Get-ChildItem -LiteralPath $srcCards -Filter "*.png" -Recurse -File -ErrorAction SilentlyContinue)
         if ($cardPngs.Count -gt 0) {
@@ -1299,28 +1299,30 @@ credited in the menu footer bar.
     }
 
     $srcCfgExample = @(
-        "$srcBase\config\menyooConfig.example.ini",
-        "$srcBase\menyooStuff\menyooConfig.example.ini"
+        "$srcBase\config\spofyConfig.example.ini",
+        "$srcBase\Spofy\spofyConfig.example.ini"
     ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     if ($srcCfgExample) {
-        $exampleCfgDst = "$TargetStuff\menyooConfig.example.ini"
+        $exampleCfgDst = "$TargetStuff\spofyConfig.example.ini"
         if ([System.IO.Path]::GetFullPath($srcCfgExample) -ine [System.IO.Path]::GetFullPath($exampleCfgDst)) {
             Copy-Item -LiteralPath $srcCfgExample -Destination $exampleCfgDst -Force
         }
     }
     $srcCfg = @(
-        "$srcBase\config\menyooConfig.example.ini",
-        "$srcBase\menyooStuff\menyooConfig.example.ini",
-        "$srcBase\menyooStuff\menyooConfig.ini"
+        "$srcBase\config\spofyConfig.example.ini",
+        "$srcBase\Spofy\spofyConfig.example.ini",
+        "$srcBase\Spofy\spofyConfig.ini"
     ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    $cfgDst = "$TargetStuff\menyooConfig.ini"
+    $cfgDst = "$TargetStuff\spofyConfig.ini"
+    $oldConfig = Join-Path (Split-Path -Parent $TargetStuff) 'menyooStuff\menyooConfig.ini'
+    if (Test-Path -LiteralPath $oldConfig -PathType Leaf) { $SkipSeedUserConfig = $true }
     if (-not $SkipSeedUserConfig) {
         if (-not (Test-Path -LiteralPath $cfgDst -PathType Leaf)) {
             if ($srcCfg) {
                 Copy-Item -LiteralPath $srcCfg -Destination $cfgDst -Force
                 Write-Host "[Config] Created default config: $cfgDst" -ForegroundColor Green
             } else {
-                Write-Host "[Config] No template found; Menyoo will auto-create menyooConfig.ini on first launch." -ForegroundColor Cyan
+                Write-Host "[Config] No template found; Spofy will auto-create spofyConfig.ini on first launch." -ForegroundColor Cyan
             }
         } else {
             Write-Host "[Config] Preserved existing config: $cfgDst" -ForegroundColor Yellow
@@ -1336,7 +1338,7 @@ credited in the menu footer bar.
         $expectedSchema = Get-RvaSchemaVersion $exampleRvasPath
     }
     $bundledRvas = @(
-        "$srcBase\menyooStuff\rvas.json",
+        "$srcBase\Spofy\rvas.json",
         "$srcBase\config\rvas.json"
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $rvasDst = "$TargetStuff\rvas.json"
@@ -1386,7 +1388,7 @@ credited in the menu footer bar.
 
     $srcKeybindsEx = @(
         "$srcBase\config\keybinds.example.ini",
-        "$srcBase\menyooStuff\keybinds.example.ini"
+        "$srcBase\Spofy\keybinds.example.ini"
     ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     if ($srcKeybindsEx) {
         $kbExDst = "$TargetStuff\keybinds.example.ini"
@@ -1399,7 +1401,7 @@ credited in the menu footer bar.
         Copy-Item -LiteralPath "$srcBase\config\names.example.json" -Destination "$TargetStuff\names.example.json" -Force
     }
     $bundledNames = @(
-        "$srcBase\menyooStuff\names.json",
+        "$srcBase\Spofy\names.json",
         "$srcBase\config\names.json"
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $namesDst = "$TargetStuff\names.json"
@@ -1518,8 +1520,8 @@ function Get-ThirdPartyDxgiKind([string]$DllPath, [string]$TargetDir) {
 function Repair-LegacyMisnamedOptiScaler([string]$TargetDir, [string]$StuffDir) {
     if (-not $TargetDir -or (-not (Test-Path -LiteralPath $TargetDir -PathType Container))) { return }
     $optiDst  = Join-Path $TargetDir "OptiScaler.dll"
-    $optiMark = Join-Path $StuffDir ".menyoo_renamed_optiscaler_from_dxgi"
-    $tpMark   = Join-Path $StuffDir ".menyoo_chained_from_thirdparty_dxgi"
+    $optiMark = Join-Path $StuffDir ".spofy_renamed_optiscaler_from_dxgi"
+    $tpMark   = Join-Path $StuffDir ".spofy_chained_from_thirdparty_dxgi"
     foreach ($legacyName in @("dxgi_chain.dll", "dxgi_optiscaler.dll")) {
         $legacyPath = Join-Path $TargetDir $legacyName
         if (-not (Test-Path -LiteralPath $legacyPath -PathType Leaf)) { continue }
@@ -1543,7 +1545,7 @@ function Repair-LegacyMisnamedOptiScaler([string]$TargetDir, [string]$StuffDir) 
             if (($legacyName -ieq "dxgi_chain.dll") -and (Test-Path -LiteralPath $tpMark -PathType Leaf)) {
                 Remove-Item -LiteralPath $tpMark -Force -ErrorAction SilentlyContinue
             }
-            Write-Host "[OptiScaler] Auto-healed legacy misnamed $legacyName -> OptiScaler.dll (required by OptiScaler to run cleanly alongside Menyoo DX12)." -ForegroundColor Green
+            Write-Host "[OptiScaler] Auto-healed legacy misnamed $legacyName -> OptiScaler.dll (required by OptiScaler to run cleanly alongside Spofy)." -ForegroundColor Green
         } else {
             $dupBak = "$legacyPath.optiscaler.bak"
             Move-Item -LiteralPath $legacyPath -Destination $dupBak -Force -ErrorAction SilentlyContinue
@@ -1572,7 +1574,7 @@ function Find-ConflictingDxgiManager([string]$TargetDir, [string]$ActiveThirdPar
     foreach ($sd in $scanDirs) {
         foreach ($f in @(Get-ChildItem -LiteralPath $sd -File -ErrorAction SilentlyContinue | Where-Object {
             ($_.Extension -ieq ".ps1" -or $_.Extension -ieq ".cmd" -or $_.Extension -ieq ".bat") -and
-            ($_.Name -notmatch '^(Install|Uninstall)-Menyoo\.(cmd|ps1)$')
+            ($_.Name -notmatch '^(Install|Uninstall)-Spofy\.(cmd|ps1)$')
         } | Select-Object -First 20)) {
             try {
                 if ($f.Length -gt 512KB) { continue }
@@ -1599,7 +1601,7 @@ function Find-ConflictingDxgiManager([string]$TargetDir, [string]$ActiveThirdPar
         } catch {}
     }
 
-    $prevChainedUw = Test-Path -LiteralPath (Join-Path $TargetDir "menyooStuff\.menyoo_chained_from_ultrawide") -PathType Leaf
+    $prevChainedUw = Test-Path -LiteralPath (Join-Path $TargetDir "Spofy\.spofy_chained_from_ultrawide") -PathType Leaf
     if (-not $hasUwDll -and (-not $prevChainedUw) -and $conflictScripts.Count -eq 0) { return $null }
     if ($null -eq $DisplayInfo) { $DisplayInfo = Get-PrimaryDisplayAspectRatio }
 
@@ -1621,7 +1623,7 @@ function Resolve-ConflictingUltrawideDxgi([string]$TargetDir, [string]$StuffDir,
     $uwDll      = $info.UltrawideDll
     $uwDisabled = "$uwDll.disabled"
     $chainDst   = Join-Path $TargetDir "dxgi_chain.dll"
-    $chainMark  = Join-Path $StuffDir ".menyoo_chained_from_ultrawide"
+    $chainMark  = Join-Path $StuffDir ".spofy_chained_from_ultrawide"
     $disp       = $info.Display
     $aspectTxt  = "{0}x{1} (aspect {2})" -f $disp.Width, $disp.Height, $disp.Aspect
 
@@ -1695,29 +1697,29 @@ function Resolve-ConflictingUltrawideDxgi([string]$TargetDir, [string]$StuffDir,
     } else {
         Write-Host "      Some launcher scripts delete or overwrite dxgi.dll on every launch" -ForegroundColor Yellow
     }
-    Write-Host "      whenever 'ultrawide\dxgi.dll' is present -- which silently prevents Menyoo from loading!" -ForegroundColor Yellow
+    Write-Host "      whenever 'ultrawide\dxgi.dll' is present -- which silently prevents Spofy from loading!" -ForegroundColor Yellow
     Write-Host ""
 
     if ($AllowPrompt) {
         Write-Host "      Choose how to resolve this conflict:" -ForegroundColor Cyan
         Write-Host "        [1] Chain both mods (Recommended on ultrawide -- moves ultrawide\dxgi.dll -> dxgi_chain.dll" -ForegroundColor Green
-        Write-Host "            so Menyoo chains it AND the launcher stops deleting dxgi.dll)" -ForegroundColor Green
+        Write-Host "            so Spofy chains it AND the launcher stops deleting dxgi.dll)" -ForegroundColor Green
         Write-Host "        [2] Disable ultrawide\dxgi.dll (renames to ultrawide\dxgi.dll.disabled" -ForegroundColor White
-        Write-Host "            so the launcher stops deleting Menyoo's dxgi.dll)" -ForegroundColor White
+        Write-Host "            so the launcher stops deleting Spofy's dxgi.dll)" -ForegroundColor White
         Write-Host "        [3] Skip (keep as-is -- launcher may delete/overwrite dxgi.dll on launch)" -ForegroundColor DarkGray
         Write-Host ""
         $ans = (Read-Host "  Press Enter for [1], or enter 1, 2, or 3").Trim()
         if (-not $ans -or $ans -eq "1") {
             if ((Test-Path -LiteralPath $chainDst -PathType Leaf) -and (-not (Test-IsMenyooProxyDll $chainDst))) {
                 # Never overwrite an already-chained third-party dxgi_chain.dll (e.g. Streamline/ReShade/OptiScaler)
-                # into an unloaded .bak; disable ultrawide\dxgi.dll cleanly so both primary chain & Menyoo survive!
+                # into an unloaded .bak; disable ultrawide\dxgi.dll cleanly so both primary chain & Spofy survive!
                 Move-Item -LiteralPath $uwDll -Destination $uwDisabled -Force
                 Write-Host "  [Keep Chain] Preserved existing third-party $chainDst intact (not overwritten!)." -ForegroundColor Green
                 Write-Host "  [Disabled]   Renamed ultrawide\dxgi.dll -> ultrawide\dxgi.dll.disabled to stop launcher overwrite (restored on uninstall)." -ForegroundColor Yellow
             } else {
                 Move-Item -LiteralPath $uwDll -Destination $chainDst -Force
                 Set-Content -LiteralPath $chainMark -Value "ultrawide\dxgi.dll" -Encoding ASCII
-                Write-Host "  [Chain] Moved ultrawide\dxgi.dll -> $chainDst (Menyoo will auto-chain it; restored on uninstall)." -ForegroundColor Green
+                Write-Host "  [Chain] Moved ultrawide\dxgi.dll -> $chainDst (Spofy will auto-chain it; restored on uninstall)." -ForegroundColor Green
             }
         } elseif ($ans -eq "2") {
             Move-Item -LiteralPath $uwDll -Destination $uwDisabled -Force
@@ -1727,7 +1729,7 @@ function Resolve-ConflictingUltrawideDxgi([string]$TargetDir, [string]$StuffDir,
         }
     } else {
         Write-Host "      Unattended mode (-GameDir): left 'ultrawide\dxgi.dll' untouched." -ForegroundColor Yellow
-        Write-Host "      To prevent the launcher from deleting Menyoo's dxgi.dll on launch, pick one:" -ForegroundColor White
+        Write-Host "      To prevent the launcher from deleting Spofy's dxgi.dll on launch, pick one:" -ForegroundColor White
         Write-Host "        Option 1 (Chain on ultrawide): Move-Item `"$uwDll`" `"$chainDst`"" -ForegroundColor Cyan
         Write-Host "        Option 2 (Disable UW):         Rename-Item `"$uwDll`" `"dxgi.dll.disabled`"" -ForegroundColor Cyan
     }
@@ -1750,7 +1752,7 @@ function Get-LauncherMenuPs1Candidates([string]$TargetDir) {
     foreach ($d in $dirs) {
         foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter "*.ps1" -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
             if ($f.Length -le 0 -or $f.Length -gt 1MB) { continue }
-            if ($f.Name -match '^(?i)(Install-Menyoo|Uninstall-Menyoo|install|package-release)\.ps1$') { continue }
+            if ($f.Name -match '^(?i)(Install-Spofy|Uninstall-Spofy|install|package-release)\.ps1$') { continue }
             if ($f.Name -like '*Cache*.ps1') { continue }
             try { $norm = (Resolve-Path -LiteralPath $f.FullName).Path } catch { $norm = $f.FullName }
             if ($seen.Add($norm)) { $out.Add($norm) }
@@ -1763,7 +1765,7 @@ function Protect-LauncherMenuPs1Dxgi([string]$TargetDir, [string]$StuffDir) {
     $candidates = @(Get-LauncherMenuPs1Candidates $TargetDir)
     if ($candidates.Count -eq 0) { return }
 
-    $markerPath = Join-Path $StuffDir ".menyoo_patched_menu_ps1"
+    $markerPath = Join-Path $StuffDir ".spofy_patched_menu_ps1"
     $recorded = New-Object System.Collections.Generic.List[string]
     $recSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if (Test-Path -LiteralPath $markerPath -PathType Leaf) {
@@ -1866,8 +1868,8 @@ function Protect-LauncherMenuPs1Dxgi([string]$TargetDir, [string]$StuffDir) {
             }
 
             if ($hits.Count -eq 0) {
-                $bakPath = "$menuPath.menyoo.bak"
-                if ($raw -match '\[Menyoo DX12\]') {
+                $bakPath = "$menuPath.spofy.bak"
+                if ($raw -match '\[Spofy\]') {
                     # Auto-heal previously patched BOM-less .ps1 files that contain non-ASCII UTF-8 bytes
                     # or fail Windows PowerShell 5.1 disk parsing (Parser::ParseFile).
                     $curDiskTok = $null
@@ -1889,7 +1891,7 @@ function Protect-LauncherMenuPs1Dxgi([string]$TargetDir, [string]$StuffDir) {
                         }
                         Write-Host "[Launcher] Repaired UTF-8 BOM encoding in previously guarded $menuPath (PowerShell 5.1 parse verified: 0 errors)." -ForegroundColor Green
                     } elseif (Test-Path -LiteralPath $bakPath -PathType Leaf) {
-                        Write-Host "[Launcher] $menuPath is already guarded to preserve Menyoo dxgi.dll." -ForegroundColor Green
+                        Write-Host "[Launcher] $menuPath is already guarded to preserve Spofy dxgi.dll." -ForegroundColor Green
                     }
                     if ($recSeen.Add($menuPath)) { $recorded.Add($menuPath) }
                 }
@@ -1929,10 +1931,10 @@ function Protect-LauncherMenuPs1Dxgi([string]$TargetDir, [string]$StuffDir) {
                     $commentedLines = @($stmtText -split "`r?`n" | ForEach-Object {
                         if ($_.Length -gt 0) { "# $_" } else { "#" }
                     })
-                    $replacement = "# [Menyoo DX12] Preserved dxgi.dll (restored on uninstall):$nl$indent" + ($commentedLines -join "$nl$indent")
+                    $replacement = "# [Spofy] Preserved dxgi.dll (restored on uninstall):$nl$indent" + ($commentedLines -join "$nl$indent")
                     $patched = $patched.Substring(0, $sOff) + $replacement + $patched.Substring($eOff)
                 } else {
-                    $replacement = '$null <# [Menyoo DX12] Preserved dxgi.dll #>'
+                    $replacement = '$null <# [Spofy] Preserved dxgi.dll #>'
                     $patched = $patched.Substring(0, $sOff) + $replacement + $patched.Substring($eOff)
                 }
             }
@@ -1946,7 +1948,7 @@ function Protect-LauncherMenuPs1Dxgi([string]$TargetDir, [string]$StuffDir) {
                 continue
             }
 
-            $bakPath = "$menuPath.menyoo.bak"
+            $bakPath = "$menuPath.spofy.bak"
             $createdNewBak = $false
             if (-not (Test-Path -LiteralPath $bakPath -PathType Leaf)) {
                 Copy-Item -LiteralPath $menuPath -Destination $bakPath -Force
@@ -2001,7 +2003,7 @@ function Warn-LauncherBatchDxgiDelete([string]$TargetDir) {
     foreach ($d in $dirs) {
         foreach ($f in @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | Where-Object {
             ($_.Extension -ieq ".cmd" -or $_.Extension -ieq ".bat") -and
-            ($_.Name -notmatch '^(?i)(Install|Uninstall)-Menyoo\.(cmd|bat)$')
+            ($_.Name -notmatch '^(?i)(Install|Uninstall)-Spofy\.(cmd|bat)$')
         } | Sort-Object Name)) {
             if ($f.Length -le 0 -or $f.Length -gt 1MB) { continue }
             try { $norm = (Resolve-Path -LiteralPath $f.FullName).Path } catch { $norm = $f.FullName }
@@ -2036,8 +2038,8 @@ function Warn-LauncherBatchDxgiDelete([string]$TargetDir) {
                 if ($foundDelete) {
                     Write-Host ""
                     Write-Host "  [Launcher] WARNING: Batch script '$norm' appears to delete dxgi.dll on launch!" -ForegroundColor Yellow
-                    Write-Host "             If Menyoo does not open in-game, remove/comment out that dxgi.dll delete line," -ForegroundColor Yellow
-                    Write-Host "             or copy dxgi.dll as MenyooDX12.dll into your runner's mods\ folder instead." -ForegroundColor Yellow
+                    Write-Host "             If Spofy does not open in-game, remove/comment out that dxgi.dll delete line," -ForegroundColor Yellow
+                    Write-Host "             or copy dxgi.dll as Spofy.dll into your runner's mods\ folder instead." -ForegroundColor Yellow
                 }
             } catch {}
         }
@@ -2048,7 +2050,7 @@ function Restore-LauncherMenuPs1Dxgi([string]$TargetDir, [string]$StuffDir) {
     $toCheck = New-Object System.Collections.Generic.List[string]
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
-    $markerPath = Join-Path $StuffDir ".menyoo_patched_menu_ps1"
+    $markerPath = Join-Path $StuffDir ".spofy_patched_menu_ps1"
     if (Test-Path -LiteralPath $markerPath -PathType Leaf) {
         foreach ($ln in @(Get-Content -LiteralPath $markerPath -ErrorAction SilentlyContinue)) {
             $t = "$ln".Trim()
@@ -2059,14 +2061,14 @@ function Restore-LauncherMenuPs1Dxgi([string]$TargetDir, [string]$StuffDir) {
         if ($seen.Add($cand)) { $toCheck.Add($cand) }
     }
     if ($TargetDir -and (Test-Path -LiteralPath $TargetDir -PathType Container)) {
-        foreach ($bakFile in @(Get-ChildItem -LiteralPath $TargetDir -Filter "*.ps1.menyoo.bak" -File -ErrorAction SilentlyContinue)) {
-            $origPath = $bakFile.FullName.Substring(0, $bakFile.FullName.Length - ".menyoo.bak".Length)
+        foreach ($bakFile in @(Get-ChildItem -LiteralPath $TargetDir -Filter "*.ps1.spofy.bak" -File -ErrorAction SilentlyContinue)) {
+            $origPath = $bakFile.FullName.Substring(0, $bakFile.FullName.Length - ".spofy.bak".Length)
             if ($origPath -and $seen.Add($origPath)) { $toCheck.Add($origPath) }
         }
     }
 
     foreach ($menuPath in $toCheck) {
-        $bakPath = "$menuPath.menyoo.bak"
+        $bakPath = "$menuPath.spofy.bak"
         if (Test-Path -LiteralPath $bakPath -PathType Leaf) {
             try {
                 if (Test-Path -LiteralPath $menuPath -PathType Leaf) {
@@ -2132,7 +2134,7 @@ function Find-NonCargoRuntimeCandidates([string]$CargoDir, [int]$Depth = 0) {
         if ($seen.Contains($norm)) { return }
         if ((Test-IsDesktopLauncherRoot $norm $true ($Depth + 1)).IsLauncherRoot) { return }
         $candExes = @(Get-ChildItem -LiteralPath $norm -Filter "*.exe" -File -ErrorAction SilentlyContinue |
-            Where-Object { ($_.Name -notmatch '^(menyoo-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper)') -and ($_.Name -notmatch '(?i)(launcher|launcher-setup|setup|installer[^\\]*)\.exe$') } |
+            Where-Object { ($_.Name -notmatch '^(spofy-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper)') -and ($_.Name -notmatch '(?i)(launcher|launcher-setup|setup|installer[^\\]*)\.exe$') } |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 6)
         $dxExes = @($candExes | Where-Object { Test-ExeImportsDx12 $_.FullName })
@@ -2190,7 +2192,7 @@ function Test-IsDesktopLauncherRoot([string]$Dir, [bool]$SkipCompanionScan = $fa
     $exes = @(Get-ChildItem -LiteralPath $norm -Filter "*.exe" -File -ErrorAction SilentlyContinue)
     $launcherExes = @($exes | Where-Object { $_.Name -match '(?i)(launcher|updater|frontend|manager)[^\\]*\.exe$' })
     $nonWrapExes  = @($exes | Where-Object {
-        ($_.Name -notmatch '^(menyoo-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper)') -and
+        ($_.Name -notmatch '^(spofy-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper)') -and
         ($_.Name -notmatch '(?i)(launcher|launcher-setup|setup|installer[^\\]*)\.exe$')
     })
     $hasDirectAgility = ((Test-Path -LiteralPath (Join-Path $norm "D3D12\D3D12Core.dll") -PathType Leaf) -or
@@ -2227,9 +2229,9 @@ function Test-IsDesktopLauncherRoot([string]$Dir, [bool]$SkipCompanionScan = $fa
 
 function Get-MenyooStuffDirForTarget([string]$RunnerDir, [string]$ProxyRelPath, [bool]$PreferModsStuff = $false) {
     if (-not $RunnerDir) { return "" }
-    $rootStuff = Join-Path $RunnerDir "menyooStuff"
+    $rootStuff = Join-Path $RunnerDir "Spofy"
     if ($ProxyRelPath -like "mods\*") {
-        $modsStuff = Join-Path $RunnerDir "mods\menyooStuff"
+        $modsStuff = Join-Path $RunnerDir "mods\Spofy"
         if (Test-Path -LiteralPath $modsStuff -PathType Container) { return $modsStuff }
         if ($PreferModsStuff) { return $modsStuff }
         if (Test-Path -LiteralPath $rootStuff -PathType Container) { return $rootStuff }
@@ -2265,7 +2267,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         Write-Host "   [!] WRONG FOLDER -- THAT IS THE RAW GAME FILES FOLDER, NOT YOUR LAUNCHER / RUNNER FOLDER!" -ForegroundColor Red
         Write-Host "  ==========================================================================" -ForegroundColor Red
         Write-Host "   Picked folder: $Dir" -ForegroundColor Yellow
-        Write-Host "   Menyoo's dxgi.dll must go into your Windows DX12 runner folder (the folder" -ForegroundColor Yellow
+        Write-Host "   Spofy's dxgi.dll must go into your Windows DX12 runner folder (the folder" -ForegroundColor Yellow
         Write-Host "   with your runner .exe or its \bin\ subfolder), NOT the folder containing" -ForegroundColor Yellow
         Write-Host "   MicrosoftGame.Config / .rpf files." -ForegroundColor Yellow
         Write-Host ""
@@ -2306,7 +2308,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         }
         $ans = (Read-Host $prompt).Trim()
         if ($ans -ieq "Q") {
-            throw "Install cancelled. Re-run Install-Menyoo.cmd and select your Windows DX12 launcher / runner folder (NOT your raw game files folder)."
+            throw "Install cancelled. Re-run Install-Spofy.cmd and select your Windows DX12 launcher / runner folder (NOT your raw game files folder)."
         } elseif ((-not $ans) -and ($runnerCandidates.Count -gt 0)) {
             $Dir = $runnerCandidates[0].Dir
             Write-Host "  [Redirect] Installing into: $Dir" -ForegroundColor Green
@@ -2319,7 +2321,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
                 $rePicked = (Read-Host "  Paste your LAUNCHER / RUNNER folder path (or leave blank to cancel)").Trim()
             }
             if (-not $rePicked) {
-                throw "Install cancelled. Re-run Install-Menyoo.cmd and select your Windows DX12 launcher / runner folder (NOT your raw game files folder)."
+                throw "Install cancelled. Re-run Install-Spofy.cmd and select your Windows DX12 launcher / runner folder (NOT your raw game files folder)."
             }
             $rePicked = $rePicked.Trim().Trim('"')
             if ($rePicked.Length -gt 3) { $rePicked = $rePicked.TrimEnd('\', '/') }
@@ -2360,7 +2362,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
                 Write-Host ""
                 $cargoAns = ("$(Read-Host "  Press Enter for [1], enter [1-$($runtimeCands.Count)], [B]rowse, [H]ere, or [Q]uit")").Trim()
                 if ($cargoAns -ieq "Q") {
-                    throw "Install cancelled. Re-run Install-Menyoo.cmd and select your runner's runtime bins\ or bin\ folder (NOT sources\...\target\release\)."
+                    throw "Install cancelled. Re-run Install-Spofy.cmd and select your runner's runtime bins\ or bin\ folder (NOT sources\...\target\release\)."
                 } elseif (-not $cargoAns) {
                     $Dir = $runtimeCands[0].Dir
                     Write-Host "  [Redirect] Installing into runtime folder: $Dir" -ForegroundColor Green
@@ -2382,7 +2384,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
             } else {
                 $cargoAns = ("$(Read-Host "  Install into this Cargo build directory anyway? [y/N] (pick your launcher's bins\ or bin\ folder instead)")").Trim()
                 if ($cargoAns -ine "Y" -and $cargoAns -ine "YES") {
-                    throw "Install cancelled. Re-run Install-Menyoo.cmd and select your runner's runtime bins\ or bin\ folder (NOT target\release\)."
+                    throw "Install cancelled. Re-run Install-Spofy.cmd and select your runner's runtime bins\ or bin\ folder (NOT target\release\)."
                 }
             }
             $hasMsGameCfg = Test-Path -LiteralPath (Join-Path $Dir "MicrosoftGame.Config")
@@ -2414,19 +2416,19 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         if ($AllowRedirect) {
             if ($launcherInfo.HasModsDir -and $engCands.Count -gt 0) {
                 Write-Host "   Choose a safe install location (dxgi.dll will NOT be placed beside the launcher):" -ForegroundColor Cyan
-                Write-Host "     [1] Install as mods\MenyooDX12.dll + mods\menyooStuff\ (Recommended -- keeps launcher UI untouched)" -ForegroundColor Green
+                Write-Host "     [1] Install as mods\Spofy.dll + mods\Spofy\ (Recommended -- keeps launcher UI untouched)" -ForegroundColor Green
                 for ($i = 0; $i -lt $engCands.Count; $i++) {
                     Write-Host ("     [{0}] Install into engine folder: {1}  ({2})" -f ($i + 2), $engCands[$i].Dir, ($engCands[$i].Exes -join ", ")) -ForegroundColor White
                 }
                 Write-Host "     [B] Browse for your game engine folder" -ForegroundColor Cyan
                 Write-Host "     [Q] Cancel install" -ForegroundColor DarkGray
                 Write-Host ""
-                $lAns = ("$(Read-Host "  Press Enter for [1] mods\MenyooDX12.dll, enter a number, [B]rowse, or [Q]uit")").Trim()
+                $lAns = ("$(Read-Host "  Press Enter for [1] mods\Spofy.dll, enter a number, [B]rowse, or [Q]uit")").Trim()
                 if ($lAns -ieq "Q") {
-                    throw "Install cancelled. Select your engine folder (e.g. engines\...\bin\) or use mods\MenyooDX12.dll."
+                    throw "Install cancelled. Select your engine folder (e.g. engines\...\bin\) or use mods\Spofy.dll."
                 } elseif (-not $lAns -or $lAns -eq "1") {
                     $forceLauncherModsMode = $true
-                    Write-Host "  [Safe Mode] Installing as mods\MenyooDX12.dll + mods\menyooStuff\ so the launcher UI stays untouched." -ForegroundColor Green
+                    Write-Host "  [Safe Mode] Installing as mods\Spofy.dll + mods\Spofy\ so the launcher UI stays untouched." -ForegroundColor Green
                 } elseif (($lAns -match '^\d+$') -and ([int]$lAns -ge 2) -and ([int]$lAns -le ($engCands.Count + 1))) {
                     $Dir = $engCands[[int]$lAns - 2].Dir
                     Write-Host "  [Redirect] Installing into engine folder: $Dir" -ForegroundColor Green
@@ -2440,23 +2442,23 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
                     $Dir = (Resolve-Path -LiteralPath $rePicked).Path
                 } else {
                     $forceLauncherModsMode = $true
-                    Write-Host "  [Safe Mode] Installing as mods\MenyooDX12.dll + mods\menyooStuff\ so the launcher UI stays untouched." -ForegroundColor Green
+                    Write-Host "  [Safe Mode] Installing as mods\Spofy.dll + mods\Spofy\ so the launcher UI stays untouched." -ForegroundColor Green
                 }
             } elseif ($engCands.Count -gt 0) {
                 Write-Host "   Found engine folder(s) inside this launcher:" -ForegroundColor Green
                 for ($i = 0; $i -lt $engCands.Count; $i++) {
                     Write-Host ("     [{0}] {1}  ({2})" -f ($i + 1), $engCands[$i].Dir, ($engCands[$i].Exes -join ", ")) -ForegroundColor Cyan
                 }
-                Write-Host "     [M] Install as mods\MenyooDX12.dll + mods\menyooStuff\ (keeps launcher UI untouched)" -ForegroundColor White
+                Write-Host "     [M] Install as mods\Spofy.dll + mods\Spofy\ (keeps launcher UI untouched)" -ForegroundColor White
                 Write-Host "     [B] Browse for a different folder" -ForegroundColor White
                 Write-Host "     [Q] Cancel install" -ForegroundColor DarkGray
                 Write-Host ""
                 $lAns = ("$(Read-Host "  Press Enter for [1], enter [1-$($engCands.Count)], [M]ods mode, [B]rowse, or [Q]uit")").Trim()
                 if ($lAns -ieq "Q") {
-                    throw "Install cancelled. Select your engine folder (e.g. engines\...\bin\) or use mods\MenyooDX12.dll."
+                    throw "Install cancelled. Select your engine folder (e.g. engines\...\bin\) or use mods\Spofy.dll."
                 } elseif ($lAns -ieq "M") {
                     $forceLauncherModsMode = $true
-                    Write-Host "  [Safe Mode] Installing as mods\MenyooDX12.dll + mods\menyooStuff\ so the launcher UI stays untouched." -ForegroundColor Green
+                    Write-Host "  [Safe Mode] Installing as mods\Spofy.dll + mods\Spofy\ so the launcher UI stays untouched." -ForegroundColor Green
                 } elseif (-not $lAns) {
                     $Dir = $engCands[0].Dir
                     Write-Host "  [Redirect] Installing into engine folder: $Dir" -ForegroundColor Green
@@ -2476,13 +2478,13 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
                     Write-Host "  [Redirect] Installing into engine folder: $Dir" -ForegroundColor Green
                 }
             } else {
-                Write-Host "   Menyoo will install as mods\MenyooDX12.dll + mods\menyooStuff\ so the launcher's" -ForegroundColor Green
+                Write-Host "   Spofy will install as mods\Spofy.dll + mods\Spofy\ so the launcher's" -ForegroundColor Green
                 Write-Host "   own DXGI/UI keeps working." -ForegroundColor Green
-                Write-Host "     [1] Install as mods\MenyooDX12.dll + mods\menyooStuff\ (Recommended)" -ForegroundColor Green
+                Write-Host "     [1] Install as mods\Spofy.dll + mods\Spofy\ (Recommended)" -ForegroundColor Green
                 Write-Host "     [B] Browse for your game engine .exe folder instead" -ForegroundColor Cyan
                 Write-Host "     [Q] Cancel install" -ForegroundColor DarkGray
                 Write-Host ""
-                $lAns = ("$(Read-Host "  Press Enter for [1] mods\MenyooDX12.dll, [B]rowse, or [Q]uit")").Trim()
+                $lAns = ("$(Read-Host "  Press Enter for [1] mods\Spofy.dll, [B]rowse, or [Q]uit")").Trim()
                 if ($lAns -ieq "Q") {
                     throw "Install cancelled."
                 } elseif ($lAns -ieq "B") {
@@ -2495,7 +2497,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
                     $Dir = (Resolve-Path -LiteralPath $rePicked).Path
                 } else {
                     $forceLauncherModsMode = $true
-                    Write-Host "  [Safe Mode] Installing as mods\MenyooDX12.dll + mods\menyooStuff\." -ForegroundColor Green
+                    Write-Host "  [Safe Mode] Installing as mods\Spofy.dll + mods\Spofy\." -ForegroundColor Green
                 }
             }
         } else {
@@ -2503,17 +2505,17 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
             $reqProxy = $ProxyName.Trim().ToLowerInvariant()
             if ($reqProxy -eq "dxgi" -or $reqProxy -eq "version") {
                 $engHint = if ($engCands.Count -gt 0) { " or pass -GameDir `"$($engCands[0].Dir)`"" } else { "" }
-                throw "Refusing to install $reqProxy.dll next to a desktop game launcher in '$Dir' (this can break the launcher UI). Re-run with -ProxyName mods to install into mods\MenyooDX12.dll$engHint."
+                throw "Refusing to install $reqProxy.dll next to a desktop game launcher in '$Dir' (this can break the launcher UI). Re-run with -ProxyName mods to install into mods\Spofy.dll$engHint."
             }
             if ($launcherInfo.HasModsDir -or ($reqProxy -eq "mods")) {
                 $forceLauncherModsMode = $true
-                Write-Host "   [Safe Mode] Targeting mods\MenyooDX12.dll + mods\menyooStuff\ so the launcher's own DXGI/UI keeps working." -ForegroundColor Green
+                Write-Host "   [Safe Mode] Targeting mods\Spofy.dll + mods\Spofy\ so the launcher's own DXGI/UI keeps working." -ForegroundColor Green
             } elseif ($engCands.Count -gt 0) {
                 $Dir = $engCands[0].Dir
                 Write-Host "   [Redirect] Automatically targeting engine folder instead of launcher root: $Dir" -ForegroundColor Green
             } else {
                 $forceLauncherModsMode = $true
-                Write-Host "   [Safe Mode] Targeting mods\MenyooDX12.dll + mods\menyooStuff\ so the launcher's own DXGI/UI keeps working." -ForegroundColor Green
+                Write-Host "   [Safe Mode] Targeting mods\Spofy.dll + mods\Spofy\ so the launcher's own DXGI/UI keeps working." -ForegroundColor Green
             }
         }
         $hasMsGameCfg = Test-Path -LiteralPath (Join-Path $Dir "MicrosoftGame.Config")
@@ -2578,7 +2580,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
     }
 
     if (($hasMsGameCfg -or $hasRpfFiles) -and ($dx12Exes.Count -eq 0) -and (-not $hasD3D12Core)) {
-        throw "WRONG FOLDER -- '$Dir' is the raw game files folder (MicrosoftGame.Config / .rpf detected with no Windows DX12 .exe), NOT your launcher / runner folder! Install Menyoo into your Windows DX12 runner folder (the folder with your runner .exe or its \bin\ subfolder) instead."
+        throw "WRONG FOLDER -- '$Dir' is the raw game files folder (MicrosoftGame.Config / .rpf detected with no Windows DX12 .exe), NOT your launcher / runner folder! Install Spofy into your Windows DX12 runner folder (the folder with your runner .exe or its \bin\ subfolder) instead."
     } elseif ($exes.Count -eq 0) {
         Write-Host ""
         Write-Host "  [!] WARNING: No .exe found in '$Dir'!" -ForegroundColor Yellow
@@ -2604,7 +2606,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         Write-Host ""
         Write-Host "  [!] NOTE: None of the .exe files in '$Dir' statically import d3d12.dll / dxgi.dll." -ForegroundColor Yellow
         Write-Host "      If this is a desktop GUI launcher that spawns a separate engine .exe elsewhere," -ForegroundColor Yellow
-        Write-Host "      install dxgi.dll into that engine .exe folder instead. (Check menyooStuff\menyoo_proxy.log after launch!)" -ForegroundColor Yellow
+        Write-Host "      install dxgi.dll into that engine .exe folder instead. (Check Spofy\spofy_proxy.log after launch!)" -ForegroundColor Yellow
         Write-Host ""
     }
 
@@ -2614,35 +2616,35 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
     $dstDll = Join-Path $Dir "dxgi.dll"
     $verDll = Join-Path $Dir "version.dll"
     $modsDir = Join-Path $Dir "mods"
-    $modsDll = Join-Path $modsDir "MenyooDX12.dll"
+    $modsDll = Join-Path $modsDir "Spofy.dll"
     $chainDll = Join-Path $Dir "dxgi_chain.dll"
     $optiDll = Join-Path $Dir "OptiScaler.dll"
     $origDll = Join-Path $Dir "dxgi_orig.dll"
-    $stuff = Join-Path $Dir "menyooStuff"
-    $marker = Join-Path $stuff ".menyoo_dxgi_installed"
-    $verMarker = Join-Path $stuff ".menyoo_version_installed"
-    $modsMarker = Join-Path $stuff ".menyoo_mods_installed"
-    $thirdPartyChainMark = Join-Path $stuff ".menyoo_chained_from_thirdparty_dxgi"
-    $optiRenamedMark = Join-Path $stuff ".menyoo_renamed_optiscaler_from_dxgi"
+    $stuff = Join-Path $Dir "Spofy"
+    $marker = Join-Path $stuff ".spofy_dxgi_installed"
+    $verMarker = Join-Path $stuff ".spofy_version_installed"
+    $modsMarker = Join-Path $stuff ".spofy_mods_installed"
+    $thirdPartyChainMark = Join-Path $stuff ".spofy_chained_from_thirdparty_dxgi"
+    $optiRenamedMark = Join-Path $stuff ".spofy_renamed_optiscaler_from_dxgi"
 
-    # Determine target proxy filename (`dxgi.dll`, `version.dll`, or `mods\MenyooDX12.dll`).
+    # Determine target proxy filename (`dxgi.dll`, `version.dll`, or `mods\Spofy.dll`).
     $existingProxyRel = Get-InstalledMenyooProxyRelPath $Dir
     if ($forceLauncherModsMode) {
-        $targetProxyRel = if ($existingProxyRel -like "mods\*") { $existingProxyRel } else { "mods\MenyooDX12.dll" }
+        $targetProxyRel = if ($existingProxyRel -like "mods\*") { $existingProxyRel } else { "mods\Spofy.dll" }
     } else {
         $targetProxyRel = switch ($ProxyName.Trim().ToLowerInvariant()) {
             "version" { "version.dll" }
-            "mods"    { "mods\MenyooDX12.dll" }
+            "mods"    { "mods\Spofy.dll" }
             "dxgi"    { "dxgi.dll" }
             default   { if ($existingProxyRel) { $existingProxyRel } else { "dxgi.dll" } }
         }
     }
     $stuff = Get-MenyooStuffDirForTarget $Dir $targetProxyRel $forceLauncherModsMode
-    $marker = Join-Path $stuff ".menyoo_dxgi_installed"
-    $verMarker = Join-Path $stuff ".menyoo_version_installed"
-    $modsMarker = Join-Path $stuff ".menyoo_mods_installed"
-    $thirdPartyChainMark = Join-Path $stuff ".menyoo_chained_from_thirdparty_dxgi"
-    $optiRenamedMark = Join-Path $stuff ".menyoo_renamed_optiscaler_from_dxgi"
+    $marker = Join-Path $stuff ".spofy_dxgi_installed"
+    $verMarker = Join-Path $stuff ".spofy_version_installed"
+    $modsMarker = Join-Path $stuff ".spofy_mods_installed"
+    $thirdPartyChainMark = Join-Path $stuff ".spofy_chained_from_thirdparty_dxgi"
+    $optiRenamedMark = Join-Path $stuff ".spofy_renamed_optiscaler_from_dxgi"
 
     $dstLockedForRead = (Test-Path -LiteralPath $dstDll -PathType Leaf) -and (Test-FileLockedExclusively $dstDll)
     $hasThirdPartyDxgi = (Test-Path -LiteralPath $dstDll -PathType Leaf) -and (-not $dstLockedForRead) -and (-not (Test-IsMenyooProxyDll $dstDll))
@@ -2667,34 +2669,34 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         Write-Host "      other mod menus, and multiplayer loaders keep working automatically." -ForegroundColor Green
         Write-Host ""
         Write-Host "      IMPORTANT: Never rename dxgi.dll to a random DLL name -- Windows checks DLL" -ForegroundColor Yellow
-        Write-Host "      export tables, so random names will NOT load! Always install Menyoo as" -ForegroundColor Yellow
-        Write-Host "      'version.dll' (or 'mods\MenyooDX12.dll' for mods\ / ASI loaders) instead." -ForegroundColor Yellow
+        Write-Host "      export tables, so random names will NOT load! Always install Spofy as" -ForegroundColor Yellow
+        Write-Host "      'version.dll' (or 'mods\Spofy.dll' for mods\ / ASI loaders) instead." -ForegroundColor Yellow
         Write-Host ""
         if (-not $hasThirdPartyVersion) {
-            Write-Host "      Choose how to install Menyoo DX12 alongside ${preKind}:" -ForegroundColor Cyan
+            Write-Host "      Choose how to install Spofy alongside ${preKind}:" -ForegroundColor Cyan
             Write-Host "        [1] Install as version.dll (Recommended -- keeps your existing dxgi.dll mod working automatically!)" -ForegroundColor Green
             Write-Host "        [2] Install as dxgi.dll (preserves OptiScaler as OptiScaler.dll / chains others as dxgi_chain.dll)" -ForegroundColor White
-            Write-Host "        [3] Install as mods\MenyooDX12.dll (keeps dxgi.dll untouched -- for mods\ / ASI loaders)" -ForegroundColor White
+            Write-Host "        [3] Install as mods\Spofy.dll (keeps dxgi.dll untouched -- for mods\ / ASI loaders)" -ForegroundColor White
             Write-Host ""
             $coexAns = (Read-Host "  Press Enter for [1] version.dll, or enter 1, 2, or 3").Trim()
             if (-not $coexAns -or $coexAns -eq "1") {
                 $targetProxyRel = "version.dll"
-                Write-Host "  [Coexistence] Installing Menyoo as 'version.dll' (existing $preKind dxgi.dll left 100% untouched!)." -ForegroundColor Green
+                Write-Host "  [Coexistence] Installing Spofy as 'version.dll' (existing $preKind dxgi.dll left 100% untouched!)." -ForegroundColor Green
             } elseif ($coexAns -eq "3") {
-                $targetProxyRel = "mods\MenyooDX12.dll"
-                Write-Host "  [Coexistence] Installing Menyoo into 'mods\MenyooDX12.dll' (existing $preKind dxgi.dll left 100% untouched!)." -ForegroundColor Green
+                $targetProxyRel = "mods\Spofy.dll"
+                Write-Host "  [Coexistence] Installing Spofy into 'mods\Spofy.dll' (existing $preKind dxgi.dll left 100% untouched!)." -ForegroundColor Green
             } else {
                 $targetProxyRel = "dxgi.dll"
             }
         } else {
             Write-Host "      Note: A third-party 'version.dll' is also present here (will NOT be overwritten)." -ForegroundColor Yellow
             Write-Host "        [1] Install as dxgi.dll (preserves OptiScaler as OptiScaler.dll / chains others as dxgi_chain.dll)" -ForegroundColor Green
-            Write-Host "        [2] Install as mods\MenyooDX12.dll (keeps dxgi.dll and version.dll untouched -- for mods\ / ASI loaders)" -ForegroundColor White
+            Write-Host "        [2] Install as mods\Spofy.dll (keeps dxgi.dll and version.dll untouched -- for mods\ / ASI loaders)" -ForegroundColor White
             Write-Host ""
             $coexAns = (Read-Host "  Press Enter for [1] dxgi.dll, or enter 1 or 2").Trim()
             if ($coexAns -eq "2") {
-                $targetProxyRel = "mods\MenyooDX12.dll"
-                Write-Host "  [Coexistence] Installing Menyoo into 'mods\MenyooDX12.dll' (existing dxgi.dll left 100% untouched!)." -ForegroundColor Green
+                $targetProxyRel = "mods\Spofy.dll"
+                Write-Host "  [Coexistence] Installing Spofy into 'mods\Spofy.dll' (existing dxgi.dll left 100% untouched!)." -ForegroundColor Green
             } else {
                 $targetProxyRel = "dxgi.dll"
             }
@@ -2704,7 +2706,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
 
     if (($targetProxyRel -ieq "version.dll") -and $hasThirdPartyVersion) {
         Write-Host ""
-        Write-Host "  [!] Refusing to overwrite existing third-party '$verDll' (not a Menyoo DX12 proxy DLL)!" -ForegroundColor Red
+        Write-Host "  [!] Refusing to overwrite existing third-party '$verDll' (not a Spofy proxy DLL)!" -ForegroundColor Red
         Write-Host "      Re-run with -ProxyName dxgi or -ProxyName mods instead so your existing version.dll is preserved." -ForegroundColor Yellow
         Write-Host ""
         exit 1
@@ -2716,35 +2718,35 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
     $installedProxyPath = Join-Path $Dir $targetProxyRel
     $srcDll = Resolve-ModeProxyDll $RepoRoot $effectiveMode $bins.Dll $targetProxyRel
     if (-not $srcDll -or -not (Test-Path -LiteralPath $srcDll)) {
-        throw "Could not find Menyoo proxy DLL for mode '$effectiveMode' ($targetProxyRel)."
+        throw "Could not find Spofy proxy DLL for mode '$effectiveMode' ($targetProxyRel)."
     }
 
     if ($targetProxyRel -ieq "dxgi.dll") {
-        # Clean up any accidental self-backup / self-chain of an older Menyoo dxgi.dll from a prior manual install.
+        # Clean up any accidental self-backup / self-chain of an older Spofy dxgi.dll from a prior manual install.
         $bak = "$dstDll.bak"
         if ((Test-Path -LiteralPath $bak) -and (Test-IsMenyooProxyDll $bak)) {
             Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue
-            Write-Host "[Upgrade] Removed stale Menyoo self-backup: $bak" -ForegroundColor Yellow
+            Write-Host "[Upgrade] Removed stale Spofy self-backup: $bak" -ForegroundColor Yellow
         }
         if ((Test-Path -LiteralPath $chainDll) -and (Test-IsMenyooProxyDll $chainDll)) {
             Remove-Item -LiteralPath $chainDll -Force -ErrorAction SilentlyContinue
-            Write-Host "[Upgrade] Removed stale Menyoo self-chain DLL: $chainDll" -ForegroundColor Yellow
+            Write-Host "[Upgrade] Removed stale Spofy self-chain DLL: $chainDll" -ForegroundColor Yellow
         }
         if ((Test-Path -LiteralPath $origDll) -and (Test-IsMenyooProxyDll $origDll)) {
             Remove-Item -LiteralPath $origDll -Force -ErrorAction SilentlyContinue
-            Write-Host "[Upgrade] Removed stale Menyoo self-orig DLL: $origDll" -ForegroundColor Yellow
+            Write-Host "[Upgrade] Removed stale Spofy self-orig DLL: $origDll" -ForegroundColor Yellow
         }
-        # If switching back from a prior Menyoo version.dll or mods\ install, remove ONLY verified Menyoo copies so Menyoo never double-loads.
+        # If switching back from a prior Spofy version.dll or mods\ install, remove ONLY verified Spofy copies so Spofy never double-loads.
         if ((Test-Path -LiteralPath $verDll -PathType Leaf) -and (Test-IsMenyooProxyDll $verDll)) {
             Remove-Item -LiteralPath $verDll -Force -ErrorAction SilentlyContinue
-            Write-Host "[Switch] Removed previous Menyoo version.dll to avoid double-loading." -ForegroundColor Yellow
+            Write-Host "[Switch] Removed previous Spofy version.dll to avoid double-loading." -ForegroundColor Yellow
         }
         if ((Test-Path -LiteralPath $modsDll -PathType Leaf) -and (Test-IsMenyooProxyDll $modsDll)) {
             Remove-Item -LiteralPath $modsDll -Force -ErrorAction SilentlyContinue
-            Write-Host "[Switch] Removed previous Menyoo mods\MenyooDX12.dll to avoid double-loading." -ForegroundColor Yellow
+            Write-Host "[Switch] Removed previous Spofy mods\Spofy.dll to avoid double-loading." -ForegroundColor Yellow
         }
 
-        # Preserve ANY non-Menyoo dxgi.dll safely so users NEVER lose another mod's dxgi.dll:
+        # Preserve ANY non-Spofy dxgi.dll safely so users NEVER lose another mod's dxgi.dll:
         # - OptiScaler MUST be renamed to `OptiScaler.dll` (OptiScaler rejects `dxgi_chain.dll` / `dxgi_optiscaler.dll`!).
         # - ReShade, camera, ultrawide, Special K, and other mods chain cleanly via `dxgi_chain.dll`.
         if ($hasThirdPartyDxgi) {
@@ -2787,7 +2789,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
                 if ($sameAsChain) {
                     $preservedThirdPartyTarget = $chainDll
                 } elseif (Test-Path -LiteralPath $thirdPartyChainMark -PathType Leaf) {
-                    # User upgraded their third-party mod's dxgi.dll after a previous Menyoo install:
+                    # User upgraded their third-party mod's dxgi.dll after a previous Spofy install:
                     # back up the older dxgi_chain.dll and promote the NEW dxgi.dll into dxgi_chain.dll!
                     Copy-Item -LiteralPath $chainDll -Destination "$chainDll.prev.bak" -Force -ErrorAction SilentlyContinue
                     Copy-Item -LiteralPath $dstDll -Destination $chainDll -Force
@@ -2802,20 +2804,20 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
             if ($modKind -eq "OptiScaler") {
                 Write-Host "  [!] OptiScaler DETECTED IN TARGET FOLDER ($modTag)!" -ForegroundColor Yellow
                 Write-Host "      Preserved OptiScaler safely as: OptiScaler.dll (NOT dxgi_chain.dll -- OptiScaler requires OptiScaler.dll!)" -ForegroundColor Green
-                Write-Host "      Menyoo DX12 auto-loads OptiScaler.dll side by side on startup so BOTH run together cleanly," -ForegroundColor Green
-                Write-Host "      and Uninstall-Menyoo.cmd restores OptiScaler.dll back to dxgi.dll automatically." -ForegroundColor Cyan
+                Write-Host "      Spofy auto-loads OptiScaler.dll side by side on startup so BOTH run together cleanly," -ForegroundColor Green
+                Write-Host "      and Uninstall-Spofy.cmd restores OptiScaler.dll back to dxgi.dll automatically." -ForegroundColor Cyan
                 Write-Host "      Tip: For Streamline FG requiring OptiScaler as dxgi.dll, use -ProxyName version (or run interactively)." -ForegroundColor Cyan
             } elseif ($modKind -eq "ReShade") {
                 Write-Host "  [!] ReShade DETECTED IN TARGET FOLDER ($modTag)!" -ForegroundColor Yellow
                 Write-Host "      Preserved ReShade safely as: $(Split-Path -Leaf $preservedThirdPartyTarget) (NOT deleted or overwritten!)" -ForegroundColor Green
-                Write-Host "      Menyoo DX12 will chain-load ReShade automatically on startup so BOTH run together." -ForegroundColor Green
-                Write-Host "      Tip: You can also keep ReShade as dxgi.dll and install Menyoo via -ProxyName version or -ProxyName mods." -ForegroundColor Cyan
+                Write-Host "      Spofy will chain-load ReShade automatically on startup so BOTH run together." -ForegroundColor Green
+                Write-Host "      Tip: You can also keep ReShade as dxgi.dll and install Spofy via -ProxyName version or -ProxyName mods." -ForegroundColor Cyan
             } else {
                 Write-Host "  [!] EXISTING THIRD-PARTY 'dxgi.dll' DETECTED ($modTag)!" -ForegroundColor Yellow
                 Write-Host "      Preserved safely as: $(Split-Path -Leaf $preservedThirdPartyTarget) (NOT deleted or overwritten!)" -ForegroundColor Green
-                Write-Host "      Menyoo DX12 will automatically chain-load it on startup so BOTH mods work together" -ForegroundColor Green
+                Write-Host "      Spofy will automatically chain-load it on startup so BOTH mods work together" -ForegroundColor Green
                 Write-Host "      (e.g. camera / ultrawide / ReShade), and Uninstall restores your original dxgi.dll." -ForegroundColor Cyan
-                Write-Host "      Tip: You can also keep dxgi.dll untouched and install Menyoo via -ProxyName version or -ProxyName mods." -ForegroundColor Cyan
+                Write-Host "      Tip: You can also keep dxgi.dll untouched and install Spofy via -ProxyName version or -ProxyName mods." -ForegroundColor Cyan
             }
             Write-Host ""
         }
@@ -2823,7 +2825,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         Copy-ProxyDllSafe $srcDll $dstDll $Dir
         try { Unblock-File -LiteralPath $dstDll -ErrorAction SilentlyContinue } catch {}
         Stage-StuffDir $stuff
-        Set-Content -LiteralPath $marker -Value "menyoo-dx12-proxy" -Encoding ASCII
+        Set-Content -LiteralPath $marker -Value "spofy-trainer-proxy" -Encoding ASCII
         Remove-Item -LiteralPath $verMarker -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $modsMarker -Force -ErrorAction SilentlyContinue
         if ($preservedOptiScaler) {
@@ -2834,18 +2836,18 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         Repair-LegacyMisnamedOptiScaler $Dir $stuff
         Resolve-ConflictingUltrawideDxgi $Dir $stuff $AllowRedirect $activeThirdPartyHash
     } else {
-        # Coexistence mode (`version.dll` or `mods\MenyooDX12.dll`): leave any third-party dxgi.dll 100% untouched!
+        # Coexistence mode (`version.dll` or `mods\Spofy.dll`): leave any third-party dxgi.dll 100% untouched!
         if ((Test-Path -LiteralPath $dstDll -PathType Leaf) -and (Test-IsMenyooProxyDll $dstDll)) {
             Remove-Item -LiteralPath $dstDll -Force -ErrorAction SilentlyContinue
-            Write-Host "[Switch] Removed previous Menyoo dxgi.dll to avoid double-loading." -ForegroundColor Yellow
+            Write-Host "[Switch] Removed previous Spofy dxgi.dll to avoid double-loading." -ForegroundColor Yellow
         }
         if (($targetProxyRel -ieq "version.dll") -and (Test-Path -LiteralPath $modsDll -PathType Leaf) -and (Test-IsMenyooProxyDll $modsDll)) {
             Remove-Item -LiteralPath $modsDll -Force -ErrorAction SilentlyContinue
-            Write-Host "[Switch] Removed previous Menyoo mods\MenyooDX12.dll to avoid double-loading." -ForegroundColor Yellow
+            Write-Host "[Switch] Removed previous Spofy mods\Spofy.dll to avoid double-loading." -ForegroundColor Yellow
         }
         if (($targetProxyRel -like "mods\*") -and (Test-Path -LiteralPath $verDll -PathType Leaf) -and (Test-IsMenyooProxyDll $verDll)) {
             Remove-Item -LiteralPath $verDll -Force -ErrorAction SilentlyContinue
-            Write-Host "[Switch] Removed previous Menyoo version.dll to avoid double-loading." -ForegroundColor Yellow
+            Write-Host "[Switch] Removed previous Spofy version.dll to avoid double-loading." -ForegroundColor Yellow
         }
 
         $proxyParent = Split-Path -Parent $installedProxyPath
@@ -2857,7 +2859,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         Stage-StuffDir $stuff
         Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
         if ($targetProxyRel -ieq "version.dll") {
-            Set-Content -LiteralPath $verMarker -Value "menyoo-dx12-version-proxy" -Encoding ASCII
+            Set-Content -LiteralPath $verMarker -Value "spofy-trainer-version-proxy" -Encoding ASCII
             Remove-Item -LiteralPath $modsMarker -Force -ErrorAction SilentlyContinue
         } else {
             Set-Content -LiteralPath $modsMarker -Value $targetProxyRel -Encoding ASCII
@@ -2891,11 +2893,11 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
 
     # Optional Chaos & Fun Pack addon (strictly OFF by default; never installed in zero-cheats Online mode).
     $chaosInstalled = $false
-    $existingChaosDst = Join-Path $stuff "plugins\menyoo_chaos_pack.dll"
+    $existingChaosDst = Join-Path $stuff "plugins\spofy_chaos_pack.dll"
     if ($effectiveMode -eq "online") {
         if (Test-Path -LiteralPath $existingChaosDst -PathType Leaf) {
             Remove-Item -LiteralPath $existingChaosDst -Force -ErrorAction SilentlyContinue
-            Write-Host "[Addon] Removed menyoo_chaos_pack.dll (Online mode is zero-cheats)." -ForegroundColor Yellow
+            Write-Host "[Addon] Removed spofy_chaos_pack.dll (Online mode is zero-cheats)." -ForegroundColor Yellow
         }
     } else {
         $chaosSrc = Get-ChaosPackSourceDll $RepoRoot
@@ -2922,20 +2924,20 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
             }
         }
     } catch {}
-    $updaterCmd = Join-Path $Dir "Update-Menyoo.cmd"
+    $updaterCmd = Join-Path $Dir "Update-Spofy.cmd"
     Write-UpdateMenyooCmd $updaterCmd
 
     $fwStatus = Ensure-CoopLanFirewallForInstall $effectiveMode $AllowRedirect
 
-    $uninst = Join-Path $Dir "Uninstall-Menyoo.cmd"
+    $uninst = Join-Path $Dir "Uninstall-Spofy.cmd"
     Write-UninstallMenyooCmd $uninst
 
     Write-Host ""
-    Write-Host "  Installed Menyoo DX12 successfully!" -ForegroundColor Cyan
+    Write-Host "  Installed Spofy successfully!" -ForegroundColor Cyan
     Write-Host "  Game / Runner folder : $Dir" -ForegroundColor White
     Write-Host "  Proxy DLL            : $installedProxyPath" -ForegroundColor White
     Write-Host "  Config & Previews    : $stuff" -ForegroundColor White
-    Write-Host "  Log (after launch)   : $stuff\menyoo_proxy.log" -ForegroundColor White
+    Write-Host "  Log (after launch)   : $stuff\spofy_proxy.log" -ForegroundColor White
     if (($targetProxyRel -ne "dxgi.dll") -and $hasThirdPartyDxgi) {
         Write-Host "  Coexisting dxgi.dll  : $dstDll (left 100% untouched!)" -ForegroundColor Green
     } elseif (Test-Path -LiteralPath (Join-Path $Dir "dxgi_chain.dll") -PathType Leaf) {
@@ -2959,7 +2961,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
         Write-Host "  LAN Firewall Rule    : $COOP_FW_RULE_NAME (UDP $COOP_FW_UDP_PORTS; Private/Domain -- OK)" -ForegroundColor Green
     }
     if ($chaosInstalled) {
-        Write-Host "  Optional Addon       : Chaos & Fun Pack (menyooStuff\plugins\menyoo_chaos_pack.dll)" -ForegroundColor Cyan
+        Write-Host "  Optional Addon       : Chaos & Fun Pack (Spofy\plugins\spofy_chaos_pack.dll)" -ForegroundColor Cyan
     }
     Write-Host "  Updater              : $updaterCmd" -ForegroundColor DarkGray
     Write-Host "  Uninstaller          : $uninst" -ForegroundColor DarkGray
@@ -2972,7 +2974,7 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false, [st
 
 function Get-InstallRegistryPath {
     if (-not $env:LOCALAPPDATA) { return "" }
-    return Join-Path $env:LOCALAPPDATA "MenyooDX12\installed_dirs.txt"
+    return Join-Path $env:LOCALAPPDATA "Spofy\installed_dirs.txt"
 }
 
 function Register-InstalledMenyooDir([string]$Dir) {
@@ -3019,7 +3021,7 @@ function Unregister-InstalledMenyooDir([string]$Dir) {
 
 function Get-InstalledMenyooProxyRelPath([string]$RunnerDir) {
     if (-not $RunnerDir -or (-not (Test-Path -LiteralPath $RunnerDir -PathType Container))) { return "" }
-    foreach ($pfRel in @("mods\menyooStuff\install_proxy.txt", "menyooStuff\install_proxy.txt")) {
+    foreach ($pfRel in @("mods\Spofy\install_proxy.txt", "Spofy\install_proxy.txt")) {
         $pf = Join-Path $RunnerDir $pfRel
         if (Test-Path -LiteralPath $pf -PathType Leaf) {
             try {
@@ -3029,7 +3031,7 @@ function Get-InstalledMenyooProxyRelPath([string]$RunnerDir) {
                     if ((-not (Test-Path -LiteralPath $vp -PathType Leaf)) -or (Test-FileLockedExclusively $vp) -or (Test-IsMenyooProxyDll $vp)) {
                         return "version.dll"
                     }
-                } elseif ($raw -ieq "mods\MenyooDX12.dll" -or $raw -ieq "mods\menyoo.dll") {
+                } elseif ($raw -ieq "mods\Spofy.dll" -or $raw -ieq "mods\menyoo.dll") {
                     return $raw
                 } elseif ($raw -ieq "dxgi.dll") {
                     return "dxgi.dll"
@@ -3037,17 +3039,17 @@ function Get-InstalledMenyooProxyRelPath([string]$RunnerDir) {
             } catch {}
         }
     }
-    foreach ($mmRel in @("mods\menyooStuff\.menyoo_mods_installed", "menyooStuff\.menyoo_mods_installed")) {
+    foreach ($mmRel in @("mods\Spofy\.spofy_mods_installed", "Spofy\.spofy_mods_installed")) {
         $mm = Join-Path $RunnerDir $mmRel
         if (Test-Path -LiteralPath $mm -PathType Leaf) {
             try {
                 $mval = (Get-Content -LiteralPath $mm -Raw -ErrorAction Stop).Trim()
                 if ($mval -like "mods\*") { return $mval }
             } catch {}
-            return "mods\MenyooDX12.dll"
+            return "mods\Spofy.dll"
         }
     }
-    foreach ($mRel in @("mods\MenyooDX12.dll", "mods\menyoo.dll")) {
+    foreach ($mRel in @("mods\Spofy.dll", "mods\menyoo.dll")) {
         $mp = Join-Path $RunnerDir $mRel
         if ((Test-Path -LiteralPath $mp -PathType Leaf) -and (Test-IsMenyooProxyDll $mp)) { return $mRel }
     }
@@ -3073,7 +3075,7 @@ function Backup-MenyooUserData([string]$TargetDir, [string]$StuffDir) {
         return [PSCustomObject]@{ Ok = $true; BackupDir = ""; ItemCount = 0 }
     }
     $userDirs  = @("Vehicles", "Outfits", "Loadouts", "Spooner", "Maps")
-    $userFiles = @("menyooConfig.ini", "Favourites.ini", "MenuFavourites.tsv", "teleports.json", "saved_outfits.json", "keybinds.ini", "startup_preset.ini")
+    $userFiles = @("spofyConfig.ini", "Favourites.ini", "MenuFavourites.tsv", "teleports.json", "saved_outfits.json", "keybinds.ini", "startup_preset.ini")
     $bundledScriptNames = @("README.txt", "demo_stunt_boost.ms")
 
     $toCopyDirs = New-Object System.Collections.Generic.List[string]
@@ -3081,7 +3083,7 @@ function Backup-MenyooUserData([string]$TargetDir, [string]$StuffDir) {
         $srcD = Join-Path $StuffDir $dName
         if (Test-Path -LiteralPath $srcD -PathType Container) {
             $realFiles = @(Get-ChildItem -LiteralPath $srcD -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
-                ($_.Name -notlike '.menyoo_*') -and ($_.Name -notlike '*.log')
+                ($_.Name -notlike '.spofy_*') -and ($_.Name -notlike '*.log')
             })
             if ($realFiles.Count -gt 0) { $toCopyDirs.Add($dName) }
         }
@@ -3090,14 +3092,14 @@ function Backup-MenyooUserData([string]$TargetDir, [string]$StuffDir) {
     $scriptsDir = Join-Path $StuffDir "scripts"
     if (Test-Path -LiteralPath $scriptsDir -PathType Container) {
         $userScriptFiles = @(Get-ChildItem -LiteralPath $scriptsDir -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
-            ($_.Name -notlike '.menyoo_*') -and ($_.Name -notlike '*.log') -and ($bundledScriptNames -notcontains $_.Name)
+            ($_.Name -notlike '.spofy_*') -and ($_.Name -notlike '*.log') -and ($bundledScriptNames -notcontains $_.Name)
         })
     }
     $userHeaderFiles = @()
     $headersDir = Join-Path $StuffDir "Headers"
     if (Test-Path -LiteralPath $headersDir -PathType Container) {
         $userHeaderFiles = @(Get-ChildItem -LiteralPath $headersDir -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
-            ($_.Name -notlike '.menyoo_*') -and ($_.Name -notlike '*.log') -and ($_.Name -ine 'README.txt')
+            ($_.Name -notlike '.spofy_*') -and ($_.Name -notlike '*.log') -and ($_.Name -ine 'README.txt')
         })
     }
     $toCopyFiles = New-Object System.Collections.Generic.List[string]
@@ -3111,11 +3113,11 @@ function Backup-MenyooUserData([string]$TargetDir, [string]$StuffDir) {
     }
 
     $stamp = (Get-Date).ToString("yyyyMMdd-HHmmss")
-    $backupDir = Join-Path $TargetDir ("Menyoo-Backup-$stamp")
+    $backupDir = Join-Path $TargetDir ("Spofy-Backup-$stamp")
     $suffix = 0
     while (Test-Path -LiteralPath $backupDir) {
         $suffix++
-        $backupDir = Join-Path $TargetDir ("Menyoo-Backup-${stamp}_$suffix")
+        $backupDir = Join-Path $TargetDir ("Spofy-Backup-${stamp}_$suffix")
     }
 
     $copiedCount = 0
@@ -3124,7 +3126,7 @@ function Backup-MenyooUserData([string]$TargetDir, [string]$StuffDir) {
         foreach ($dName in $toCopyDirs) {
             $srcRoot = (Resolve-Path -LiteralPath (Join-Path $StuffDir $dName)).Path.TrimEnd('\', '/')
             foreach ($f in @(Get-ChildItem -LiteralPath $srcRoot -Recurse -File -Force -ErrorAction Stop | Where-Object {
-                ($_.Name -notlike '.menyoo_*') -and ($_.Name -notlike '*.log')
+                ($_.Name -notlike '.spofy_*') -and ($_.Name -notlike '*.log')
             })) {
                 $rel = $f.FullName.Substring($srcRoot.Length).TrimStart('\', '/')
                 $dstFile = Join-Path (Join-Path $backupDir $dName) $rel
@@ -3169,7 +3171,7 @@ function Backup-MenyooUserData([string]$TargetDir, [string]$StuffDir) {
         Write-Host "[Backup] Backed up $copiedCount user data file(s) to: $backupDir" -ForegroundColor Cyan
         return [PSCustomObject]@{ Ok = $true; BackupDir = $backupDir; ItemCount = $copiedCount }
     } catch {
-        Write-Host "[Backup] WARNING: Could not finish backing up user data ($($_.Exception.Message)) -- keeping menyooStuff intact so your saves are not lost!" -ForegroundColor Red
+        Write-Host "[Backup] WARNING: Could not finish backing up user data ($($_.Exception.Message)) -- keeping Spofy intact so your saves are not lost!" -ForegroundColor Red
         return [PSCustomObject]@{ Ok = $false; BackupDir = $backupDir; ItemCount = $copiedCount }
     }
 }
@@ -3178,24 +3180,24 @@ function Write-UninstallMenyooCmd([string]$DstPath) {
     if (-not $DstPath) { return }
     $cmdBody = @'
 @echo off
-title Menyoo DX12 - Uninstaller
-echo Removing Menyoo DX12 (proxy DLL, menyooStuff, Update-Menyoo.cmd, Uninstall-Menyoo.cmd)...
+title Spofy - Uninstaller
+echo Removing Spofy (proxy DLL, Spofy, Update-Spofy.cmd, Uninstall-Spofy.cmd)...
 set "MENYOO_UNINST_DIR=%~dp0"
-powershell -NoProfile -Command "$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};function IsM([string]$p){try{$fi=Get-Item -LiteralPath $p -ErrorAction Stop;if($fi.Length -lt 16 -or $fi.Length -gt 32MB){return $false};try{$vi=$fi.VersionInfo;if($vi -and (($vi.ProductName -match '(?i)Menyoo\s*DX12') -or ($vi.InternalName -ieq 'menyoo_dx12_proxy') -or ($vi.FileDescription -match '(?i)Menyoo\s*DX12'))){return $true}}catch{};$fs=[IO.File]::Open($p,'Open','Read',[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete);try{$b=New-Object byte[] $fs.Length;$n=$fs.Read($b,0,$b.Length)}finally{$fs.Dispose()};$a=[Text.Encoding]::ASCII.GetString($b,0,$n);if($a.IndexOf('MenyooDX12ProxyMarker') -ge 0 -or $a.IndexOf('menyoo_proxy.log') -ge 0 -or $a.IndexOf('menyoo_dx12_proxy') -ge 0){return $true};$el=($n -band -2);if($el -ge 22){$u=[Text.Encoding]::Unicode.GetString($b,0,$el);if($u.IndexOf('Menyoo DX12') -ge 0 -or $u.IndexOf('menyoo_dx12_proxy') -ge 0){return $true}}}catch{};return $false};$cands=New-Object System.Collections.Generic.List[string];foreach($r in @('dxgi.dll','version.dll','dxgi_chain.dll','dinput8.dll','winmm.dll','dxgi-original.dll','mods\MenyooDX12.dll','mods\menyoo.dll','plugins\dxgi.dll','plugins\MenyooDX12.dll')){$p=Join-Path $d $r;if(Test-Path -LiteralPath $p -PathType Leaf){$cands.Add($p)}};foreach($sub in @('mods','plugins')){$md=Join-Path $d $sub;if(Test-Path -LiteralPath $md -PathType Container){foreach($mf in @(Get-ChildItem -LiteralPath $md -File -ErrorAction SilentlyContinue|Where-Object{$_.Extension -ieq '.dll' -or $_.Extension -ieq '.asi'})){if(-not $cands.Contains($mf.FullName)){$cands.Add($mf.FullName)}}}};foreach($p in $cands){if(IsM $p){try{Remove-Item -LiteralPath $p -Force;Write-Host ('Removed Menyoo '+$p.Substring($d.Length).TrimStart('\','/'))}catch{Write-Host ('Could not remove '+$p+': '+$_.Exception.Message)}}elseif($p -match '(?i)\\(dxgi|version)\.dll$'){Write-Host ('Skipped '+[IO.Path]::GetFileName($p)+' - non-Menyoo file left untouched.')}}"
+powershell -NoProfile -Command "$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};function IsM([string]$p){try{$fi=Get-Item -LiteralPath $p -ErrorAction Stop;if($fi.Length -lt 16 -or $fi.Length -gt 32MB){return $false};try{$vi=$fi.VersionInfo;if($vi -and (($vi.ProductName -match '(?i)Spofy DirectX 12 Overlay') -or ($vi.InternalName -ieq 'spofy_trainer_proxy') -or ($vi.FileDescription -match '(?i)Spofy DirectX 12 Overlay'))){return $true}}catch{};$fs=[IO.File]::Open($p,'Open','Read',[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete);try{$b=New-Object byte[] $fs.Length;$n=$fs.Read($b,0,$b.Length)}finally{$fs.Dispose()};$a=[Text.Encoding]::ASCII.GetString($b,0,$n);if($a.IndexOf('SpofyProxyMarker') -ge 0 -or $a.IndexOf('spofy_proxy.log') -ge 0 -or $a.IndexOf('spofy_trainer_proxy') -ge 0){return $true};$el=($n -band -2);if($el -ge 22){$u=[Text.Encoding]::Unicode.GetString($b,0,$el);if($u.IndexOf('Spofy DirectX 12 Overlay') -ge 0 -or $u.IndexOf('spofy_trainer_proxy') -ge 0){return $true}}}catch{};return $false};$cands=New-Object System.Collections.Generic.List[string];foreach($r in @('dxgi.dll','version.dll','dxgi_chain.dll','dinput8.dll','winmm.dll','dxgi-original.dll','mods\Spofy.dll','mods\menyoo.dll','plugins\dxgi.dll','plugins\Spofy.dll')){$p=Join-Path $d $r;if(Test-Path -LiteralPath $p -PathType Leaf){$cands.Add($p)}};foreach($sub in @('mods','plugins')){$md=Join-Path $d $sub;if(Test-Path -LiteralPath $md -PathType Container){foreach($mf in @(Get-ChildItem -LiteralPath $md -File -ErrorAction SilentlyContinue|Where-Object{$_.Extension -ieq '.dll' -or $_.Extension -ieq '.asi'})){if(-not $cands.Contains($mf.FullName)){$cands.Add($mf.FullName)}}}};foreach($p in $cands){if(IsM $p){try{Remove-Item -LiteralPath $p -Force;Write-Host ('Removed Spofy '+$p.Substring($d.Length).TrimStart('\','/'))}catch{Write-Host ('Could not remove '+$p+': '+$_.Exception.Message)}}elseif($p -match '(?i)\\(dxgi|version)\.dll$'){Write-Host ('Skipped '+[IO.Path]::GetFileName($p)+' - non-Spofy file left untouched.')}}"
 if exist "%~dp0dxgi.dll.old.*" del /f /q "%~dp0dxgi.dll.old.*" >nul 2>&1
 if exist "%~dp0version.dll.old.*" del /f /q "%~dp0version.dll.old.*" >nul 2>&1
 if exist "%~dp0dinput8.dll.old.*" del /f /q "%~dp0dinput8.dll.old.*" >nul 2>&1
 if exist "%~dp0winmm.dll.old.*" del /f /q "%~dp0winmm.dll.old.*" >nul 2>&1
-if exist "%~dp0mods\MenyooDX12.dll.old.*" del /f /q "%~dp0mods\MenyooDX12.dll.old.*" >nul 2>&1
+if exist "%~dp0mods\Spofy.dll.old.*" del /f /q "%~dp0mods\Spofy.dll.old.*" >nul 2>&1
 if exist "%~dp0mods\menyoo.dll.old.*" del /f /q "%~dp0mods\menyoo.dll.old.*" >nul 2>&1
-if exist "%~dp0Update-Menyoo.cmd" del /f /q "%~dp0Update-Menyoo.cmd"
-if exist "%~dp0menyooStuff\.menyoo_renamed_optiscaler_from_dxgi" (
+if exist "%~dp0Update-Spofy.cmd" del /f /q "%~dp0Update-Spofy.cmd"
+if exist "%~dp0Spofy\.spofy_renamed_optiscaler_from_dxgi" (
     if exist "%~dp0OptiScaler.dll" if not exist "%~dp0dxgi.dll" (
         ren "%~dp0OptiScaler.dll" "dxgi.dll"
         echo Restored OptiScaler from OptiScaler.dll back to dxgi.dll.
     )
 )
-if exist "%~dp0menyooStuff\.menyoo_chained_from_thirdparty_dxgi" (
+if exist "%~dp0Spofy\.spofy_chained_from_thirdparty_dxgi" (
     if exist "%~dp0dxgi_chain.dll" if not exist "%~dp0dxgi.dll" (
         ren "%~dp0dxgi_chain.dll" "dxgi.dll"
         echo Restored previous third-party dxgi.dll from dxgi_chain.dll.
@@ -3205,15 +3207,15 @@ if exist "%~dp0dxgi.dll.bak" if not exist "%~dp0dxgi.dll" (
     ren "%~dp0dxgi.dll.bak" "dxgi.dll"
     echo Restored previous dxgi.dll from backup.
 )
-if exist "%~dp0dxgi.dll.menyoo_backup" if not exist "%~dp0dxgi.dll" (
-    ren "%~dp0dxgi.dll.menyoo_backup" "dxgi.dll"
-    echo Restored previous dxgi.dll from .menyoo_backup.
+if exist "%~dp0dxgi.dll.spofy_backup" if not exist "%~dp0dxgi.dll" (
+    ren "%~dp0dxgi.dll.spofy_backup" "dxgi.dll"
+    echo Restored previous dxgi.dll from .spofy_backup.
 )
-if exist "%~dp0version.dll.menyoo_backup" if not exist "%~dp0version.dll" (
-    ren "%~dp0version.dll.menyoo_backup" "version.dll"
-    echo Restored previous version.dll from .menyoo_backup.
+if exist "%~dp0version.dll.spofy_backup" if not exist "%~dp0version.dll" (
+    ren "%~dp0version.dll.spofy_backup" "version.dll"
+    echo Restored previous version.dll from .spofy_backup.
 )
-if exist "%~dp0menyooStuff\.menyoo_chained_from_ultrawide" (
+if exist "%~dp0Spofy\.spofy_chained_from_ultrawide" (
     if exist "%~dp0dxgi_chain.dll" if not exist "%~dp0ultrawide\dxgi.dll" (
         if not exist "%~dp0ultrawide" mkdir "%~dp0ultrawide"
         move /y "%~dp0dxgi_chain.dll" "%~dp0ultrawide\dxgi.dll" >nul
@@ -3224,15 +3226,15 @@ if exist "%~dp0ultrawide\dxgi.dll.disabled" if not exist "%~dp0ultrawide\dxgi.dl
     ren "%~dp0ultrawide\dxgi.dll.disabled" "dxgi.dll"
     echo Restored ultrawide\dxgi.dll from disabled state.
 )
-if exist "%~dp0menyooStuff\.menyoo_patched_menu_ps1" (
-    for /f "usebackq delims=" %%P in ("%~dp0menyooStuff\.menyoo_patched_menu_ps1") do (
-        if exist "%%~fP.menyoo.bak" (
-            move /y "%%~fP.menyoo.bak" "%%~fP" >nul
+if exist "%~dp0Spofy\.spofy_patched_menu_ps1" (
+    for /f "usebackq delims=" %%P in ("%~dp0Spofy\.spofy_patched_menu_ps1") do (
+        if exist "%%~fP.spofy.bak" (
+            move /y "%%~fP.spofy.bak" "%%~fP" >nul
             echo Restored original %%~nxP from backup.
         )
     )
 )
-for %%B in ("%~dp0*.ps1.menyoo.bak") do (
+for %%B in ("%~dp0*.ps1.spofy.bak") do (
     if exist "%%~fB" (
         for %%M in ("%%~dpnB") do (
             move /y "%%~fB" "%%~dpnM" >nul
@@ -3240,39 +3242,39 @@ for %%B in ("%~dp0*.ps1.menyoo.bak") do (
         )
     )
 )
-if exist "%~dp0menyooStuff" (
+if exist "%~dp0Spofy" (
     set "MENYOO_UNINST_DIR=%~dp0"
-    powershell -NoProfile -Command "$ErrorActionPreference='Stop';try{$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};$s=Join-Path $d 'menyooStuff';$dirs=@('Vehicles','Outfits','Loadouts','Spooner','Maps');$files=@('menyooConfig.ini','Favourites.ini','MenuFavourites.tsv','teleports.json','saved_outfits.json','keybinds.ini','startup_preset.ini');$skipScr=@('README.txt','demo_stunt_boost.ms');$cDirs=@($dirs|Where-Object{$p=Join-Path $s $_;(Test-Path -LiteralPath $p -PathType Container)-and(@(Get-ChildItem -LiteralPath $p -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log'}).Count -gt 0)});$scrDir=Join-Path $s 'scripts';$cScr=if(Test-Path -LiteralPath $scrDir -PathType Container){@(Get-ChildItem -LiteralPath $scrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log' -and $skipScr -notcontains $_.Name})}else{@()};$hdrDir=Join-Path $s 'Headers';$cHdr=if(Test-Path -LiteralPath $hdrDir -PathType Container){@(Get-ChildItem -LiteralPath $hdrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log' -and $_.Name -ine 'README.txt'})}else{@()};$cFiles=@($files|Where-Object{Test-Path -LiteralPath (Join-Path $s $_) -PathType Leaf});if($cDirs.Count -eq 0 -and $cScr.Count -eq 0 -and $cHdr.Count -eq 0 -and $cFiles.Count -eq 0){exit 0};$ts=(Get-Date).ToString('yyyyMMdd-HHmmss');$bk=Join-Path $d ('Menyoo-Backup-'+$ts);$n=0;while(Test-Path -LiteralPath $bk){$n++;$bk=Join-Path $d ('Menyoo-Backup-'+$ts+'_'+$n)};New-Item -ItemType Directory -Path $bk -Force|Out-Null;$cnt=0;foreach($dn in $cDirs){$sr=(Resolve-Path -LiteralPath (Join-Path $s $dn)).Path.TrimEnd('\','/');foreach($f in @(Get-ChildItem -LiteralPath $sr -Recurse -File -Force|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log'})){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk $dn) $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cScr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $scrDir).Path.TrimEnd('\','/');foreach($f in $cScr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'scripts') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cHdr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $hdrDir).Path.TrimEnd('\','/');foreach($f in $cHdr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'Headers') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};foreach($fn in $cFiles){Copy-Item -LiteralPath (Join-Path $s $fn) -Destination (Join-Path $bk $fn) -Force;$cnt++};Write-Host ('[Backup] Saved '+$cnt+' user file(s) to: '+$bk);exit 0}catch{Write-Host ('[Backup] WARNING: Backup failed - keeping menyooStuff intact: '+$_.Exception.Message);exit 1}"
+    powershell -NoProfile -Command "$ErrorActionPreference='Stop';try{$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};$s=Join-Path $d 'Spofy';$dirs=@('Vehicles','Outfits','Loadouts','Spooner','Maps');$files=@('spofyConfig.ini','Favourites.ini','MenuFavourites.tsv','teleports.json','saved_outfits.json','keybinds.ini','startup_preset.ini');$skipScr=@('README.txt','demo_stunt_boost.ms');$cDirs=@($dirs|Where-Object{$p=Join-Path $s $_;(Test-Path -LiteralPath $p -PathType Container)-and(@(Get-ChildItem -LiteralPath $p -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log'}).Count -gt 0)});$scrDir=Join-Path $s 'scripts';$cScr=if(Test-Path -LiteralPath $scrDir -PathType Container){@(Get-ChildItem -LiteralPath $scrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log' -and $skipScr -notcontains $_.Name})}else{@()};$hdrDir=Join-Path $s 'Headers';$cHdr=if(Test-Path -LiteralPath $hdrDir -PathType Container){@(Get-ChildItem -LiteralPath $hdrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log' -and $_.Name -ine 'README.txt'})}else{@()};$cFiles=@($files|Where-Object{Test-Path -LiteralPath (Join-Path $s $_) -PathType Leaf});if($cDirs.Count -eq 0 -and $cScr.Count -eq 0 -and $cHdr.Count -eq 0 -and $cFiles.Count -eq 0){exit 0};$ts=(Get-Date).ToString('yyyyMMdd-HHmmss');$bk=Join-Path $d ('Spofy-Backup-'+$ts);$n=0;while(Test-Path -LiteralPath $bk){$n++;$bk=Join-Path $d ('Spofy-Backup-'+$ts+'_'+$n)};New-Item -ItemType Directory -Path $bk -Force|Out-Null;$cnt=0;foreach($dn in $cDirs){$sr=(Resolve-Path -LiteralPath (Join-Path $s $dn)).Path.TrimEnd('\','/');foreach($f in @(Get-ChildItem -LiteralPath $sr -Recurse -File -Force|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log'})){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk $dn) $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cScr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $scrDir).Path.TrimEnd('\','/');foreach($f in $cScr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'scripts') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cHdr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $hdrDir).Path.TrimEnd('\','/');foreach($f in $cHdr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'Headers') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};foreach($fn in $cFiles){Copy-Item -LiteralPath (Join-Path $s $fn) -Destination (Join-Path $bk $fn) -Force;$cnt++};Write-Host ('[Backup] Saved '+$cnt+' user file(s) to: '+$bk);exit 0}catch{Write-Host ('[Backup] WARNING: Backup failed - keeping Spofy intact: '+$_.Exception.Message);exit 1}"
     if not errorlevel 1 (
-        rmdir /s /q "%~dp0menyooStuff"
+        rmdir /s /q "%~dp0Spofy"
     ) else (
-        echo Skipped removing menyooStuff because user-data backup failed.
+        echo Skipped removing Spofy because user-data backup failed.
     )
 )
-if exist "%~dp0mods\menyooStuff" (
+if exist "%~dp0mods\Spofy" (
     set "MENYOO_UNINST_DIR=%~dp0"
-    powershell -NoProfile -Command "$ErrorActionPreference='Stop';try{$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};$s=Join-Path $d 'mods\menyooStuff';$dirs=@('Vehicles','Outfits','Loadouts','Spooner','Maps');$files=@('menyooConfig.ini','Favourites.ini','MenuFavourites.tsv','teleports.json','saved_outfits.json','keybinds.ini','startup_preset.ini');$skipScr=@('README.txt','demo_stunt_boost.ms');$cDirs=@($dirs|Where-Object{$p=Join-Path $s $_;(Test-Path -LiteralPath $p -PathType Container)-and(@(Get-ChildItem -LiteralPath $p -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log'}).Count -gt 0)});$scrDir=Join-Path $s 'scripts';$cScr=if(Test-Path -LiteralPath $scrDir -PathType Container){@(Get-ChildItem -LiteralPath $scrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log' -and $skipScr -notcontains $_.Name})}else{@()};$hdrDir=Join-Path $s 'Headers';$cHdr=if(Test-Path -LiteralPath $hdrDir -PathType Container){@(Get-ChildItem -LiteralPath $hdrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log' -and $_.Name -ine 'README.txt'})}else{@()};$cFiles=@($files|Where-Object{Test-Path -LiteralPath (Join-Path $s $_) -PathType Leaf});if($cDirs.Count -eq 0 -and $cScr.Count -eq 0 -and $cHdr.Count -eq 0 -and $cFiles.Count -eq 0){exit 0};$ts=(Get-Date).ToString('yyyyMMdd-HHmmss');$bk=Join-Path $d ('Menyoo-Backup-'+$ts);$n=0;while(Test-Path -LiteralPath $bk){$n++;$bk=Join-Path $d ('Menyoo-Backup-'+$ts+'_'+$n)};New-Item -ItemType Directory -Path $bk -Force|Out-Null;$cnt=0;foreach($dn in $cDirs){$sr=(Resolve-Path -LiteralPath (Join-Path $s $dn)).Path.TrimEnd('\','/');foreach($f in @(Get-ChildItem -LiteralPath $sr -Recurse -File -Force|Where-Object{$_.Name -notlike '.menyoo_*' -and $_.Name -notlike '*.log'})){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk $dn) $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cScr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $scrDir).Path.TrimEnd('\','/');foreach($f in $cScr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'scripts') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cHdr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $hdrDir).Path.TrimEnd('\','/');foreach($f in $cHdr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'Headers') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};foreach($fn in $cFiles){Copy-Item -LiteralPath (Join-Path $s $fn) -Destination (Join-Path $bk $fn) -Force;$cnt++};Write-Host ('[Backup] Saved '+$cnt+' user file(s) to: '+$bk);exit 0}catch{Write-Host ('[Backup] WARNING: Backup failed - keeping mods\menyooStuff intact: '+$_.Exception.Message);exit 1}"
+    powershell -NoProfile -Command "$ErrorActionPreference='Stop';try{$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};$s=Join-Path $d 'mods\Spofy';$dirs=@('Vehicles','Outfits','Loadouts','Spooner','Maps');$files=@('spofyConfig.ini','Favourites.ini','MenuFavourites.tsv','teleports.json','saved_outfits.json','keybinds.ini','startup_preset.ini');$skipScr=@('README.txt','demo_stunt_boost.ms');$cDirs=@($dirs|Where-Object{$p=Join-Path $s $_;(Test-Path -LiteralPath $p -PathType Container)-and(@(Get-ChildItem -LiteralPath $p -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log'}).Count -gt 0)});$scrDir=Join-Path $s 'scripts';$cScr=if(Test-Path -LiteralPath $scrDir -PathType Container){@(Get-ChildItem -LiteralPath $scrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log' -and $skipScr -notcontains $_.Name})}else{@()};$hdrDir=Join-Path $s 'Headers';$cHdr=if(Test-Path -LiteralPath $hdrDir -PathType Container){@(Get-ChildItem -LiteralPath $hdrDir -Recurse -File -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log' -and $_.Name -ine 'README.txt'})}else{@()};$cFiles=@($files|Where-Object{Test-Path -LiteralPath (Join-Path $s $_) -PathType Leaf});if($cDirs.Count -eq 0 -and $cScr.Count -eq 0 -and $cHdr.Count -eq 0 -and $cFiles.Count -eq 0){exit 0};$ts=(Get-Date).ToString('yyyyMMdd-HHmmss');$bk=Join-Path $d ('Spofy-Backup-'+$ts);$n=0;while(Test-Path -LiteralPath $bk){$n++;$bk=Join-Path $d ('Spofy-Backup-'+$ts+'_'+$n)};New-Item -ItemType Directory -Path $bk -Force|Out-Null;$cnt=0;foreach($dn in $cDirs){$sr=(Resolve-Path -LiteralPath (Join-Path $s $dn)).Path.TrimEnd('\','/');foreach($f in @(Get-ChildItem -LiteralPath $sr -Recurse -File -Force|Where-Object{$_.Name -notlike '.spofy_*' -and $_.Name -notlike '*.log'})){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk $dn) $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cScr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $scrDir).Path.TrimEnd('\','/');foreach($f in $cScr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'scripts') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};if($cHdr.Count -gt 0){$sr=(Resolve-Path -LiteralPath $hdrDir).Path.TrimEnd('\','/');foreach($f in $cHdr){$rel=$f.FullName.Substring($sr.Length).TrimStart('\','/');$df=Join-Path (Join-Path $bk 'Headers') $rel;$dp=Split-Path -Parent $df;if($dp -and -not(Test-Path -LiteralPath $dp -PathType Container)){New-Item -ItemType Directory -Path $dp -Force|Out-Null};Copy-Item -LiteralPath $f.FullName -Destination $df -Force;$cnt++}};foreach($fn in $cFiles){Copy-Item -LiteralPath (Join-Path $s $fn) -Destination (Join-Path $bk $fn) -Force;$cnt++};Write-Host ('[Backup] Saved '+$cnt+' user file(s) to: '+$bk);exit 0}catch{Write-Host ('[Backup] WARNING: Backup failed - keeping mods\Spofy intact: '+$_.Exception.Message);exit 1}"
     if not errorlevel 1 (
-        rmdir /s /q "%~dp0mods\menyooStuff"
+        rmdir /s /q "%~dp0mods\Spofy"
     ) else (
-        echo Skipped removing mods\menyooStuff because user-data backup failed.
+        echo Skipped removing mods\Spofy because user-data backup failed.
     )
 )
-powershell -NoProfile -Command "$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};function IsM([string]$p){try{$fi=Get-Item -LiteralPath $p -ErrorAction Stop;if($fi.Length -lt 16 -or $fi.Length -gt 32MB){return $false};try{$vi=$fi.VersionInfo;if($vi -and (($vi.ProductName -match '(?i)Menyoo\s*DX12') -or ($vi.InternalName -ieq 'menyoo_dx12_proxy'))){return $true}}catch{};$fs=[IO.File]::Open($p,'Open','Read',[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete);try{$b=New-Object byte[] $fs.Length;$n=$fs.Read($b,0,$b.Length)}finally{$fs.Dispose()};$a=[Text.Encoding]::ASCII.GetString($b,0,$n);if($a.IndexOf('MenyooDX12ProxyMarker') -ge 0 -or $a.IndexOf('menyoo_proxy.log') -ge 0 -or $a.IndexOf('menyoo_dx12_proxy') -ge 0){return $true};$el=($n -band -2);if($el -ge 22){$u=[Text.Encoding]::Unicode.GetString($b,0,$el);if($u.IndexOf('Menyoo DX12') -ge 0 -or $u.IndexOf('menyoo_dx12_proxy') -ge 0){return $true}}}catch{};return $false};$skipRx='^(\.|menyooStuff|cache|caches|shaders|logs|data|saves|screenshots|dlcpacks|common|assets|textures|node_modules|__pycache__|CrashDumps|D3DSCache|GPUCache|EBWebView|Temp|tmp|Menyoo-Backup-.*)$';$dirs=New-Object System.Collections.Generic.List[string];$seen=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase);$walk={param($root,$maxD);if(-not $root -or -not (Test-Path -LiteralPath $root -PathType Container)){return};$q=New-Object 'System.Collections.Generic.Queue[object]';$q.Enqueue([PSCustomObject]@{P=$root.TrimEnd('\','/');D=0});while($q.Count -gt 0){$it=$q.Dequeue();if($it.D -gt $maxD){continue};if(-not $seen.Add($it.P)){continue};if(-not $it.P.Equals($d,[StringComparison]::OrdinalIgnoreCase)){$dirs.Add($it.P)};if($it.D -ge $maxD){continue};foreach($c in @(Get-ChildItem -LiteralPath $it.P -Directory -ErrorAction SilentlyContinue|Select-Object -First 40)){if(($c.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){continue};if($c.Name -match $skipRx){continue};$q.Enqueue([PSCustomObject]@{P=$c.FullName.TrimEnd('\','/');D=($it.D+1)})}}};& $walk $d 4;$par=Split-Path -Parent $d;if($par -and $par.Length -gt 3 -and ((Split-Path -Leaf $par) -notmatch '^(?i)(Local|Roaming|AppData|Users|Downloads|Desktop|Documents|Games|LAUNCHERS|Programs)$')){& $walk $par 4};$hits=New-Object System.Collections.Generic.List[string];foreach($sd in $dirs){foreach($r in @('dxgi.dll','version.dll','dxgi_chain.dll','dinput8.dll','winmm.dll','dxgi-original.dll','MenyooDX12.dll','MenyooDX12.asi','mods\MenyooDX12.dll','mods\MenyooDX12.asi','mods\menyoo.dll','plugins\dxgi.dll','plugins\MenyooDX12.dll')){$fp=Join-Path $sd $r;if((Test-Path -LiteralPath $fp -PathType Leaf) -and (IsM $fp)){$hits.Add($fp)}};foreach($sub in @('mods','plugins')){$md=Join-Path $sd $sub;if(Test-Path -LiteralPath $md -PathType Container){foreach($mf in @(Get-ChildItem -LiteralPath $md -File -ErrorAction SilentlyContinue|Where-Object{$_.Extension -ieq '.dll' -or $_.Extension -ieq '.asi'})){if((-not $hits.Contains($mf.FullName)) -and (IsM $mf.FullName)){$hits.Add($mf.FullName)}}}}};if($hits.Count -gt 0){Write-Host ('[!] WARNING: Found '+$hits.Count+' other surviving Menyoo DLL copy/copies in nearby runner folder(s):');foreach($h in $hits){Write-Host ('    -> '+$h)};Write-Host '    Delete those copies or run Uninstall-Menyoo.cmd there too so Menyoo stops loading!';Write-Host '    Note (mods\ / ASI loaders): renaming a .dll inside mods\ still loads it -- delete or move it out of mods\!'}"
-netsh advfirewall firewall show rule name="Menyoo DX12 Co-Op UDP" >nul 2>&1
+powershell -NoProfile -Command "$d=$env:MENYOO_UNINST_DIR;if($d.Length -gt 3){$d=$d.TrimEnd('\','/')};function IsM([string]$p){try{$fi=Get-Item -LiteralPath $p -ErrorAction Stop;if($fi.Length -lt 16 -or $fi.Length -gt 32MB){return $false};try{$vi=$fi.VersionInfo;if($vi -and (($vi.ProductName -match '(?i)Spofy DirectX 12 Overlay') -or ($vi.InternalName -ieq 'spofy_trainer_proxy'))){return $true}}catch{};$fs=[IO.File]::Open($p,'Open','Read',[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete);try{$b=New-Object byte[] $fs.Length;$n=$fs.Read($b,0,$b.Length)}finally{$fs.Dispose()};$a=[Text.Encoding]::ASCII.GetString($b,0,$n);if($a.IndexOf('SpofyProxyMarker') -ge 0 -or $a.IndexOf('spofy_proxy.log') -ge 0 -or $a.IndexOf('spofy_trainer_proxy') -ge 0){return $true};$el=($n -band -2);if($el -ge 22){$u=[Text.Encoding]::Unicode.GetString($b,0,$el);if($u.IndexOf('Spofy DirectX 12 Overlay') -ge 0 -or $u.IndexOf('spofy_trainer_proxy') -ge 0){return $true}}}catch{};return $false};$skipRx='^(\.|Spofy|cache|caches|shaders|logs|data|saves|screenshots|dlcpacks|common|assets|textures|node_modules|__pycache__|CrashDumps|D3DSCache|GPUCache|EBWebView|Temp|tmp|Spofy-Backup-.*)$';$dirs=New-Object System.Collections.Generic.List[string];$seen=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase);$walk={param($root,$maxD);if(-not $root -or -not (Test-Path -LiteralPath $root -PathType Container)){return};$q=New-Object 'System.Collections.Generic.Queue[object]';$q.Enqueue([PSCustomObject]@{P=$root.TrimEnd('\','/');D=0});while($q.Count -gt 0){$it=$q.Dequeue();if($it.D -gt $maxD){continue};if(-not $seen.Add($it.P)){continue};if(-not $it.P.Equals($d,[StringComparison]::OrdinalIgnoreCase)){$dirs.Add($it.P)};if($it.D -ge $maxD){continue};foreach($c in @(Get-ChildItem -LiteralPath $it.P -Directory -ErrorAction SilentlyContinue|Select-Object -First 40)){if(($c.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){continue};if($c.Name -match $skipRx){continue};$q.Enqueue([PSCustomObject]@{P=$c.FullName.TrimEnd('\','/');D=($it.D+1)})}}};& $walk $d 4;$par=Split-Path -Parent $d;if($par -and $par.Length -gt 3 -and ((Split-Path -Leaf $par) -notmatch '^(?i)(Local|Roaming|AppData|Users|Downloads|Desktop|Documents|Games|LAUNCHERS|Programs)$')){& $walk $par 4};$hits=New-Object System.Collections.Generic.List[string];foreach($sd in $dirs){foreach($r in @('dxgi.dll','version.dll','dxgi_chain.dll','dinput8.dll','winmm.dll','dxgi-original.dll','Spofy.dll','Spofy.asi','mods\Spofy.dll','mods\Spofy.asi','mods\menyoo.dll','plugins\dxgi.dll','plugins\Spofy.dll')){$fp=Join-Path $sd $r;if((Test-Path -LiteralPath $fp -PathType Leaf) -and (IsM $fp)){$hits.Add($fp)}};foreach($sub in @('mods','plugins')){$md=Join-Path $sd $sub;if(Test-Path -LiteralPath $md -PathType Container){foreach($mf in @(Get-ChildItem -LiteralPath $md -File -ErrorAction SilentlyContinue|Where-Object{$_.Extension -ieq '.dll' -or $_.Extension -ieq '.asi'})){if((-not $hits.Contains($mf.FullName)) -and (IsM $mf.FullName)){$hits.Add($mf.FullName)}}}}};if($hits.Count -gt 0){Write-Host ('[!] WARNING: Found '+$hits.Count+' other surviving Spofy DLL copy/copies in nearby runner folder(s):');foreach($h in $hits){Write-Host ('    -> '+$h)};Write-Host '    Delete those copies or run Uninstall-Spofy.cmd there too so Spofy stops loading!';Write-Host '    Note (mods\ / ASI loaders): renaming a .dll inside mods\ still loads it -- delete or move it out of mods\!'}"
+netsh advfirewall firewall show rule name="Spofy Co-Op UDP" >nul 2>&1
 if not errorlevel 1 (
-    netsh advfirewall firewall delete rule name="Menyoo DX12 Co-Op UDP" >nul 2>&1
+    netsh advfirewall firewall delete rule name="Spofy Co-Op UDP" >nul 2>&1
     if not errorlevel 1 (
-        echo Removed Windows Defender Firewall rule "Menyoo DX12 Co-Op UDP".
+        echo Removed Windows Defender Firewall rule "Spofy Co-Op UDP".
     ) else (
-        echo Note: Re-run Uninstall-Menyoo.cmd as Administrator to remove optional firewall rule "Menyoo DX12 Co-Op UDP".
+        echo Note: Re-run Uninstall-Spofy.cmd as Administrator to remove optional firewall rule "Spofy Co-Op UDP".
     )
 )
-netsh advfirewall firewall show rule name="Menyoo DX12 P2P Co-Op (UDP 7788/27016/27019)" >nul 2>&1
+netsh advfirewall firewall show rule name="Spofy P2P Co-Op (UDP 7788/27016/27019)" >nul 2>&1
 if not errorlevel 1 (
-    netsh advfirewall firewall delete rule name="Menyoo DX12 P2P Co-Op (UDP 7788/27016/27019)" >nul 2>&1
+    netsh advfirewall firewall delete rule name="Spofy P2P Co-Op (UDP 7788/27016/27019)" >nul 2>&1
 )
-echo Done! Menyoo DX12 removed cleanly (your game files and saves were not touched).
+echo Done! Spofy removed cleanly (your game files and saves were not touched).
 if not defined MENYOO_NO_PAUSE pause
 (goto) 2>nul & del /f /q "%~f0" >nul 2>&1
 '@
@@ -3287,7 +3289,7 @@ function Test-HasMenyooInstall([string]$Dir) {
         # Never treat the Release ZIP extraction folder itself as an installed game folder!
         if ($norm.Equals($RepoRoot, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
     } catch { return $false }
-    foreach ($mRel in @("menyooStuff\.menyoo_dxgi_installed", "menyooStuff\.menyoo_version_installed", "menyooStuff\.menyoo_mods_installed", "mods\menyooStuff\.menyoo_mods_installed", "menyooStuff\version.txt", "menyooStuff\menyoo_proxy.log", "mods\menyooStuff\version.txt", "mods\menyooStuff\menyoo_proxy.log")) {
+    foreach ($mRel in @("Spofy\.spofy_dxgi_installed", "Spofy\.spofy_version_installed", "Spofy\.spofy_mods_installed", "mods\Spofy\.spofy_mods_installed", "Spofy\version.txt", "Spofy\spofy_proxy.log", "mods\Spofy\version.txt", "mods\Spofy\spofy_proxy.log")) {
         if (Test-Path -LiteralPath (Join-Path $Dir $mRel) -PathType Leaf) { return $true }
     }
     if (@(Find-MenyooProxyDllsInDir $Dir).Count -gt 0) { return $true }
@@ -3299,7 +3301,7 @@ function Find-InstalledMenyooDirs {
     $visitedRoots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $visitedRec = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $found = New-Object System.Collections.ArrayList
-    $skipScanDirRx = '^(\.|Menyoo-DX12|menyoo-dx12|menyooStuff|Windows|ProgramData|\$Recycle\.Bin|System Volume Information|Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|node_modules|probes|scratch|target|dist|Code|Discord|Spotify|Slack|Teams|OneDrive|Antigravity|Cursor|Claude|Windsurf|Python|Git|Common|Docker|Ollama|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp|MenyooDX12)'
+    $skipScanDirRx = '^(\.|Spofy|spofy-trainer|Spofy|Windows|ProgramData|\$Recycle\.Bin|System Volume Information|Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|node_modules|probes|scratch|target|dist|Code|Discord|Spotify|Slack|Teams|OneDrive|Antigravity|Cursor|Claude|Windsurf|Python|Git|Common|Docker|Ollama|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp|Spofy)'
 
     $tryAdd = {
         param([string]$CandDir)
@@ -3334,7 +3336,7 @@ function Find-InstalledMenyooDirs {
         }
     }
 
-    # 1. Previously recorded installs from Install-Menyoo.cmd (plus depth <= 4 inside their root & parent launcher root).
+    # 1. Previously recorded installs from Install-Spofy.cmd (plus depth <= 4 inside their root & parent launcher root).
     $reg = Get-InstallRegistryPath
     if ($reg -and (Test-Path -LiteralPath $reg -PathType Leaf)) {
         foreach ($line in @(Get-Content -LiteralPath $reg -ErrorAction SilentlyContinue)) {
@@ -3347,7 +3349,7 @@ function Find-InstalledMenyooDirs {
     }
 
     # 2. Auto-detect installed engine/launcher folders under %LOCALAPPDATA% (including Programs\) and %APPDATA% (cycle-safe depth <= 4).
-    $skipAppRx = '^(Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|Code|Discord|Spotify|Slack|Teams|OneDrive|Antigravity|Cursor|Claude|Windsurf|Python|Git|Common|Docker|Ollama|MenyooDX12|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp)'
+    $skipAppRx = '^(Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|Code|Discord|Spotify|Slack|Teams|OneDrive|Antigravity|Cursor|Claude|Windsurf|Python|Git|Common|Docker|Ollama|Spofy|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp)'
     if ($env:LOCALAPPDATA -and (Test-Path -LiteralPath $env:LOCALAPPDATA -PathType Container)) {
         foreach ($appDir in @(Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 80)) {
             if (($appDir.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
@@ -3440,19 +3442,19 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
         throw "Refusing to uninstall from the Release ZIP staging folder '$Dir'. Pick your game or engine .exe folder instead."
     }
 
-    # If user picked a GUI launcher folder, check whether Menyoo is actually installed in a deeper engine subfolder (depth <= 4).
+    # If user picked a GUI launcher folder, check whether Spofy is actually installed in a deeper engine subfolder (depth <= 4).
     if (-not (Test-HasMenyooInstall $Dir)) {
         $deepHits = New-Object System.Collections.ArrayList
         $deepSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         $deepVisited = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         Find-MenyooDirsRecursive $Dir 4 $deepVisited $deepHits $deepSeen $Dir
         if ($deepHits.Count -gt 0) {
-            Write-Host "[Uninstall] Detected Menyoo installation in nested subfolder: $($deepHits[0])" -ForegroundColor Yellow
+            Write-Host "[Uninstall] Detected Spofy installation in nested subfolder: $($deepHits[0])" -ForegroundColor Yellow
             $Dir = $deepHits[0]
         } else {
             $companions = @(Find-CompanionDx12EngineDirs $Dir | Where-Object { Test-HasMenyooInstall $_.Dir })
             if ($companions.Count -gt 0) {
-                Write-Host "[Uninstall] Detected Menyoo installation in companion DX12 engine folder: $($companions[0].Dir)" -ForegroundColor Yellow
+                Write-Host "[Uninstall] Detected Spofy installation in companion DX12 engine folder: $($companions[0].Dir)" -ForegroundColor Yellow
                 $Dir = $companions[0].Dir
             }
         }
@@ -3461,12 +3463,12 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
     $dstDll  = Join-Path $Dir "dxgi.dll"
     $verDll  = Join-Path $Dir "version.dll"
     $bak     = "$dstDll.bak"
-    $stuff   = Join-Path $Dir "menyooStuff"
-    $marker  = Join-Path $stuff ".menyoo_dxgi_installed"
-    $verMarker = Join-Path $stuff ".menyoo_version_installed"
-    $modsMarker = Join-Path $stuff ".menyoo_mods_installed"
-    $uninst  = Join-Path $Dir "Uninstall-Menyoo.cmd"
-    $updater = Join-Path $Dir "Update-Menyoo.cmd"
+    $stuff   = Join-Path $Dir "Spofy"
+    $marker  = Join-Path $stuff ".spofy_dxgi_installed"
+    $verMarker = Join-Path $stuff ".spofy_version_installed"
+    $modsMarker = Join-Path $stuff ".spofy_mods_installed"
+    $uninst  = Join-Path $Dir "Uninstall-Spofy.cmd"
+    $updater = Join-Path $Dir "Update-Spofy.cmd"
 
     $removedAny = $false
     $removedDllSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -3481,10 +3483,10 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
         }
     }
     if ((Test-Path -LiteralPath $dstDll -PathType Leaf) -and (-not $removedDllSet.Contains($dstDll))) {
-        Write-Host "[Uninstall] Skipped $dstDll (does not look like Menyoo DX12 proxy -- left untouched)" -ForegroundColor Yellow
+        Write-Host "[Uninstall] Skipped $dstDll (does not look like Spofy proxy -- left untouched)" -ForegroundColor Yellow
     }
     if ((Test-Path -LiteralPath $verDll -PathType Leaf) -and (-not $removedDllSet.Contains($verDll)) -and (Test-Path -LiteralPath $verMarker -PathType Leaf)) {
-        Write-Host "[Uninstall] Skipped $verDll (does not look like Menyoo DX12 proxy -- left untouched)" -ForegroundColor Yellow
+        Write-Host "[Uninstall] Skipped $verDll (does not look like Spofy proxy -- left untouched)" -ForegroundColor Yellow
     }
     foreach ($swapPat in @("dxgi.dll.old*", "version.dll.old*", "dinput8.dll.old*", "winmm.dll.old*")) {
         foreach ($oldSwap in @(Get-ChildItem -LiteralPath $Dir -Filter $swapPat -File -Force -ErrorAction SilentlyContinue)) {
@@ -3493,13 +3495,13 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
     }
     $modsDirLocal = Join-Path $Dir "mods"
     if (Test-Path -LiteralPath $modsDirLocal -PathType Container) {
-        foreach ($oldSwap in @(Get-ChildItem -LiteralPath $modsDirLocal -Filter "*.old*" -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(?i)(MenyooDX12|menyoo)\.dll\.old' })) {
+        foreach ($oldSwap in @(Get-ChildItem -LiteralPath $modsDirLocal -Filter "*.old*" -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(?i)(Spofy|menyoo)\.dll\.old' })) {
             try { Remove-Item -LiteralPath $oldSwap.FullName -Force -ErrorAction SilentlyContinue } catch {}
         }
     }
-    $chainMark  = Join-Path $stuff ".menyoo_chained_from_ultrawide"
-    $thirdPartyChainMark = Join-Path $stuff ".menyoo_chained_from_thirdparty_dxgi"
-    $optiRenamedMark = Join-Path $stuff ".menyoo_renamed_optiscaler_from_dxgi"
+    $chainMark  = Join-Path $stuff ".spofy_chained_from_ultrawide"
+    $thirdPartyChainMark = Join-Path $stuff ".spofy_chained_from_thirdparty_dxgi"
+    $optiRenamedMark = Join-Path $stuff ".spofy_renamed_optiscaler_from_dxgi"
     $chainDll   = Join-Path $Dir "dxgi_chain.dll"
     $optiDll    = Join-Path $Dir "OptiScaler.dll"
     $uwDir      = Join-Path $Dir "ultrawide"
@@ -3519,15 +3521,15 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
             Write-Host "[Uninstall] Restored previous third-party dxgi.dll from backup." -ForegroundColor Yellow
         }
     }
-    $dxgiMenyooBak = "$dstDll.menyoo_backup"
+    $dxgiMenyooBak = "$dstDll.spofy_backup"
     if ((Test-Path -LiteralPath $dxgiMenyooBak -PathType Leaf) -and (-not (Test-Path -LiteralPath $dstDll -PathType Leaf))) {
         Move-Item -LiteralPath $dxgiMenyooBak -Destination $dstDll -Force
-        Write-Host "[Uninstall] Restored previous third-party dxgi.dll from .menyoo_backup." -ForegroundColor Yellow
+        Write-Host "[Uninstall] Restored previous third-party dxgi.dll from .spofy_backup." -ForegroundColor Yellow
     }
-    $verMenyooBak = "$verDll.menyoo_backup"
+    $verMenyooBak = "$verDll.spofy_backup"
     if ((Test-Path -LiteralPath $verMenyooBak -PathType Leaf) -and (-not (Test-Path -LiteralPath $verDll -PathType Leaf))) {
         Move-Item -LiteralPath $verMenyooBak -Destination $verDll -Force
-        Write-Host "[Uninstall] Restored previous third-party version.dll from .menyoo_backup." -ForegroundColor Yellow
+        Write-Host "[Uninstall] Restored previous third-party version.dll from .spofy_backup." -ForegroundColor Yellow
     }
     if ((Test-Path -LiteralPath $chainMark -PathType Leaf) -and (Test-Path -LiteralPath $chainDll -PathType Leaf) -and (-not (Test-Path -LiteralPath $uwDll -PathType Leaf))) {
         if (-not (Test-Path -LiteralPath $uwDir -PathType Container)) {
@@ -3540,7 +3542,7 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
         Write-Host "[Uninstall] Restored ultrawide\dxgi.dll from disabled state." -ForegroundColor Yellow
     }
     Restore-LauncherMenuPs1Dxgi $Dir $stuff
-    foreach ($stuffCand in @($stuff, (Join-Path $Dir "mods\menyooStuff"))) {
+    foreach ($stuffCand in @($stuff, (Join-Path $Dir "mods\Spofy"))) {
         if (Test-Path -LiteralPath $stuffCand -PathType Container) {
             $bkRes = Backup-MenyooUserData $Dir $stuffCand
             if ($bkRes.Ok) {
@@ -3578,13 +3580,13 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
         }
     }
     if ($removedAny) {
-        Write-Host "[Uninstall] Cleanly removed Menyoo DX12 from $Dir (game files and saves untouched)." -ForegroundColor Cyan
+        Write-Host "[Uninstall] Cleanly removed Spofy from $Dir (game files and saves untouched)." -ForegroundColor Cyan
         if ((Test-Path -LiteralPath (Join-Path $Dir "mods") -PathType Container) -or ($removedDllSet | Where-Object { $_ -match '(?i)\\mods\\' })) {
             Write-Host "[Tip] Using a mods\ / ASI loader? Renaming a .dll inside 'mods\' still loads it -- always delete or move backup DLLs completely out of 'mods\' (or set MENYOO_DX12=0 to disable temporarily)." -ForegroundColor Yellow
         }
     } else {
-        Write-Host "[Uninstall] No Menyoo DX12 files found in $Dir (checked dxgi.dll, version.dll, mods\MenyooDX12.dll, mods\*.dll/.asi, plugins\*.dll/.asi)." -ForegroundColor Yellow
-        Write-Host "[Tip] Using a mods\ / ASI loader? Renaming a DLL inside 'mods\' still loads it automatically -- delete or move it out of 'mods\' to stop Menyoo from loading." -ForegroundColor Cyan
+        Write-Host "[Uninstall] No Spofy files found in $Dir (checked dxgi.dll, version.dll, mods\Spofy.dll, mods\*.dll/.asi, plugins\*.dll/.asi)." -ForegroundColor Yellow
+        Write-Host "[Tip] Using a mods\ / ASI loader? Renaming a DLL inside 'mods\' still loads it automatically -- delete or move it out of 'mods\' to stop Spofy from loading." -ForegroundColor Cyan
     }
 
     if (-not $SkipSiblingScan) {
@@ -3592,9 +3594,9 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
         if ($surviving.Count -gt 0) {
             Write-Host ""
             Write-Host "  ==========================================================================" -ForegroundColor Yellow
-            Write-Host "   [!] FOUND $($surviving.Count) OTHER SURVIVING MENYOO DLL COPY / COPIES!" -ForegroundColor Yellow
+            Write-Host "   [!] FOUND $($surviving.Count) OTHER SURVIVING SPOFY DLL COPY / COPIES!" -ForegroundColor Yellow
             Write-Host "  ==========================================================================" -ForegroundColor Yellow
-            Write-Host "   If Menyoo still loads and recreates menyooStuff\ after uninstalling," -ForegroundColor Yellow
+            Write-Host "   If Spofy still loads and recreates Spofy\ after uninstalling," -ForegroundColor Yellow
             Write-Host "   your runner is loading one of these other copies:" -ForegroundColor Yellow
             foreach ($sv in $surviving) {
                 Write-Host "     -> $($sv.DllPath)" -ForegroundColor Cyan
@@ -3603,13 +3605,13 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
             Write-Host ""
             $survivingDirs = @($surviving | ForEach-Object { $_.Dir } | Select-Object -Unique)
             if ($AllowPrompt) {
-                $rmOthers = ("$(Read-Host "  Remove ALL $($surviving.Count) surviving Menyoo copy/copies above too? [Y/n]")").Trim()
+                $rmOthers = ("$(Read-Host "  Remove ALL $($surviving.Count) surviving Spofy copy/copies above too? [Y/n]")").Trim()
                 if (-not $rmOthers -or $rmOthers -ieq "Y" -or $rmOthers -ieq "YES") {
                     foreach ($sDir in $survivingDirs) {
                         Uninstall-FromGameFolder $sDir $false $true
                     }
                 } else {
-                    Write-Host "  [Uninstall] Left other Menyoo copies untouched (re-run Uninstall-Menyoo.cmd to remove them later)." -ForegroundColor DarkGray
+                    Write-Host "  [Uninstall] Left other Spofy copies untouched (re-run Uninstall-Spofy.cmd to remove them later)." -ForegroundColor DarkGray
                 }
             } else {
                 Write-Host "   To remove those copies too, run:" -ForegroundColor White
@@ -3623,11 +3625,11 @@ function Uninstall-FromGameFolder([string]$Dir, [bool]$AllowPrompt = $false, [bo
 }
 
 function Invoke-InteractiveUninstall {
-    Write-Host "  Scanning for installed Menyoo DX12 folders (dxgi.dll, version.dll, mods\MenyooDX12.dll)..." -ForegroundColor Cyan
+    Write-Host "  Scanning for installed Spofy folders (dxgi.dll, version.dll, mods\Spofy.dll)..." -ForegroundColor Cyan
     $detected = @(Find-InstalledMenyooDirs)
     if ($detected.Count -gt 0) {
         Write-Host ""
-        Write-Host "  Found Menyoo DX12 installed in:" -ForegroundColor Green
+        Write-Host "  Found Spofy installed in:" -ForegroundColor Green
         for ($i = 0; $i -lt $detected.Count; $i++) {
             $dPath = $detected[$i]
             $foundDlls = @(Find-MenyooProxyDllsInDir $dPath | ForEach-Object {
@@ -3661,7 +3663,7 @@ function Invoke-InteractiveUninstall {
     } else {
         Write-Host "  No auto-detected installations found; please pick your game/engine folder." -ForegroundColor Yellow
     }
-    $picked = Pick-FolderDialog "Pick the folder to uninstall Menyoo DX12 from"
+    $picked = Pick-FolderDialog "Pick the folder to uninstall Spofy from"
     if (-not $picked) { $picked = Read-Host "Paste the game/runner folder path" }
     Uninstall-FromGameFolder $picked $true
 }
@@ -3670,8 +3672,8 @@ function Find-AutoDetectedDx12Targets {
     $visited = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $results = New-Object System.Collections.ArrayList
-    $skipExeRx = '^(menyoo-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper|chrome|msedge|firefox|brave|opera|discord|code|antigravity|obs64|steamwebhelper|explorer|dwm|taskmgr|powershell|pwsh|cmd|wt|conhost|nvidia|nvcontainer|radeon|amdsoftware|radeonsoftware|electron|spotify|teams|slack|zoom|notion|onedrive|searchhost|shellexperiencehost|startmenuexperiencehost|widgets|webview|msedgewebview2|gamebar|runtimebroker|svchost|lsass|csrss|services|blender|gimp|vlc)'
-    $skipDirRx = '^(\.|Menyoo-DX12|menyoo-dx12|menyooStuff|Windows|ProgramData|\$Recycle\.Bin|System Volume Information|Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|node_modules|probes|scratch|target|dist|Discord|Antigravity|OneDrive|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp|MenyooDX12)'
+    $skipExeRx = '^(spofy-preview|unins|setup|vc_redist|dxsetup|crashpad|updater|elevat|helper|chrome|msedge|firefox|brave|opera|discord|code|antigravity|obs64|steamwebhelper|explorer|dwm|taskmgr|powershell|pwsh|cmd|wt|conhost|nvidia|nvcontainer|radeon|amdsoftware|radeonsoftware|electron|spotify|teams|slack|zoom|notion|onedrive|searchhost|shellexperiencehost|startmenuexperiencehost|widgets|webview|msedgewebview2|gamebar|runtimebroker|svchost|lsass|csrss|services|blender|gimp|vlc)'
+    $skipDirRx = '^(\.|Spofy|spofy-trainer|Spofy|Windows|ProgramData|\$Recycle\.Bin|System Volume Information|Microsoft|Packages|Temp|Programs|Google|Mozilla|NVIDIA|AMD|Intel|Steam|EpicGamesLauncher|CrashDumps|D3DSCache|NuGet|pip|uv|cache|npm|Yarn|node_modules|probes|scratch|target|dist|Discord|Antigravity|OneDrive|ElevatedDiagnostics|ConnectedDevicesPlatform|Comms|Publishers|SquirrelTemp|Spofy)'
 
     $tryCandidate = {
         param([string]$CandDir, [bool]$IsUpgradeHint = $false)
@@ -3758,7 +3760,7 @@ function Find-AutoDetectedDx12Targets {
         }
     }
 
-    # 1. Previously installed Menyoo DX12 folders first (instant 1-key upgrade!).
+    # 1. Previously installed Spofy folders first (instant 1-key upgrade!).
     foreach ($prev in @(Find-InstalledMenyooDirs)) {
         & $tryCandidate $prev $true
     }
@@ -3900,10 +3902,10 @@ function Compare-SemVer([string]$VerA, [string]$VerB) {
 function Get-LocalMenyooVersion([string]$TargetDir = "") {
     $candidates = New-Object System.Collections.Generic.List[string]
     if ($TargetDir) {
-        $candidates.Add((Join-Path $TargetDir "mods\menyooStuff\version.txt"))
-        $candidates.Add((Join-Path $TargetDir "menyooStuff\version.txt"))
+        $candidates.Add((Join-Path $TargetDir "mods\Spofy\version.txt"))
+        $candidates.Add((Join-Path $TargetDir "Spofy\version.txt"))
     }
-    if ($RepoRoot) { $candidates.Add((Join-Path $RepoRoot "menyooStuff\version.txt")) }
+    if ($RepoRoot) { $candidates.Add((Join-Path $RepoRoot "Spofy\version.txt")) }
     foreach ($vf in $candidates) {
         if ($vf -and (Test-Path -LiteralPath $vf -PathType Leaf)) {
             try {
@@ -3934,7 +3936,7 @@ function Write-MenyooVersionFile([string]$StuffDir, [string]$VersionTag) {
 
 function Get-InstalledMenyooMode([string]$RunnerDir = "") {
     if ($RunnerDir) {
-        foreach ($mfRel in @("mods\menyooStuff\install_mode.txt", "menyooStuff\install_mode.txt")) {
+        foreach ($mfRel in @("mods\Spofy\install_mode.txt", "Spofy\install_mode.txt")) {
             $mf = Join-Path $RunnerDir $mfRel
             if (Test-Path -LiteralPath $mf -PathType Leaf) {
                 try {
@@ -3959,9 +3961,9 @@ function Resolve-MenyooInstallMode([string]$RequestedMode = "", [string]$RunnerD
 
 function Get-MenyooInstallModeLabel([string]$ModeKey) {
     switch ($ModeKey.Trim().ToLowerInvariant()) {
-        "trainer" { return "Menyoo DX12 Trainer (Solo Mod Menu)" }
-        "online"  { return "Menyoo Online Co-Op (1:1 Shared World, Zero Cheats)" }
-        default   { return "Both (Menyoo DX12 Trainer + Menyoo Online Co-Op)" }
+        "trainer" { return "Spofy Trainer (Solo Mod Menu)" }
+        "online"  { return "Spofy Online Co-Op (1:1 Shared World, Zero Cheats)" }
+        default   { return "Both (Spofy Trainer + Spofy Online Co-Op)" }
     }
 }
 
@@ -4008,7 +4010,7 @@ function Resolve-ModeProxyDll([string]$PkgRoot, [string]$ModeKey, [string]$Fallb
             if (Test-Path -LiteralPath $rootDll -PathType Leaf) { return $rootDll }
         } elseif ($role -eq "asi") {
             # Single-role ASI/mods DLL (proxy-asi: ZERO Windows system DLL exports).
-            $modeAsi = Join-Path $PkgRoot "bins\$norm\MenyooDX12.dll"
+            $modeAsi = Join-Path $PkgRoot "bins\$norm\Spofy.dll"
             if (Test-Path -LiteralPath $modeAsi -PathType Leaf) {
                 return $modeAsi
             }
@@ -4020,7 +4022,7 @@ function Resolve-ModeProxyDll([string]$PkgRoot, [string]$ModeKey, [string]$Fallb
             } else {
                 $modeDxgi = Join-Path $PkgRoot "bins\$norm\dxgi.dll"
                 if (Test-Path -LiteralPath $modeDxgi -PathType Leaf) { return $modeDxgi }
-                $bothAsi = Join-Path $PkgRoot "bins\both\MenyooDX12.dll"
+                $bothAsi = Join-Path $PkgRoot "bins\both\Spofy.dll"
                 if (($norm -eq "trainer") -and (Test-Path -LiteralPath $bothAsi -PathType Leaf)) { return $bothAsi }
                 $rootDll = Join-Path $PkgRoot "dxgi.dll"
                 if (Test-Path -LiteralPath $rootDll -PathType Leaf) { return $rootDll }
@@ -4048,8 +4050,8 @@ function Resolve-ModeProxyDll([string]$PkgRoot, [string]$ModeKey, [string]$Fallb
 function Get-ChaosPackSourceDll([string]$PkgRoot) {
     if (-not $PkgRoot) { return "" }
     foreach ($cand in @(
-        (Join-Path $PkgRoot "addons\menyoo_chaos_pack.dll"),
-        (Join-Path $PkgRoot "target\release\menyoo_chaos_pack.dll")
+        (Join-Path $PkgRoot "addons\spofy_chaos_pack.dll"),
+        (Join-Path $PkgRoot "target\release\spofy_chaos_pack.dll")
     )) {
         if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
     }
@@ -4061,7 +4063,7 @@ function Sync-OptionalChaosPack([string]$PkgRoot, [string]$StuffDir, [bool]$Inst
     $src = Get-ChaosPackSourceDll $PkgRoot
     if (-not $src) { return $false }
     $pluginsDir = Join-Path $StuffDir "plugins"
-    $dst = Join-Path $pluginsDir "menyoo_chaos_pack.dll"
+    $dst = Join-Path $pluginsDir "spofy_chaos_pack.dll"
     $alreadyInstalled = Test-Path -LiteralPath $dst -PathType Leaf
     if (-not $InstallIfMissing -and (-not $alreadyInstalled)) { return $false }
     if (-not (Test-Path -LiteralPath $pluginsDir -PathType Container)) {
@@ -4079,19 +4081,19 @@ function Write-UpdateMenyooCmd([string]$DstPath) {
     if (-not $DstPath) { return }
     $cmdBody = @(
         '@echo off',
-        'title Menyoo DX12 - 1-Click Auto-Updater',
+        'title Spofy - 1-Click Auto-Updater',
         '(',
         '    if exist "%~dp0scripts\install.ps1" (',
         '        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install.ps1" -Update %*',
-        '    ) else if exist "%~dp0mods\menyooStuff\install.ps1" (',
-        '        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0mods\menyooStuff\install.ps1" -Update -GameDir "%~dp0." %*',
-        '    ) else if exist "%~dp0menyooStuff\install.ps1" (',
-        '        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0menyooStuff\install.ps1" -Update -GameDir "%~dp0." %*',
+        '    ) else if exist "%~dp0mods\Spofy\install.ps1" (',
+        '        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0mods\Spofy\install.ps1" -Update -GameDir "%~dp0." %*',
+        '    ) else if exist "%~dp0Spofy\install.ps1" (',
+        '        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Spofy\install.ps1" -Update -GameDir "%~dp0." %*',
         '    ) else if exist "%~dp0install.ps1" (',
         '        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -Update %*',
         '    ) else (',
         '        echo.',
-        '        echo [!] Could not locate scripts\install.ps1 or menyooStuff\install.ps1 next to Update-Menyoo.cmd.',
+        '        echo [!] Could not locate scripts\install.ps1 or Spofy\install.ps1 next to Update-Spofy.cmd.',
         '        echo     Download the latest Release .zip from https://github.com/Makedonskiyy/Spofy/releases/latest',
         '        cmd /c exit 1',
         '    )',
@@ -4142,21 +4144,21 @@ function Test-ExtractedMenyooPackageIntegrity([string]$PkgRoot) {
         return [PSCustomObject]@{ Ok = $false; DllSize = $dllSize; Anchor = ""; Reason = "truncated dxgi.dll ($dllSize bytes)" }
     }
     $anchor = ""
-    foreach ($rel in @("menyooStuff\languages\en-US.json", "menyooStuff\menyooConfig.example.ini", "config\menyooConfig.example.ini", "menyooStuff\menyooConfig.ini")) {
+    foreach ($rel in @("Spofy\languages\en-US.json", "Spofy\spofyConfig.example.ini", "config\spofyConfig.example.ini", "Spofy\spofyConfig.ini")) {
         if (Test-Path -LiteralPath (Join-Path $PkgRoot $rel) -PathType Leaf) {
             $anchor = $rel
             break
         }
     }
     if (-not $anchor) {
-        return [PSCustomObject]@{ Ok = $false; DllSize = $dllSize; Anchor = ""; Reason = "missing menyooStuff\languages\en-US.json and menyooConfig.example.ini" }
+        return [PSCustomObject]@{ Ok = $false; DllSize = $dllSize; Anchor = ""; Reason = "missing Spofy\languages\en-US.json and spofyConfig.example.ini" }
     }
     return [PSCustomObject]@{ Ok = $true; DllSize = $dllSize; Anchor = $anchor; Reason = "" }
 }
 
 function Sync-ExtractedPackageIntoDir([string]$PkgRoot, [string]$DestRoot, [string]$ReleaseTag) {
-    # Updates an extracted Release installer folder while preserving 100% of user data inside menyooStuff\.
-    foreach ($fName in @("dxgi.dll", "menyoo-preview.exe", "Install-Menyoo.cmd", "Uninstall-Menyoo.cmd", "Update-Menyoo.cmd", "README.md", "README.txt", "CHANGELOG.md", "LICENSE")) {
+    # Updates an extracted Release installer folder while preserving 100% of user data inside Spofy\.
+    foreach ($fName in @("dxgi.dll", "spofy-preview.exe", "Install-Spofy.cmd", "Uninstall-Spofy.cmd", "Update-Spofy.cmd", "README.md", "README.txt", "CHANGELOG.md", "LICENSE")) {
         $srcF = Join-Path $PkgRoot $fName
         if (Test-Path -LiteralPath $srcF -PathType Leaf) {
             $dstF = Join-Path $DestRoot $fName
@@ -4175,11 +4177,11 @@ function Sync-ExtractedPackageIntoDir([string]$PkgRoot, [string]$DestRoot, [stri
             Copy-TreeLiteral $srcD (Join-Path $DestRoot $dName)
         }
     }
-    $destStuff = Join-Path $DestRoot "menyooStuff"
+    $destStuff = Join-Path $DestRoot "Spofy"
     Stage-StuffDir $destStuff $PkgRoot -SkipSeedUserConfig
     Write-MenyooVersionFile $destStuff $ReleaseTag
     Unblock-MenyooFiles $DestRoot
-    Write-Host "[Update] Updated extracted Menyoo DX12 folder to ${ReleaseTag}: $DestRoot" -ForegroundColor Green
+    Write-Host "[Update] Updated extracted Spofy folder to ${ReleaseTag}: $DestRoot" -ForegroundColor Green
 }
 
 function Install-UpdateIntoRunnerDir([string]$PkgRoot, [string]$RunnerDir, [string]$ReleaseTag, [string]$RequestedMode = "") {
@@ -4197,17 +4199,17 @@ function Install-UpdateIntoRunnerDir([string]$PkgRoot, [string]$RunnerDir, [stri
         } else {
             $installedEngines = @($lrInfo.EngineCandidates | Where-Object { Test-HasMenyooInstall $_.Dir })
             if ($installedEngines.Count -gt 0) {
-                Write-Host "[Update] Detected existing Menyoo installation inside engine folder (leaving launcher root untouched): $($installedEngines[0].Dir)" -ForegroundColor Yellow
+                Write-Host "[Update] Detected existing Spofy installation inside engine folder (leaving launcher root untouched): $($installedEngines[0].Dir)" -ForegroundColor Yellow
                 $RunnerDir = $installedEngines[0].Dir
                 $installedProxyRel = Get-InstalledMenyooProxyRelPath $RunnerDir
                 $lrInfo = Test-IsDesktopLauncherRoot $RunnerDir
-            } elseif ($lrInfo.HasModsDir -or (Test-Path -LiteralPath (Join-Path $RunnerDir "mods\menyooStuff") -PathType Container)) {
-                Write-Host "[Update] Desktop launcher root detected -- updating safely into mods\MenyooDX12.dll (never placing dxgi.dll beside the launcher)." -ForegroundColor Yellow
-                $installedProxyRel = "mods\MenyooDX12.dll"
+            } elseif ($lrInfo.HasModsDir -or (Test-Path -LiteralPath (Join-Path $RunnerDir "mods\Spofy") -PathType Container)) {
+                Write-Host "[Update] Desktop launcher root detected -- updating safely into mods\Spofy.dll (never placing dxgi.dll beside the launcher)." -ForegroundColor Yellow
+                $installedProxyRel = "mods\Spofy.dll"
                 $rootDxgi = Join-Path $RunnerDir "dxgi.dll"
                 if ((Test-Path -LiteralPath $rootDxgi -PathType Leaf) -and (Test-IsMenyooProxyDll $rootDxgi)) {
                     Remove-Item -LiteralPath $rootDxgi -Force -ErrorAction SilentlyContinue
-                    Write-Host "[Update] Removed stray Menyoo dxgi.dll from launcher root so launcher UI keeps working." -ForegroundColor Yellow
+                    Write-Host "[Update] Removed stray Spofy dxgi.dll from launcher root so launcher UI keeps working." -ForegroundColor Yellow
                 }
             } elseif ($lrInfo.EngineCandidates.Count -gt 0) {
                 Write-Host "[Update] Desktop launcher root detected -- redirecting update into engine folder: $($lrInfo.EngineCandidates[0].Dir)" -ForegroundColor Yellow
@@ -4215,7 +4217,7 @@ function Install-UpdateIntoRunnerDir([string]$PkgRoot, [string]$RunnerDir, [stri
                 $installedProxyRel = Get-InstalledMenyooProxyRelPath $RunnerDir
                 $lrInfo = Test-IsDesktopLauncherRoot $RunnerDir
             } else {
-                throw "Refusing to write dxgi.dll into desktop launcher root '$RunnerDir' during update (can break launcher UI). Point Update-Menyoo to your engine folder (e.g. engines\...\bin\) or use mods\MenyooDX12.dll."
+                throw "Refusing to write dxgi.dll into desktop launcher root '$RunnerDir' during update (can break launcher UI). Point Update-Spofy to your engine folder (e.g. engines\...\bin\) or use mods\Spofy.dll."
             }
         }
     }
@@ -4228,7 +4230,7 @@ function Install-UpdateIntoRunnerDir([string]$PkgRoot, [string]$RunnerDir, [stri
 
     if (($installedProxyRel -ieq "version.dll") -and (Test-Path -LiteralPath $dstDll -PathType Leaf) -and (-not (Test-FileLockedExclusively $dstDll)) -and (-not (Test-IsMenyooProxyDll $dstDll))) {
         Write-Host ""
-        Write-Host "  [!] Refusing to overwrite existing non-Menyoo '$dstDll' during update!" -ForegroundColor Red
+        Write-Host "  [!] Refusing to overwrite existing non-Spofy '$dstDll' during update!" -ForegroundColor Red
         Write-Host ""
         exit 1
     }
@@ -4242,17 +4244,17 @@ function Install-UpdateIntoRunnerDir([string]$PkgRoot, [string]$RunnerDir, [stri
 
     Stage-StuffDir $stuff $PkgRoot
     if ($installedProxyRel -ieq "version.dll") {
-        Set-Content -LiteralPath (Join-Path $stuff ".menyoo_version_installed") -Value "menyoo-dx12-version-proxy" -Encoding ASCII
-        Remove-Item -LiteralPath (Join-Path $stuff ".menyoo_dxgi_installed") -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath (Join-Path $stuff ".menyoo_mods_installed") -Force -ErrorAction SilentlyContinue
+        Set-Content -LiteralPath (Join-Path $stuff ".spofy_version_installed") -Value "spofy-trainer-version-proxy" -Encoding ASCII
+        Remove-Item -LiteralPath (Join-Path $stuff ".spofy_dxgi_installed") -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $stuff ".spofy_mods_installed") -Force -ErrorAction SilentlyContinue
     } elseif ($installedProxyRel -like "mods\*") {
-        Set-Content -LiteralPath (Join-Path $stuff ".menyoo_mods_installed") -Value $installedProxyRel -Encoding ASCII
-        Remove-Item -LiteralPath (Join-Path $stuff ".menyoo_dxgi_installed") -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath (Join-Path $stuff ".menyoo_version_installed") -Force -ErrorAction SilentlyContinue
+        Set-Content -LiteralPath (Join-Path $stuff ".spofy_mods_installed") -Value $installedProxyRel -Encoding ASCII
+        Remove-Item -LiteralPath (Join-Path $stuff ".spofy_dxgi_installed") -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $stuff ".spofy_version_installed") -Force -ErrorAction SilentlyContinue
     } else {
-        Set-Content -LiteralPath (Join-Path $stuff ".menyoo_dxgi_installed") -Value "menyoo-dx12-proxy" -Encoding ASCII
-        Remove-Item -LiteralPath (Join-Path $stuff ".menyoo_version_installed") -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath (Join-Path $stuff ".menyoo_mods_installed") -Force -ErrorAction SilentlyContinue
+        Set-Content -LiteralPath (Join-Path $stuff ".spofy_dxgi_installed") -Value "spofy-trainer-proxy" -Encoding ASCII
+        Remove-Item -LiteralPath (Join-Path $stuff ".spofy_version_installed") -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $stuff ".spofy_mods_installed") -Force -ErrorAction SilentlyContinue
     }
     Write-MenyooProxyRelPathFile $stuff $installedProxyRel
     Write-MenyooVersionFile $stuff $ReleaseTag
@@ -4266,8 +4268,8 @@ function Install-UpdateIntoRunnerDir([string]$PkgRoot, [string]$RunnerDir, [stri
     if (Test-Path -LiteralPath $pkgScript -PathType Leaf) {
         Copy-Item -LiteralPath $pkgScript -Destination (Join-Path $stuff "install.ps1") -Force
     }
-    Write-UpdateMenyooCmd (Join-Path $RunnerDir "Update-Menyoo.cmd")
-    Write-UninstallMenyooCmd (Join-Path $RunnerDir "Uninstall-Menyoo.cmd")
+    Write-UpdateMenyooCmd (Join-Path $RunnerDir "Update-Spofy.cmd")
+    Write-UninstallMenyooCmd (Join-Path $RunnerDir "Uninstall-Spofy.cmd")
     Register-InstalledMenyooDir $RunnerDir
     if ($installedProxyRel -ieq "dxgi.dll") {
         Repair-LegacyMisnamedOptiScaler $RunnerDir $stuff
@@ -4281,7 +4283,7 @@ function Install-UpdateIntoRunnerDir([string]$PkgRoot, [string]$RunnerDir, [stri
 
 function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     Write-Host ""
-    Write-Host "  Checking GitHub for the latest Menyoo DX12 release..." -ForegroundColor Cyan
+    Write-Host "  Checking GitHub for the latest Spofy release..." -ForegroundColor Cyan
 
     # Enforce TLS 1.2 for Windows PowerShell 5.1 & PowerShell 7+ compatibility.
     try {
@@ -4299,8 +4301,8 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
 
     $isDevCheckout = (Test-Path -LiteralPath (Join-Path $RepoRoot "Cargo.toml") -PathType Leaf) -and
                      (Test-Path -LiteralPath (Join-Path $RepoRoot "proxy\Cargo.toml") -PathType Leaf)
-    $hasSelfMarker = (Test-Path -LiteralPath (Join-Path $RepoRoot "menyooStuff\.menyoo_dxgi_installed") -PathType Leaf) -or (Test-HasMenyooInstall $RepoRoot)
-    $isRunnerSelfMode = [bool]$resolvedTarget -or ((-not $isDevCheckout) -and (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "Install-Menyoo.cmd") -PathType Leaf)) -and $hasSelfMarker)
+    $hasSelfMarker = (Test-Path -LiteralPath (Join-Path $RepoRoot "Spofy\.spofy_dxgi_installed") -PathType Leaf) -or (Test-HasMenyooInstall $RepoRoot)
+    $isRunnerSelfMode = [bool]$resolvedTarget -or ((-not $isDevCheckout) -and (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "Install-Spofy.cmd") -PathType Leaf)) -and $hasSelfMarker)
     if ($isRunnerSelfMode -and (-not $resolvedTarget)) {
         $resolvedTarget = $RepoRoot
     }
@@ -4308,7 +4310,7 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     $localVer = Get-LocalMenyooVersion $resolvedTarget
     $apiUrl = "https://api.github.com/repos/Makedonskiyy/Spofy/releases/latest"
     $headers = @{
-        "User-Agent" = "Menyoo-DX12-Updater"
+        "User-Agent" = "Spofy-Updater"
         "Accept"     = "application/vnd.github+json"
     }
 
@@ -4332,7 +4334,7 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
 
     $cmp = Compare-SemVer $latestTag $localVer
     if ($cmp -le 0 -and (-not $ForceUpdate)) {
-        Write-Host "  You are already on the latest Menyoo DX12 release ($localVer)!" -ForegroundColor Green
+        Write-Host "  You are already on the latest Spofy release ($localVer)!" -ForegroundColor Green
         $reAns = (Read-Host "  Re-download and repair/refresh $latestTag anyway? [y/N]").Trim()
         if ($reAns -ine "Y" -and $reAns -ine "YES") {
             Write-Host "  No changes made." -ForegroundColor Cyan
@@ -4358,14 +4360,14 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
     $baseForTmp = if ($resolvedTarget) { Split-Path -Parent $resolvedTarget } else { Split-Path -Parent $RepoRoot }
     $tmpRoot = ""
     if ($baseForTmp -and (Test-Path -LiteralPath $baseForTmp -PathType Container)) {
-        $candTmp = Join-Path $baseForTmp ("MenyooUpdateStaging_$PID")
+        $candTmp = Join-Path $baseForTmp ("SpofyUpdateStaging_$PID")
         try {
             New-Item -ItemType Directory -Path $candTmp -Force -ErrorAction Stop | Out-Null
             $tmpRoot = $candTmp
         } catch { $tmpRoot = "" }
     }
     if (-not $tmpRoot) {
-        $tmpRoot = Join-Path $env:TEMP ("MenyooDX12_Update_$PID")
+        $tmpRoot = Join-Path $env:TEMP ("Spofy_Update_$PID")
         New-Item -ItemType Directory -Path $tmpRoot -Force | Out-Null
     }
 
@@ -4377,7 +4379,7 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
 
         $wc = New-Object System.Net.WebClient
         try {
-            $wc.Headers.Add("User-Agent", "Menyoo-DX12-Updater")
+            $wc.Headers.Add("User-Agent", "Spofy-Updater")
             $wc.DownloadFile($downloadUrl, $zipFile)
         } finally {
             $wc.Dispose()
@@ -4434,7 +4436,7 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
 
         if ($candList.Count -gt 0) {
             Write-Host ""
-            Write-Host "  Update Menyoo DX12 ($latestTag) in your DirectX 12 runner folder(s) now?" -ForegroundColor Green
+            Write-Host "  Update Spofy ($latestTag) in your DirectX 12 runner folder(s) now?" -ForegroundColor Green
             for ($i = 0; $i -lt $candList.Count; $i++) {
                 $c = $candList[$i]
                 Write-Host ("   [{0}] {1}  {2}" -f ($i + 1), $c.Dir, $c.Label) -ForegroundColor White
@@ -4447,7 +4449,7 @@ function Invoke-MenyooUpdate([string]$TargetRunnerDir = "") {
             Write-Host ""
             $pick = (Read-Host "  Press Enter for [1], enter a number, [A]ll, [B]rowse, or [S]kip").Trim()
             if ($pick -ieq "S") {
-                Write-Host "  Skipped updating runner folders. Run Install-Menyoo.cmd -> [1] anytime." -ForegroundColor Cyan
+                Write-Host "  Skipped updating runner folders. Run Install-Spofy.cmd -> [1] anytime." -ForegroundColor Cyan
             } elseif (($pick -ieq "A") -and ($installedDirs.Count -gt 0)) {
                 foreach ($d in $installedDirs) {
                     Install-UpdateIntoRunnerDir $pkgRoot $d $latestTag
@@ -4547,9 +4549,9 @@ if ($Uninstall) {
 
 if ($Interactive -and (-not $GameDir) -and (-not $InstallDir) -and (-not $LaunchPreview)) {
     Write-Host "  Choose what to install into ANY DirectX 12 game or runner:" -ForegroundColor White
-    Write-Host "   [1] Menyoo DX12 Trainer   (Solo mod menu -- zero Co-Op UI or networking)" -ForegroundColor Green
-    Write-Host "   [2] Menyoo Online Co-Op   (Pure 1:1 Shared World Co-Op -- zero trainer cheats)" -ForegroundColor Cyan
-    Write-Host "   [3] Both                  (Menyoo DX12 Trainer + Menyoo Online Co-Op)" -ForegroundColor Green
+    Write-Host "   [1] Spofy Trainer   (Solo mod menu -- zero Co-Op UI or networking)" -ForegroundColor Green
+    Write-Host "   [2] Spofy Online Co-Op   (Pure 1:1 Shared World Co-Op -- zero trainer cheats)" -ForegroundColor Cyan
+    Write-Host "   [3] Both                  (Spofy Trainer + Spofy Online Co-Op)" -ForegroundColor Green
     Write-Host "  (Using OptiScaler / ReShade / another dxgi.dll mod? Installer offers 1-click version.dll!)" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "  Maintenance & Utilities:" -ForegroundColor White
@@ -4600,7 +4602,7 @@ if ($GameDir) {
 }
 
 # Default / Legacy preview staging mode
-$TargetDir = if ($InstallDir) { [System.IO.Path]::GetFullPath($InstallDir) } else { [System.IO.Path]::GetFullPath("$RepoRoot\menyooStuff") }
+$TargetDir = if ($InstallDir) { [System.IO.Path]::GetFullPath($InstallDir) } else { [System.IO.Path]::GetFullPath("$RepoRoot\Spofy") }
 Stage-StuffDir $TargetDir
 $bins = Ensure-Built -RequirePreview:$LaunchPreview
 

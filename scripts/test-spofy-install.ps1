@@ -41,8 +41,8 @@ try {
     if (Test-Path -LiteralPath $mods) { throw 'WhatIf touched mods' }
     $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
     try {
-        foreach ($name in @('bins/both/MenyooDX12.dll','menyooStuff/languages/en-US.json',
-            'menyooStuff/languages/ru-RU.json','menyooStuff/plugins/extra.dll','../game.exe','dxgi.dll')) {
+        foreach ($name in @('bins/both/Spofy.dll','Spofy/languages/en-US.json',
+            'Spofy/languages/ru-RU.json','Spofy/plugins/extra.dll','../game.exe','dxgi.dll')) {
             $writer = [IO.StreamWriter]::new($zip.CreateEntry("Spofy-v1.2.3-Windows-x64/$name").Open())
             try { $writer.Write($name) } finally { $writer.Dispose() }
         }
@@ -51,16 +51,16 @@ try {
     Assert-SpofyFailure 'SHA-256 mismatch'
     if (Test-Path -LiteralPath $mods) { throw 'Wrote unverified files' }
     $fixtureHash = (Get-FileHash -LiteralPath $zipPath).Hash
-    $null = [IO.Directory]::CreateDirectory((Join-Path $mods 'menyooStuff\languages'))
-    $ini = Join-Path $mods 'menyooStuff\menyooConfig.ini'
-    $translation = Join-Path $mods 'menyooStuff\languages\ru-RU.json'
+    $null = [IO.Directory]::CreateDirectory((Join-Path $mods 'Spofy\languages'))
+    $ini = Join-Path $mods 'Spofy\spofyConfig.ini'
+    $translation = Join-Path $mods 'Spofy\languages\ru-RU.json'
     [IO.File]::WriteAllText($ini, 'my settings')
     [IO.File]::WriteAllText($translation, 'my translation')
     & $install @params
     Assert-SpofyFailure 'duplicate loader'
-    if ([IO.File]::ReadAllText((Join-Path $mods 'MenyooDX12.dll')) -cne 'bins/both/MenyooDX12.dll' -or
+    if ([IO.File]::ReadAllText((Join-Path $mods 'Spofy.dll')) -cne 'bins/both/Spofy.dll' -or
         [IO.File]::ReadAllText($ini) -cne 'my settings' -or [IO.File]::ReadAllText($translation) -cne 'my translation' -or
-        !(Test-Path -LiteralPath (Join-Path $mods 'menyooStuff\languages\en-US.json')) -or
+        !(Test-Path -LiteralPath (Join-Path $mods 'Spofy\languages\en-US.json')) -or
         @(Get-ChildItem -LiteralPath $mods -Recurse -File).Count -ne 4 -or
         @(Get-ChildItem -LiteralPath $game -File).Count -ne 1) { throw 'Unexpected installation contents' }
     # Exercise the source path without a compiler or the real workspace.
@@ -83,8 +83,19 @@ try {
     $second = Join-Path $fixture 'Second Runner'
     $null = [IO.Directory]::CreateDirectory($second)
     [IO.File]::WriteAllText((Join-Path $second 'vodka.exe'), 'fixture')
+    $old = Join-Path $second 'mods\menyooStuff'
+    $null = [IO.Directory]::CreateDirectory($old)
+    $null = [IO.Directory]::CreateDirectory((Join-Path $second 'mods\Spofy'))
+    [IO.File]::WriteAllText((Join-Path $old 'menyooConfig.ini'), 'legacy')
+    [IO.File]::WriteAllText((Join-Path $old 'keybinds.ini'), 'old keys')
+    [IO.File]::WriteAllText((Join-Path $old 'plugin.dll'), 'old plugin')
+    [IO.File]::WriteAllText((Join-Path $second 'mods\Spofy\keybinds.ini'), 'new keys')
     & $install -SourceRoot $source -GameDir $game -RunnerDir $second -BuildFromSource
-    if ([IO.File]::ReadAllText((Join-Path $second 'mods\MenyooDX12.dll')) -cne 'source fixture') {
+    if ([IO.File]::ReadAllText((Join-Path $second 'mods\Spofy\spofyConfig.ini')) -cne 'legacy' -or
+        [IO.File]::ReadAllText((Join-Path $old 'menyooConfig.ini')) -cne 'legacy' -or
+        [IO.File]::ReadAllText((Join-Path $second 'mods\Spofy\keybinds.ini')) -cne 'new keys' -or
+        (Test-Path -LiteralPath (Join-Path $second 'mods\Spofy\plugin.dll'))) { throw 'Legacy import failed' }
+    if ([IO.File]::ReadAllText((Join-Path $second 'mods\Spofy.dll')) -cne 'source fixture') {
         throw 'Missing source build'
     }
     # A folder named mods is insufficient to identify a compatible loader.
@@ -107,7 +118,7 @@ try {
     & $install @params -WhatIf
     if (@(Get-ChildItem -LiteralPath $customMods -Force).Count) { throw 'Unexpected changes before install' }
     & $install @params
-    if (!(Test-Path -LiteralPath (Join-Path $customMods 'MenyooDX12.dll'))) { throw 'Wrong runner target' }
+    if (!(Test-Path -LiteralPath (Join-Path $customMods 'Spofy.dll'))) { throw 'Wrong runner target' }
     Write-Output 'Spofy installer checks passed.'
 } finally {
     $resolved = (Resolve-Path -LiteralPath $fixture).ProviderPath

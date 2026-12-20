@@ -1,5 +1,5 @@
 //! Zero-cost Online Co-Op stub module compiled when `--no-default-features` (Trainer-Only build)
-//! is selected. Contains zero `menyoo-mp-proto`, `menyoo-relay`, UDP socket, or background-thread
+//! is selected. Contains zero `spofy-mp-proto`, `spofy-relay`, UDP socket, or background-thread
 //! dependencies — every runtime entry point compiles down to an inline no-op.
 #![allow(dead_code, unused_variables, clippy::too_many_arguments)]
 
@@ -1853,7 +1853,7 @@ pub struct CoopStatus {
 // Zero-Cost Inline No-Op Runtime API
 // ---------------------------------------------------------------------------
 
-const DISABLED_ERR: &str = "Online Co-Op is disabled in Menyoo DX12 Trainer-Only build.";
+const DISABLED_ERR: &str = "Online Co-Op is disabled in Spofy Trainer-Only build.";
 
 #[inline(always)]
 pub fn apply_config(_cfg: &super::config::MenyooConfig) {}

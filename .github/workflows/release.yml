@@ -132,11 +132,11 @@ jobs:
 
           dxgi_exp = read_pe_exports('target/release/variants/both/dxgi.dll')
           ver_exp = read_pe_exports('target/release/variants/both/version.dll')
-          asi_exp = read_pe_exports('target/release/variants/both/MenyooDX12.dll')
+          asi_exp = read_pe_exports('target/release/variants/both/Spofy.dll')
 
           assert 'CreateDXGIFactory1' in dxgi_exp and 'GetFileVersionInfoW' not in dxgi_exp, f'dxgi.dll bad exports: {dxgi_exp}'
           assert 'GetFileVersionInfoW' in ver_exp and 'CreateDXGIFactory1' not in ver_exp, f'version.dll bad exports: {ver_exp}'
-          assert 'CreateDXGIFactory1' not in asi_exp and 'GetFileVersionInfoW' not in asi_exp, f'MenyooDX12.dll bad exports: {asi_exp}'
+          assert 'CreateDXGIFactory1' not in asi_exp and 'GetFileVersionInfoW' not in asi_exp, f'Spofy.dll bad exports: {asi_exp}'
           print(f'PE EXPORTS VERIFIED: dxgi={len(dxgi_exp)}, version={len(ver_exp)}, asi={len(asi_exp)}')
           '@ | python -
 
@@ -205,24 +205,24 @@ jobs:
 
       - name: Run server & relay tests (host x86_64)
         if: ${{ !matrix.use_zig }}
-        run: cargo test -p menyoo-mp-proto -p menyoo-relay -p menyoo-server
+        run: cargo test -p spofy-mp-proto -p spofy-relay -p spofy-server
 
-      - name: Build static musl menyoo-server & menyoo-relay (x86_64)
+      - name: Build static musl spofy-server & spofy-relay (x86_64)
         if: ${{ !matrix.use_zig }}
         env:
           CC_x86_64_unknown_linux_musl: musl-gcc
-          RUSTFLAGS: "-C target-feature=+crt-static --remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=${{ github.workspace }}=/menyoo"
+          RUSTFLAGS: "-C target-feature=+crt-static --remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=${{ github.workspace }}=/spofy"
         run: |
-          cargo build --release --target x86_64-unknown-linux-musl -p menyoo-server --bin menyoo-server
-          cargo build --release --target x86_64-unknown-linux-musl -p menyoo-relay --bin menyoo-relay
+          cargo build --release --target x86_64-unknown-linux-musl -p spofy-server --bin spofy-server
+          cargo build --release --target x86_64-unknown-linux-musl -p spofy-relay --bin spofy-relay
 
-      - name: Build static musl menyoo-server & menyoo-relay (aarch64)
+      - name: Build static musl spofy-server & spofy-relay (aarch64)
         if: ${{ matrix.use_zig }}
         env:
-          RUSTFLAGS: "-C target-feature=+crt-static --remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=${{ github.workspace }}=/menyoo"
+          RUSTFLAGS: "-C target-feature=+crt-static --remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=${{ github.workspace }}=/spofy"
         run: |
-          cargo zigbuild --release --target aarch64-unknown-linux-musl -p menyoo-server --bin menyoo-server
-          cargo zigbuild --release --target aarch64-unknown-linux-musl -p menyoo-relay --bin menyoo-relay
+          cargo zigbuild --release --target aarch64-unknown-linux-musl -p spofy-server --bin spofy-server
+          cargo zigbuild --release --target aarch64-unknown-linux-musl -p spofy-relay --bin spofy-relay
 
       - name: Package static musl tarballs
         run: |
@@ -233,11 +233,11 @@ jobs:
           BIN_DIR="target/${TGT}/release"
           mkdir -p linux-dist
 
-          file "${BIN_DIR}/menyoo-server" "${BIN_DIR}/menyoo-relay"
+          file "${BIN_DIR}/spofy-server" "${BIN_DIR}/spofy-relay"
 
-          SRV_STAGE="linux-dist/menyoo-server-${VER}-linux-${ARCH}-musl"
+          SRV_STAGE="linux-dist/spofy-server-${VER}-linux-${ARCH}-musl"
           mkdir -p "${SRV_STAGE}/resources"
-          cp "${BIN_DIR}/menyoo-server" "${SRV_STAGE}/"
+          cp "${BIN_DIR}/spofy-server" "${SRV_STAGE}/"
           cp LICENSE "${SRV_STAGE}/"
           if [ -f scripts/deploy-server-ubuntu.sh ]; then
             cp scripts/deploy-server-ubuntu.sh "${SRV_STAGE}/"
@@ -247,16 +247,16 @@ jobs:
               cp -r "examples/server-resources/${res}" "${SRV_STAGE}/resources/"
             fi
           done
-          tar -czf "linux-dist/menyoo-server-${VER}-linux-${ARCH}-musl.tar.gz" -C linux-dist "menyoo-server-${VER}-linux-${ARCH}-musl"
+          tar -czf "linux-dist/spofy-server-${VER}-linux-${ARCH}-musl.tar.gz" -C linux-dist "spofy-server-${VER}-linux-${ARCH}-musl"
 
-          RLY_STAGE="linux-dist/menyoo-relay-${VER}-linux-${ARCH}-musl"
+          RLY_STAGE="linux-dist/spofy-relay-${VER}-linux-${ARCH}-musl"
           mkdir -p "${RLY_STAGE}"
-          cp "${BIN_DIR}/menyoo-relay" "${RLY_STAGE}/"
+          cp "${BIN_DIR}/spofy-relay" "${RLY_STAGE}/"
           cp LICENSE "${RLY_STAGE}/"
           if [ -f scripts/deploy-relay-ubuntu.sh ]; then
             cp scripts/deploy-relay-ubuntu.sh "${RLY_STAGE}/"
           fi
-          tar -czf "linux-dist/menyoo-relay-${VER}-linux-${ARCH}-musl.tar.gz" -C linux-dist "menyoo-relay-${VER}-linux-${ARCH}-musl"
+          tar -czf "linux-dist/spofy-relay-${VER}-linux-${ARCH}-musl.tar.gz" -C linux-dist "spofy-relay-${VER}-linux-${ARCH}-musl"
 
       - name: Upload Linux musl tarballs
         uses: actions/upload-artifact@v4

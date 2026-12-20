@@ -1,4 +1,4 @@
-//! Authentic Menyoo DX12 / frontend sound engine (`HUD_FRONTEND_DEFAULT_SOUNDSET`,
+//! Authentic Spofy / frontend sound engine (`HUD_FRONTEND_DEFAULT_SOUNDSET`,
 //! `HintCamSounds`, `Phone_SoundSet_Default`).
 //!
 //! Uses a lightweight pure-Win32 `winmm.dll` (`waveOut`) polyphonic stereo mixer
@@ -6,7 +6,7 @@
 //! scrolling, sleeps with 0% CPU when idle).
 //!
 //! Automatically loads optional user-supplied PCM `.wav` overrides from
-//! `<menyooStuff>/Sounds/{focus_in,nav_up_down,nav_left_right,select,back,text_arrive,error}.wav`
+//! `<Spofy>/Sounds/{focus_in,nav_up_down,nav_left_right,select,back,text_arrive,error}.wav`
 //! and falls back cleanly to a studio-tuned synthesized target engine UI sound bank.
 //!
 //! Menyoo DX12 design & soundset cues inspired by MAFINS's MenyooSP (GPL-3.0).
@@ -17,7 +17,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 
-/// All seven frontend cues used by original Menyoo DX12 (`Menu.cpp` & `Game.cpp`).
+/// All seven frontend cues used by original Spofy (`Menu.cpp` & `Game.cpp`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum MenuSound {
@@ -120,7 +120,7 @@ pub fn volume() -> u32 {
     SOUND_VOLUME.load(Ordering::Relaxed)
 }
 
-/// Triggers a Menyoo frontend cue asynchronously on the polyphonic mixer.
+/// Triggers a Spofy frontend cue asynchronously on the polyphonic mixer.
 pub fn play(sound: MenuSound) {
     // Menu tests exercise many cues in rapid succession. Never enqueue them.
     if cfg!(test) || !SOUND_ENABLED.load(Ordering::Relaxed) {
@@ -135,7 +135,7 @@ pub fn play(sound: MenuSound) {
     engine.trigger(sound, gain);
 }
 
-/// Reloads custom `.wav` overrides from `<sounds_dir>` (e.g. `menyooStuff/Sounds/`).
+/// Reloads custom `.wav` overrides from `<sounds_dir>` (e.g. `Spofy/Sounds/`).
 pub fn load_custom_bank(sounds_dir: &Path) {
     load_bank(sounds_dir, false);
 }
@@ -174,7 +174,7 @@ pub(crate) fn load_bank(sounds_dir: &Path, classic: bool) {
         tracing::info!(
             dir = %sounds_dir.display(),
             count = loaded,
-            "Menyoo loaded custom WAV frontend sound overrides"
+            "Spofy loaded custom WAV frontend sound overrides"
         );
     }
 }
@@ -210,7 +210,7 @@ impl AudioEngine {
         // Loading a sound bank can initialize the engine independently of play().
         if !cfg!(test) {
             let _ = std::thread::Builder::new()
-                .name("menyoo-dx12-audio".into())
+                .name("spofy-trainer-audio".into())
                 .spawn(move || mixer_thread(engine));
         }
         engine
@@ -231,7 +231,7 @@ impl AudioEngine {
 }
 
 // ---------------------------------------------------------------------------
-// Studio-tuned classic sandbox / Menyoo frontend sound synthesis (44.1 kHz stereo)
+// Studio-tuned classic sandbox / Spofy frontend sound synthesis (44.1 kHz stereo)
 // ---------------------------------------------------------------------------
 
 /// Deterministic xorshift PRNG for clean repeatable percussive click transients.
@@ -459,7 +459,7 @@ fn synth_error() -> Vec<[f32; 2]> {
 }
 
 // ---------------------------------------------------------------------------
-// Minimal PCM WAV decoder for optional custom `menyooStuff/Sounds/*.wav`
+// Minimal PCM WAV decoder for optional custom `Spofy/Sounds/*.wav`
 // ---------------------------------------------------------------------------
 
 fn decode_wav_stereo_f32(bytes: &[u8]) -> Option<Vec<[f32; 2]>> {
@@ -830,7 +830,7 @@ fn mixer_thread(engine: &'static AudioEngine) {
         let Some(api) = wave_out_api() else {
             if !open_warned {
                 open_warned = true;
-                crate::diagnostics::report_warning!("audio.winmm_missing", "Menyoo audio: System32\\winmm.dll unavailable (running in silent mode)");
+                crate::diagnostics::report_warning!("audio.winmm_missing", "Spofy audio: System32\\winmm.dll unavailable (running in silent mode)");
             }
             let mut q = engine.queue.lock().unwrap_or_else(|e| e.into_inner());
             q.voices.clear();
@@ -846,7 +846,7 @@ fn mixer_thread(engine: &'static AudioEngine) {
                     open_warned = true;
                     crate::diagnostics::report_warning!("audio.device_failed",
                         code = res,
-                        "Menyoo audio: waveOutOpen unavailable (silent mode until audio device available)"
+                        "Spofy audio: waveOutOpen unavailable (silent mode until audio device available)"
                     );
                 }
                 let mut q = engine.queue.lock().unwrap_or_else(|e| e.into_inner());

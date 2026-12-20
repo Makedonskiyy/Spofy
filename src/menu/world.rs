@@ -594,7 +594,7 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "No Missions Loaded",
                         "Schema v3 names.json".into(),
-                        "Place names.json in menyooStuff/ and press Ctrl+F7 to populate Mission Launcher!",
+                        "Place names.json in Spofy/ and press Ctrl+F7 to populate Mission Launcher!",
                         true,
                     ));
                 } else if self.filtered_mission_indices.is_empty() {

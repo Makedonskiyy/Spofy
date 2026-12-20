@@ -64,12 +64,12 @@ Dès la publication d’une [version stable](https://github.com/Makedonskiyy/Spo
 ## 4. Comparer le SHA-256 au résultat de l’installation
 
 ```powershell
-Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorithm SHA256
 ```
 
-Lancez le jeu et appuyez sur **F7** ou **RB/R1 + bas de la croix directionnelle**. Dans **Online**, créez une session privée et partagez le code. Votre ami doit utiliser la même version et choisir de rejoindre par code. Si le menu reste fermé, consultez `mods\menyooStuff\menyoo_proxy.log`.
+Lancez le jeu et appuyez sur **F7** ou **RB/R1 + bas de la croix directionnelle**. Dans **Online**, créez une session privée et partagez le code. Votre ami doit utiliser la même version et choisir de rejoindre par code. Si le menu reste fermé, consultez `mods\Spofy\spofy_proxy.log`.
 
-**Mise à jour ou suppression.** Fermez les deux programmes et déplacez `mods\MenyooDX12.dll` hors du lanceur. Gardez `menyooStuff` pour les réglages et traductions. Pour mettre à jour, répétez l’installation avec la nouvelle version.
+**Mise à jour ou suppression.** Fermez les deux programmes et déplacez `mods\Spofy.dll` hors du lanceur. Gardez `Spofy` pour les réglages et traductions. Pour mettre à jour, répétez l’installation avec la nouvelle version.
 
 > [!WARNING]
 > Si l’antivirus bloque un fichier, arrêtez-vous et vérifiez l’historique de protection et la source du fichier. Gardez la protection activée.

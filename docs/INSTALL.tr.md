@@ -64,12 +64,12 @@ $setup.ConfirmModsSupport = $true
 ## 4. Özet değerini yükleyicinin çıktısıyla karşılaştırın
 
 ```powershell
-Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorithm SHA256
 ```
 
-Oyunu başlatıcıdan açın. **F7** veya **RB/R1 + yön tuşlarında aşağı** kombinasyonunu kullanın. **Online** bölümünde özel oturum oluşturup kodu paylaşın. Arkadaşınız aynı sürümle kod üzerinden katılmalıdır. Menü açılmazsa `mods\menyooStuff\menyoo_proxy.log` dosyasına bakın.
+Oyunu başlatıcıdan açın. **F7** veya **RB/R1 + yön tuşlarında aşağı** kombinasyonunu kullanın. **Online** bölümünde özel oturum oluşturup kodu paylaşın. Arkadaşınız aynı sürümle kod üzerinden katılmalıdır. Menü açılmazsa `mods\Spofy\spofy_proxy.log` dosyasına bakın.
 
-**Güncelleme veya kaldırma.** İki programı da kapatın ve `mods\MenyooDX12.dll` dosyasını başlatıcı klasörünün dışına taşıyın. Ayarlar ve çeviriler için `menyooStuff` klasörünü saklayın. Güncellemek için yeni sürümle kurulumu tekrarlayın.
+**Güncelleme veya kaldırma.** İki programı da kapatın ve `mods\Spofy.dll` dosyasını başlatıcı klasörünün dışına taşıyın. Ayarlar ve çeviriler için `Spofy` klasörünü saklayın. Güncellemek için yeni sürümle kurulumu tekrarlayın.
 
 > [!WARNING]
 > Antivirüs bir dosyayı engellerse durun, koruma geçmişini ve dosyanın kaynağını kontrol edin. Korumayı açık tutun.

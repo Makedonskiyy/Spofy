@@ -1,9 +1,9 @@
-//! Cleanroom native DLL plugin host (`menyooStuff/plugins/*.dll`) for `menyoo-dx12` v2.7.0+.
+//! Cleanroom native DLL plugin host (`Spofy/plugins/*.dll`) for `spofy-trainer` v2.7.0+.
 //!
-//! - Stable C-ABI v1 matching `crates/menyoo-plugin-sdk` (`MENYOO_PLUGIN_API_VERSION = 1`).
+//! - Stable C-ABI v1 matching `crates/spofy-plugin-sdk` (`MENYOO_PLUGIN_API_VERSION = 1`).
 //! - **0.00 ms idle overhead** when 0 plugins are loaded (single relaxed `AtomicUsize` check).
 //! - Safe live hot-reload (`Reload Plugins`) & clean unload (`Unload All Plugins` -> `shutdown` ->
-//!   unregister menus -> `FreeLibrary`) with structured logging to `menyooStuff/plugins.log`.
+//!   unregister menus -> `FreeLibrary`) with structured logging to `Spofy/plugins.log`.
 //! - Every memory read/write from plugins goes through Win32 `VirtualQuery` page validation so a
 //!   bad plugin pointer can never crash the host process.
 
@@ -25,7 +25,7 @@ use super::hook::{self, MainThreadCmd};
 use super::menu::BRIDGE;
 use super::trainer::{self, RvaTable};
 
-/// Stable C-ABI version shared with `menyoo-plugin-sdk` v6 (100% backwards-compatible with v1–v5 DLLs).
+/// Stable C-ABI version shared with `spofy-plugin-sdk` v6 (100% backwards-compatible with v1–v5 DLLs).
 pub const MENYOO_PLUGIN_API_VERSION: u32 = 6;
 
 /// Alias for [`MENYOO_PLUGIN_API_VERSION`] (`6`).
@@ -434,7 +434,7 @@ fn clear_plugin_custom_header_internal() {
     }
 }
 
-/// Syncs the most recently spawned vehicle hash (from Menyoo UI or SDK) for `spawn_last_vehicle`.
+/// Syncs the most recently spawned vehicle hash (from Spofy UI or SDK) for `spawn_last_vehicle`.
 #[inline]
 pub fn sync_last_spawned_veh_hash(hash64: u64) {
     if hash64 != 0 && LAST_SPAWNED_VEH_HASH64.load(Ordering::Relaxed) != hash64 {
@@ -613,7 +613,7 @@ pub fn update_world_snapshot(ped: u64, veh: u64, xyz: Option<[f32; 3]>) {
     }
 }
 
-/// Ensures `menyooStuff/plugins/` exists and loads all `*.dll` plugins if `enabled == true`.
+/// Ensures `Spofy/plugins/` exists and loads all `*.dll` plugins if `enabled == true`.
 pub fn init_plugins(stuff_dir: &Path, enabled: bool) {
     PLUGINS_ENABLED.store(enabled, Ordering::Release);
     {
@@ -629,7 +629,7 @@ pub fn init_plugins(stuff_dir: &Path, enabled: bool) {
     let _ = reload_plugins();
 }
 
-/// Unloads any active plugins and scans `menyooStuff/plugins/*.dll` fresh.
+/// Unloads any active plugins and scans `Spofy/plugins/*.dll` fresh.
 /// Returns `(loaded_count, error_count)`.
 pub fn reload_plugins() -> (usize, usize) {
     let _life = PLUGIN_LIFECYCLE_LOCK
@@ -854,7 +854,7 @@ fn load_single_plugin_locked(path: &Path) -> Result<String, String> {
     let version = read_cstr_opt(info.version).unwrap_or_else(|| "1.0.0".to_owned());
     let author = read_cstr_opt(info.author).unwrap_or_else(|| "Unknown".to_owned());
     let description =
-        read_cstr_opt(info.description).unwrap_or_else(|| "Native Menyoo DX12 plugin".to_owned());
+        read_cstr_opt(info.description).unwrap_or_else(|| "Native Spofy plugin".to_owned());
 
     let mut reg = PLUGIN_REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
     reg.active_init_token = 0;
@@ -2787,7 +2787,7 @@ extern "C" fn host_set_custom_header_png(path_utf8: *const c_char) -> bool {
         .lock()
         .ok()
         .and_then(|g| g.clone())
-        .unwrap_or_else(|| PathBuf::from("menyooStuff"));
+        .unwrap_or_else(|| PathBuf::from("Spofy"));
     let Some(resolved) = crate::config::resolve_custom_header_path(&stuff_dir, &clean) else {
         return false;
     };
@@ -2942,7 +2942,7 @@ mod tests {
         unload_all_plugins();
         assert!(!has_loaded_plugins());
         assert_eq!(loaded_count(), 0);
-        // Verify ABI struct sizes match `menyoo-plugin-sdk` v6 (33 v1–v5 + 2 v6 callbacks = 35).
+        // Verify ABI struct sizes match `spofy-plugin-sdk` v6 (33 v1–v5 + 2 v6 callbacks = 35).
         assert_eq!(HOST_PLUGIN_API.api_version, MENYOO_PLUGIN_API_VERSION);
         assert_eq!(SDK_ABI_VERSION, 6);
         assert_eq!(HOST_PLUGIN_API.struct_size as usize, size_of::<MenyooPluginApi>());
@@ -3277,19 +3277,19 @@ mod tests {
             hook::set_loop_mask_ex(prev_ex);
         }
 
-        // End-to-end real C-ABI DLL load/invoke/unload test against `menyoo_chaos_pack.dll` when built.
+        // End-to-end real C-ABI DLL load/invoke/unload test against `spofy_chaos_pack.dll` when built.
         let dll_src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join("release")
-            .join("menyoo_chaos_pack.dll");
+            .join("spofy_chaos_pack.dll");
         if dll_src.is_file() {
             let tmp = tempfile::tempdir().expect("tempdir for chaos pack load");
             let pdir = tmp.path().join("plugins");
             std::fs::create_dir_all(&pdir).expect("mkdir plugins");
-            std::fs::copy(&dll_src, pdir.join("menyoo_chaos_pack.dll")).expect("copy chaos dll");
+            std::fs::copy(&dll_src, pdir.join("spofy_chaos_pack.dll")).expect("copy chaos dll");
 
             init_plugins(tmp.path(), true);
-            assert_eq!(loaded_count(), 1, "menyoo_chaos_pack.dll must load cleanly via SDK v4");
+            assert_eq!(loaded_count(), 1, "spofy_chaos_pack.dll must load cleanly via SDK v4");
             let roots = registered_submenus();
             assert_eq!(roots.len(), 1);
             assert_eq!(roots[0].title, "Chaos & Fun Pack");

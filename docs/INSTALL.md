@@ -64,12 +64,12 @@ Once a [stable release](https://github.com/Makedonskiyy/Spofy/releases) is avail
 ## 4. Compare the hash with the installer output
 
 ```powershell
-Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorithm SHA256
 ```
 
-Start the game through the runner. Press **F7** or **RB/R1 + D-pad down**. Under **Online → Play**, host a private session and share the code. Your friend selects **Join by Code** with the same build. Check `mods\menyooStuff\menyoo_proxy.log` if the menu does not open.
+Start the game through the runner. Press **F7** or **RB/R1 + D-pad down**. Under **Online → Play**, host a private session and share the code. Your friend selects **Join by Code** with the same build. Check `mods\Spofy\spofy_proxy.log` if the menu does not open.
 
-**Update or remove.** Close both programs and move `mods\MenyooDX12.dll` outside the runner. Keep `menyooStuff` for settings and translations. To update, repeat setup from the newer revision.
+**Update or remove.** Close both programs and move `mods\Spofy.dll` outside the runner. Keep `Spofy` for settings and translations. To update, repeat setup from the newer revision.
 
 > [!WARNING]
 > If antivirus blocks a file, stop, check protection history and verify the source. Keep protection enabled.

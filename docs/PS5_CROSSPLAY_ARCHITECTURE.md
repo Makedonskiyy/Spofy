@@ -1,6 +1,6 @@
 # Cross-Platform PC & Jailbroken PS5 Co-Op Architecture (`MYCP` v3 + `MYRL` v1)
 
-This document describes the cleanroom cross-platform multiplayer wire architecture connecting Windows/Linux PC clients (`menyoo-dx12`) with jailbroken PlayStation 5 (`Prospero` / `etaHEN` / `kstuff` / `libhijacker`) homebrew plugins in the **exact same 6-character room code** without port forwarding.
+This document describes the cleanroom cross-platform multiplayer wire architecture connecting Windows/Linux PC clients (`spofy-trainer`) with jailbroken PlayStation 5 (`Prospero` / `etaHEN` / `kstuff` / `libhijacker`) homebrew plugins in the **exact same 6-character room code** without port forwarding.
 
 ---
 
@@ -8,10 +8,10 @@ This document describes the cleanroom cross-platform multiplayer wire architectu
 
 Both platforms share identical binary data representation and standard UDP transport semantics:
 
-| Dimension | Windows / Linux PC (`menyoo-dx12`) | Jailbroken PS5 (`Prospero` Homebrew) | Compatibility Guarantee |
+| Dimension | Windows / Linux PC (`spofy-trainer`) | Jailbroken PS5 (`Prospero` Homebrew) | Compatibility Guarantee |
 | :--- | :--- | :--- | :--- |
 | **CPU Architecture** | `x86-64` little-endian | AMD Zen 2 `x86-64` little-endian | Identical IEEE-754 `f32` and integer byte order |
-| **Wire Specification** | Rust crate `crates/menyoo-mp-proto` (`#![no_std]` + `alloc`) | C99 header `crates/menyoo-mp-proto/include/menyoo_mp_proto.h` | Compile-time `MENYOO_STATIC_ASSERT` + Rust ABI parity tests |
+| **Wire Specification** | Rust crate `crates/spofy-mp-proto` (`#![no_std]` + `alloc`) | C99 header `crates/spofy-mp-proto/include/spofy_mp_proto.h` | Compile-time `MENYOO_STATIC_ASSERT` + Rust ABI parity tests |
 | **Socket API** | `std::net::UdpSocket` (IPv4 + IPv6 dual-stack) | FreeBSD-derived `libSceNet` (`sceNetSocket` UDP IPv4/IPv6) | Standard connectionless UDP datagrams |
 | **MTU Ceiling** | `<= 1200` bytes per datagram | `<= 1200` bytes per datagram | Zero IP fragmentation across residential NAT / CGNAT / Wi-Fi |
 | **Platform Identity** | `PlatformTag::PcWindows (1)` / `LinuxProton (3)` | `PlatformTag::Ps5Prospero (2)` (`[PS5]` HUD badge) | Carried in `MYCP` v3 `PKT_STATE`, `PKT_STATE_BAG`, `PKT_CHAT`, and `MYRL` v1 |
@@ -20,12 +20,12 @@ Both platforms share identical binary data representation and standard UDP trans
 
 ## 2. End-to-End Topology: Room Codes, NAT Hole-Punching & Relay Fallback
 
-Players never need to expose public IP addresses or configure router port forwarding. A host creates a 6-character room code (using the 32-character unambiguous alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, formatted as `K7M-9P2`) via `menyoo-relay`:
+Players never need to expose public IP addresses or configure router port forwarding. A host creates a 6-character room code (using the 32-character unambiguous alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, formatted as `K7M-9P2`) via `spofy-relay`:
 
 ```mermaid
 flowchart LR
-    PC["PC Host (Windows/Linux)\nRust menyoo-mp-proto\nPlatformTag = 1"]
-    RLY["menyoo-relay (UDP :7799)\nMYRL v1 Room Rendezvous\n+ Transparent Relay"]
+    PC["PC Host (Windows/Linux)\nRust spofy-mp-proto\nPlatformTag = 1"]
+    RLY["spofy-relay (UDP :7799)\nMYRL v1 Room Rendezvous\n+ Transparent Relay"]
     PS5["Jailbroken PS5 Client\netaHEN / sceNetSocket (C99)\nPlatformTag = 2"]
 
     PC -->|"1. CreateRoom -> K7M-9P2"| RLY
@@ -38,9 +38,9 @@ flowchart LR
 ```
 
 ### Connection Lifecycle
-1. **Room Creation:** The host sends `MYRL_MSG_CREATE_ROOM` to `menyoo-relay` and receives `MYRL_MSG_ROOM_CREATED` with a unique room code (e.g., `K7M-9P2`) and its observed public `WireAddr`.
+1. **Room Creation:** The host sends `MYRL_MSG_CREATE_ROOM` to `spofy-relay` and receives `MYRL_MSG_ROOM_CREATED` with a unique room code (e.g., `K7M-9P2`) and its observed public `WireAddr`.
 2. **Room Join:** Any PC, Linux/Proton, or PS5 peer enters `K7M-9P2` (case-insensitive; dashes and spaces stripped) and sends `MYRL_MSG_JOIN_ROOM`.
-3. **Simultaneous Hole-Punch Coordination:** `menyoo-relay` immediately sends:
+3. **Simultaneous Hole-Punch Coordination:** `spofy-relay` immediately sends:
    - `MYRL_MSG_ROOM_JOINED` (containing the full `PeerEndpoint` list) to the joining peer.
    - `MYRL_MSG_PEER_INTRO` (containing the new peer's public `WireAddr` and `PlatformTag`) to the host and all existing room members.
    - Both endpoints immediately transmit direct UDP `MYCP` v3 `PKT_HELLO` probes to punch open cone-NAT pinholes.
@@ -85,7 +85,7 @@ On a jailbroken PS5 running `etaHEN` (with `kstuff` active for unsigned `fSELF` 
    - Run UDP socket I/O (`sceNetRecvfrom` / `sceNetSendto`) on a lightweight dedicated `pthread` or non-blocking tick drain (`SCE_NET_SO_NBIO`) so network stalls never block the render/game loop.
    - Marshal decoded remote poses and state bags into a lock-free double buffer consumed on the target game's main simulation thread (hooked via `libhijacker` or an in-process PRX trampoline).
 3. **Decoupled Platform RVA Tables & Canonical Hashes:**
-   - **Never embed game-specific virtual offsets inside `menyoo_mp_proto.h` or `menyoo-relay`.**
+   - **Never embed game-specific virtual offsets inside `spofy_mp_proto.h` or `spofy-relay`.**
    - The PS5 plugin loads its own Prospero title-build offset table (external JSON/config in `/data/menyoo/`), while exchanging **canonical asset hashes** (`ped_model`, `veh_model`, `weapon_hash`, wardrobe `(slot_hash, item_hash)`, vehicle `(slot_hash, mod_hash)`, and `mission_hash`) over `MYCP` v3.
    - Because asset hashes are platform-neutral identifiers, a PC player's outfit, paint RGB, vehicle mods, and mission stage resolve natively on the PS5 side using the console's own loaded asset pools.
 
@@ -93,21 +93,21 @@ On a jailbroken PS5 running `etaHEN` (with `kstuff` active for unsigned `fSELF` 
 
 ## 5. Working C99 `sceNet` Cross-Play Client Skeleton
 
-The skeleton below compiles directly against `crates/menyoo-mp-proto/include/menyoo_mp_proto.h`. Define `MENYOO_PS5_PROSPERO` when building with the OpenOrbis / PS5 Payload SDK (`<orbis/Net.h>`), or leave it undefined to compile and test the exact same C99 state machine on POSIX/FreeBSD/Linux against a live `menyoo-relay` and PC host.
+The skeleton below compiles directly against `crates/spofy-mp-proto/include/spofy_mp_proto.h`. Define `MENYOO_PS5_PROSPERO` when building with the OpenOrbis / PS5 Payload SDK (`<orbis/Net.h>`), or leave it undefined to compile and test the exact same C99 state machine on POSIX/FreeBSD/Linux against a live `spofy-relay` and PC host.
 
 ```c
 /*
  * ps5_crossplay_client.c — Minimal C99 MYCP v3 + MYRL v1 Client for Jailbroken PS5 (sceNet)
  *
  * Build (PS5 Payload SDK / OpenOrbis):
- *   clang -std=c99 -O2 -DMENYOO_PS5_PROSPERO -I../crates/menyoo-mp-proto/include \
+ *   clang -std=c99 -O2 -DMENYOO_PS5_PROSPERO -I../crates/spofy-mp-proto/include \
  *         ps5_crossplay_client.c -lSceNet -o menyoo_ps5_coop.elf
  *
- * Build (Desktop POSIX dry-run against live menyoo-relay):
- *   cc -std=c99 -O2 -I../crates/menyoo-mp-proto/include ps5_crossplay_client.c -o ps5_sim
+ * Build (Desktop POSIX dry-run against live spofy-relay):
+ *   cc -std=c99 -O2 -I../crates/spofy-mp-proto/include ps5_crossplay_client.c -o ps5_sim
  */
 
-#include "menyoo_mp_proto.h"
+#include "spofy_mp_proto.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -233,7 +233,7 @@ int menyoo_ps5_coop_run(const char *room_code_str, uint8_t rly_ip[4], uint16_t r
     uint8_t tx_buf[MYCP_MAX_UDP_PAYLOAD];
     uint8_t rx_buf[MYCP_MAX_UDP_PAYLOAD];
 
-    /* 1. Join room on menyoo-relay with PlatformTag = Ps5Prospero (2). */
+    /* 1. Join room on spofy-relay with PlatformTag = Ps5Prospero (2). */
     size_t join_len = myrl_encode_join_room(
         room_code, local_peer_id, MYCP_PLATFORM_PS5_PROSPERO,
         MYCP_DEFAULT_PORT, "PS5Player", tx_buf, sizeof(tx_buf)
@@ -324,8 +324,8 @@ int menyoo_ps5_coop_run(const char *room_code_str, uint8_t rly_ip[4], uint16_t r
 To keep engineering claims transparent and reproducible:
 
 ### Verified Live in Automated CI / Local PC Suite
-- **Rust `#![no_std]` + `alloc` Wire Crate (`crates/menyoo-mp-proto`):** Compiles cleanly with `--no-default-features --release` and passes full round-trip, MTU (`<= 1200 B`), corrupt/NaN fuzz rejection, `no_std` math accuracy, jitter-buffer Hermite/Slerp/dead-reckoning, 3-tier velocity-blended correction, compass projection, race standings, and C99 packed struct/offset ABI parity tests.
-- **Standalone Room-Code Relay (`crates/menyoo-relay`):** Compiled to a zero-dependency native binary (`menyoo-relay`) and live-tested over real UDP sockets with simulated `[PC]`, `[PS5]`, and `[LNX]` peers sharing a formatted `XXX-XXX` room code, verifying `PeerIntro` delivery, zero-echo `RelayForward` across all `MYCP` v3 packet families, 60 Hz x 4-client stress + fuzz rejection, idle peer/room eviction, per-IP rate limiting, and IPv4 <-> IPv6 dual-stack room interop.
+- **Rust `#![no_std]` + `alloc` Wire Crate (`crates/spofy-mp-proto`):** Compiles cleanly with `--no-default-features --release` and passes full round-trip, MTU (`<= 1200 B`), corrupt/NaN fuzz rejection, `no_std` math accuracy, jitter-buffer Hermite/Slerp/dead-reckoning, 3-tier velocity-blended correction, compass projection, race standings, and C99 packed struct/offset ABI parity tests.
+- **Standalone Room-Code Relay (`crates/spofy-relay`):** Compiled to a zero-dependency native binary (`spofy-relay`) and live-tested over real UDP sockets with simulated `[PC]`, `[PS5]`, and `[LNX]` peers sharing a formatted `XXX-XXX` room code, verifying `PeerIntro` delivery, zero-echo `RelayForward` across all `MYCP` v3 packet families, 60 Hz x 4-client stress + fuzz rejection, idle peer/room eviction, per-IP rate limiting, and IPv4 <-> IPv6 dual-stack room interop.
 
 ### Requires Physical Jailbroken PS5 Hardware to Validate
 - Compiling the C99 skeleton against a concrete `ps5-payload-dev` / `etaHEN` SDK toolchain and loading the resulting `.sprx`/`.elf` on physical Prospero firmware (`kstuff` + `libhijacker`).

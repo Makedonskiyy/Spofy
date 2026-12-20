@@ -64,12 +64,12 @@ Quando sarà disponibile una [versione stabile](https://github.com/Makedonskiyy/
 ## 4. Confrontare l’hash con il risultato dell’installazione
 
 ```powershell
-Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorithm SHA256
 ```
 
-Avvia il gioco dal launcher. Premi **F7** o **RB/R1 + giù sulla croce direzionale**. In **Online**, crea una sessione privata e condividi il codice. Il tuo amico deve usare la stessa versione e accedere con il codice. Se il menu non si apre, consulta `mods\menyooStuff\menyoo_proxy.log`.
+Avvia il gioco dal launcher. Premi **F7** o **RB/R1 + giù sulla croce direzionale**. In **Online**, crea una sessione privata e condividi il codice. Il tuo amico deve usare la stessa versione e accedere con il codice. Se il menu non si apre, consulta `mods\Spofy\spofy_proxy.log`.
 
-**Aggiornamento o rimozione.** Chiudi entrambi i programmi e sposta `mods\MenyooDX12.dll` fuori dal launcher. Conserva `menyooStuff` con le impostazioni e le traduzioni. Per aggiornare, ripeti l’installazione con la nuova versione.
+**Aggiornamento o rimozione.** Chiudi entrambi i programmi e sposta `mods\Spofy.dll` fuori dal launcher. Conserva `Spofy` con le impostazioni e le traduzioni. Per aggiornare, ripeti l’installazione con la nuova versione.
 
 > [!WARNING]
 > Se l’antivirus blocca un file, fermati e controlla la cronologia della protezione e la provenienza del file. Lascia attiva la protezione.

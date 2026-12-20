@@ -1,6 +1,6 @@
 # Multiplayer Wire Protocol & Cross-Play C99 Header (`MYCP` v3 + `MYRL` v1)
 
-Menyoo Online's wire protocol (`crates/menyoo-mp-proto`) and standalone C99 header (`crates/menyoo-mp-proto/include/menyoo_mp_proto.h`) are **MIT open-source** and designed for byte-for-byte cross-play compatibility across:
+Spofy Online's wire protocol (`crates/spofy-mp-proto`) and standalone C99 header (`crates/spofy-mp-proto/include/spofy_mp_proto.h`) are **MIT open-source** and designed for byte-for-byte cross-play compatibility across:
 
 - **Windows PC (`x86-64`)** — `MYCP_PLATFORM_PC_WINDOWS (1)`
 - **PlayStation 5 (`x86-64` FreeBSD/Prospero)** — `MYCP_PLATFORM_PS5_PROSPERO (2)`
@@ -83,7 +83,7 @@ Every `MYRL` packet starts with an exact 8-byte header (`myrl_header_t`: `"MYRL"
 Include the single header directly in any C99, C11, or C++ project (compiles cleanly with `-Wall -Wextra -Werror` on Clang/LLVM FreeBSD/Prospero, GCC, and MSVC `/W4 /WX`):
 
 ```c
-#include "menyoo_mp_proto.h"
+#include "spofy_mp_proto.h"
 
 void build_probe_and_state(uint8_t *udp_buf, size_t cap, uint32_t peer_id) {
     /* 1. Probe regional relay for RTT + external public address */
@@ -105,4 +105,4 @@ void build_probe_and_state(uint8_t *udp_buf, size_t cap, uint32_t peer_id) {
 }
 ```
 
-Compile-time `MENYOO_STATIC_ASSERT` guards inside `menyoo_mp_proto.h` automatically verify all packed struct sizes (`160`, `32`, `32`, `20`, `52`, `8`, `16`, `40`, `40`) against the Rust `crates/menyoo-mp-proto` test suite.
+Compile-time `MENYOO_STATIC_ASSERT` guards inside `spofy_mp_proto.h` automatically verify all packed struct sizes (`160`, `32`, `32`, `20`, `52`, `8`, `16`, `40`, `40`) against the Rust `crates/spofy-mp-proto` test suite.

@@ -190,9 +190,9 @@ fn stamp(time: SystemTime) -> u128 {
 }
 
 fn append(dir: &Path, text: &str, limit: u64) -> io::Result<()> {
-    let path = dir.join("menyoo_diagnostics.log");
+    let path = dir.join("spofy_diagnostics.log");
     if std::fs::metadata(&path).is_ok_and(|m| m.len() + text.len() as u64 > limit) {
-        std::fs::rename(&path, dir.join("menyoo_diagnostics.previous.log"))?;
+        std::fs::rename(&path, dir.join("spofy_diagnostics.previous.log"))?;
     }
     std::fs::OpenOptions::new()
         .create(true)
@@ -208,7 +208,7 @@ pub(crate) fn start(dir: &Path) {
     let dir = dir.to_owned();
     let (tx, rx) = mpsc::sync_channel(CAP);
     if std::thread::Builder::new()
-        .name("menyoo-diagnostics".into())
+        .name("spofy-diagnostics".into())
         .spawn(move || writer(dir, rx))
         .is_ok()
     {
@@ -390,11 +390,11 @@ mod tests {
             append(dir, s, 4).unwrap();
         }
         assert_eq!(
-            std::fs::read_to_string(dir.join("menyoo_diagnostics.log")).unwrap(),
+            std::fs::read_to_string(dir.join("spofy_diagnostics.log")).unwrap(),
             "dddd"
         );
         assert_eq!(
-            std::fs::read_to_string(dir.join("menyoo_diagnostics.previous.log")).unwrap(),
+            std::fs::read_to_string(dir.join("spofy_diagnostics.previous.log")).unwrap(),
             "ccc"
         );
         let m = Metric::new();

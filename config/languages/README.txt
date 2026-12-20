@@ -1,11 +1,11 @@
-MENYOO DX12 - Language Packs Folder (menyooStuff\languages\)
+SPOFY - Language Packs Folder (Spofy\languages\)
 ============================================================
 
 HOW TO SWITCH LANGUAGES:
-- Open Menyoo DX12 in-game (F7 or RB/R1 + D-Pad Down).
+- Open Spofy in-game (F7 or RB/R1 + D-Pad Down).
 - Go to Settings -> Menu Language and press Left/Right to cycle live between
   English (built-in, 0.00 ms bypass) and any *.json pack installed in this folder.
-- Your choice is saved automatically in menyooStuff\menyooConfig.ini (`[ui] language`).
+- Your choice is saved automatically in Spofy\spofyConfig.ini (`[ui] language`).
 - Press Ctrl + F7 at any time to hot-reload edited or newly added language packs.
 
 INCLUDED LANGUAGE PACKS (10 LANGUAGES TOTAL):

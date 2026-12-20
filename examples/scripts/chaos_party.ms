@@ -1,5 +1,5 @@
-# Menyoo DX12 Starter Script: Chaos Party (Rainbomizer + Action Slow-Mo Pulse)
-# Copy this file into `menyooStuff\scripts\chaos_party.ms`
+# Spofy Starter Script: Chaos Party (Rainbomizer + Action Slow-Mo Pulse)
+# Copy this file into `Spofy\scripts\chaos_party.ms`
 # Press Ctrl+F7 in-game, then run: Main Menu -> Scripts & Macros -> chaos party
 
 notify Chaos Party | Launching Rainbomizer Traffic & Peds!

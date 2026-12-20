@@ -913,13 +913,14 @@ impl MenyooRenderer {
             cy += 34;
         }
         cy += 10;
+        let limit = if s.toasts.is_empty() { 895 } else { 708 };
         let lines = wrap_text_max_lines(
             &mut self.text,
             &desc,
             REG,
             20,
             w,
-            ((895 - cy) / 29).clamp(1, 8) as usize,
+            ((limit - cy) / 29).clamp(1, 8) as usize,
         );
         for line in lines {
             self.panel_text(&line, x, cy, w, 20, false, SUB);
@@ -927,7 +928,7 @@ impl MenyooRenderer {
         }
         if let ItemRight::Tag(value) | ItemRight::Slider { text: value, .. } = &it.right
             && !value.is_empty()
-            && cy < 932
+            && cy < limit
             && !matches!(
                 it.action,
                 Action::CoopHostStoryCoop
@@ -1283,10 +1284,22 @@ impl MenyooRenderer {
         let key = cache::surface_key(s, items, &quick, &g, mouse, hud, phase);
         let software = mouse.filter(|_| !s.panel.native_cursor);
         let sel = resolve_effective_op(items, s.current_op);
+        let now = Instant::now();
+        let notices = notices::signature(s, now);
+        let update = self.panel_cache.notices != notices;
+        self.panel_cache.notices = notices;
         let same_page = self.panel_cache.key == Some(key);
         let old = self.panel_cache.selection;
         if same_page && old.is_some_and(|(op, _)| op == sel) {
-            self.panel_cache.reuse(&mut self.canvas, key, software);
+            if update && !modal && !s.toasts.is_empty() {
+                self.panel_cache.reuse(&mut self.canvas, key, None);
+                self.canvas.fill_rect(g.info - 2, 718, g.detail_width + 4, 253, BG);
+                self.notice_rail(s, now, g.info + g.detail_width, 928, g.detail_width, true);
+                self.panel_cache.draw_cursor(&mut self.canvas, software);
+                self.canvas.commit_dirty_region();
+            } else {
+                self.panel_cache.reuse(&mut self.canvas, key, software);
+            }
             // Keep the full page footprint for the first frame after closing.
             self.record_pointer_rects();
             return;
@@ -1386,48 +1399,8 @@ impl MenyooRenderer {
         );
 
         self.canvas.commit_dirty_region();
-        if let Some(t) = s
-            .toasts
-            .iter()
-            .rev()
-            .find(|t| t.alpha(Instant::now()) > 0.01)
-        {
-            let mut r = Rect(g.info, 810, g.detail_width, 144);
-            if t.body.is_empty() {
-                r.1 += 55;
-                r.3 -= 55
-            }
-            self.panel_fill(r, 15., rgb(38, 38, 40));
-            self.panel_outline(r, 15., LINE);
-            self.canvas
-                .fill_circle((r.0 + 25) as f32, (r.1 + 32) as f32, 5., ACCENT);
-            self.panel_text(
-                &tr(if t.subtitle.is_empty() {
-                    &t.sender
-                } else {
-                    &t.subtitle
-                }),
-                r.0 + 42,
-                r.1 + 32,
-                r.2 - 70,
-                19,
-                true,
-                INK,
-            );
-            for (i, line) in wrap_text_max_lines(&mut self.text, &tr(&t.body), REG, 17, r.2 - 65, 3)
-                .iter()
-                .enumerate()
-            {
-                self.panel_text(
-                    line,
-                    r.0 + 24,
-                    r.1 + 66 + i as i32 * 23,
-                    r.2 - 48,
-                    17,
-                    false,
-                    SUB,
-                );
-            }
+        if !s.toasts.is_empty() {
+            self.notice_rail(s, now, g.info + g.detail_width, 928, g.detail_width, true);
         }
         if modal {
             self.panel_modal(s, current, &c, &g, mouse, phase);

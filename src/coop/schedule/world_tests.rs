@@ -1,6 +1,6 @@
 use super::super::world_sync_list_digest;
 use super::world_cadence;
-use menyoo_mp_proto::{
+use spofy_mp_proto::{
     WORLD_ENT_FLAG_HAS_DRIVER, WORLD_ENT_FLAG_MISSION, WORLD_ENT_FLAG_VEH_ON_FIRE,
     WS_PED_FLAG_IN_COMBAT, WorldSyncCadence, WorldSyncDeltaFilter, WorldSyncEntity,
     WorldSyncPedCandidate, decode_world_sync, encode_world_sync_chunks,
@@ -110,7 +110,7 @@ fn shared_delta_tracks_every_observer_and_survives_a_lost_refresh() {
 fn slow_traffic_at_120ms_survives_one_missing_packet_without_a_snap() {
     // 60 Hz render, 125 ms world clock, 60 ms one way. Sample the actual guest buffer.
     let mut filter = WorldSyncDeltaFilter::default();
-    let mut jitter = menyoo_mp_proto::WorldSyncJitterSlot::new();
+    let mut jitter = spofy_mp_proto::WorldSyncJitterSlot::new();
     let mut car = entity(1, -92., 2., true);
     let mut next = 1000;
     let mut samples = 0;

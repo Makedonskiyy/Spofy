@@ -1,5 +1,5 @@
-# Menyoo DX12 Starter Script: Quick Freeroam Setup
-# Copy this file into `menyooStuff\scripts\quick_setup.ms`
+# Spofy Starter Script: Quick Freeroam Setup
+# Copy this file into `Spofy\scripts\quick_setup.ms`
 # Press Ctrl+F7 in-game, then run: Main Menu -> Scripts & Macros -> quick setup
 
 notify Quick Setup | Applying clean freeroam session defaults...

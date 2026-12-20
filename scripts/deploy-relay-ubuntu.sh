@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Menyoo DX12 / Menyoo Online — 1-Command Ubuntu 24.04 Relay Server Deployer
+# Spofy / Spofy Online — 1-Command Ubuntu 24.04 Relay Server Deployer
 # ==============================================================================
-# Hardened, idempotent installer for `menyoo-relay` (MYRL v1 UDP rendezvous,
+# Hardened, idempotent installer for `spofy-relay` (MYRL v1 UDP rendezvous,
 # automatic NAT hole-punching / STUN coordinator, and transparent UDP relay).
 # Tuned for OVHcloud VPS-1 (1-4 vCPU, 2-4 GB RAM) and any Ubuntu 24.04 LTS host.
 #
@@ -10,7 +10,7 @@
 #   sudo bash deploy-relay-ubuntu.sh --region us-east
 #   sudo bash deploy-relay-ubuntu.sh --region eu-central --port 27019
 #   sudo bash deploy-relay-ubuntu.sh --region custom --stun-port 27020
-#   sudo bash deploy-relay-ubuntu.sh --region sa --binary ./menyoo-relay
+#   sudo bash deploy-relay-ubuntu.sh --region sa --binary ./spofy-relay
 #   sudo bash deploy-relay-ubuntu.sh --uninstall
 #
 # Security guarantees:
@@ -37,30 +37,30 @@ MAX_PPS_PER_IP="1200"
 METRICS_INTERVAL_SECS="60"
 REPO_URL="https://github.com/Makedonskiyy/Spofy.git"
 REPO_REF="main"
-RELEASE_BIN_URL="https://github.com/Makedonskiyy/Spofy/releases/latest/download/menyoo-relay-linux-x86_64"
+RELEASE_BIN_URL="https://github.com/Makedonskiyy/Spofy/releases/latest/download/spofy-relay-linux-x86_64"
 PREBUILT_BINARY=""
 SOURCE_BUILD="0"
 SSH_PORT=""
 SKIP_UFW="0"
 UNINSTALL="0"
 
-SERVICE_NAME="menyoo-relay"
+SERVICE_NAME="spofy-relay"
 SERVICE_USER="menyoo"
 SERVICE_GROUP="menyoo"
-INSTALL_BIN="/usr/local/bin/menyoo-relay"
-CONFIG_DIR="/etc/menyoo-relay"
+INSTALL_BIN="/usr/local/bin/spofy-relay"
+CONFIG_DIR="/etc/spofy-relay"
 CONFIG_ENV="${CONFIG_DIR}/relay.env"
 UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-SYSCTL_FILE="/etc/sysctl.d/99-menyoo-relay.conf"
-BUILD_ROOT="/var/lib/menyoo-relay-build"
+SYSCTL_FILE="/etc/sysctl.d/99-spofy-relay.conf"
+BUILD_ROOT="/var/lib/spofy-relay-build"
 RUST_MIN_MAJOR=1
 RUST_MIN_MINOR=88
 
 # ---- Logging helpers ---------------------------------------------------------
-log_info()  { printf '[menyoo-relay] %s\n' "$*"; }
-log_ok()    { printf '[menyoo-relay] [OK] %s\n' "$*"; }
-log_warn()  { printf '[menyoo-relay] [WARN] %s\n' "$*" >&2; }
-log_err()   { printf '[menyoo-relay] [ERROR] %s\n' "$*" >&2; }
+log_info()  { printf '[spofy-relay] %s\n' "$*"; }
+log_ok()    { printf '[spofy-relay] [OK] %s\n' "$*"; }
+log_warn()  { printf '[spofy-relay] [WARN] %s\n' "$*" >&2; }
+log_err()   { printf '[spofy-relay] [ERROR] %s\n' "$*" >&2; }
 die()       { log_err "$*"; exit 1; }
 
 usage() {
@@ -97,7 +97,7 @@ Examples:
   sudo bash deploy-relay-ubuntu.sh --region us-east
   sudo bash deploy-relay-ubuntu.sh --region eu-central --max-rooms 512
   sudo bash deploy-relay-ubuntu.sh --region custom --stun-port 27020
-  sudo bash deploy-relay-ubuntu.sh --region sa --binary /tmp/menyoo-relay
+  sudo bash deploy-relay-ubuntu.sh --region sa --binary /tmp/spofy-relay
 EOF
 }
 
@@ -357,7 +357,7 @@ build_or_install_binary() {
         log_info "Installing prebuilt binary from ${PREBUILT_BINARY}"
     elif [[ "$SOURCE_BUILD" != "1" && "$host_arch" == "x86_64" ]]; then
         mkdir -p "$BUILD_ROOT"
-        local dl_bin="${BUILD_ROOT}/menyoo-relay-linux-x86_64"
+        local dl_bin="${BUILD_ROOT}/spofy-relay-linux-x86_64"
         log_info "Downloading zero-dependency static Linux x86_64 binary from official GitHub Releases..."
         if curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --connect-timeout 15 -o "${dl_bin}.tmp" "$RELEASE_BIN_URL"; then
             chmod 0755 "${dl_bin}.tmp"
@@ -380,9 +380,9 @@ build_or_install_binary() {
     if [[ -z "$staged_bin" ]]; then
         local script_dir local_repo=""
         script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-        if [[ -f "${script_dir}/../crates/menyoo-relay/Cargo.toml" ]]; then
+        if [[ -f "${script_dir}/../crates/spofy-relay/Cargo.toml" ]]; then
             local_repo="$(cd "${script_dir}/.." && pwd)"
-        elif [[ -f "${script_dir}/crates/menyoo-relay/Cargo.toml" ]]; then
+        elif [[ -f "${script_dir}/crates/spofy-relay/Cargo.toml" ]]; then
             local_repo="$script_dir"
         fi
 
@@ -411,21 +411,21 @@ build_or_install_binary() {
         local jobs
         jobs="$(nproc 2>/dev/null || echo 2)"
         (( jobs > 4 )) && jobs=4
-        log_info "Building menyoo-relay (release, -j ${jobs})..."
+        log_info "Building spofy-relay (release, -j ${jobs})..."
         (
             cd "$src_dir"
             if [[ -f Cargo.lock ]]; then
-                cargo build --release --locked -j "$jobs" -p menyoo-relay --bin menyoo-relay \
-                    || cargo build --release -j "$jobs" -p menyoo-relay --bin menyoo-relay
+                cargo build --release --locked -j "$jobs" -p spofy-relay --bin spofy-relay \
+                    || cargo build --release -j "$jobs" -p spofy-relay --bin spofy-relay
             else
-                cargo build --release -j "$jobs" -p menyoo-relay --bin menyoo-relay
+                cargo build --release -j "$jobs" -p spofy-relay --bin spofy-relay
             fi
         )
-        staged_bin="${src_dir}/target/release/menyoo-relay"
+        staged_bin="${src_dir}/target/release/spofy-relay"
         [[ -x "$staged_bin" ]] || die "Expected built binary missing at ${staged_bin}"
     fi
 
-    # Atomic replace into /usr/local/bin/menyoo-relay (safe while old service is running).
+    # Atomic replace into /usr/local/bin/spofy-relay (safe while old service is running).
     install -d -m 0755 /usr/local/bin
     install -m 0755 -o root -g root "$staged_bin" "${INSTALL_BIN}.new"
     mv -f "${INSTALL_BIN}.new" "$INSTALL_BIN"
@@ -446,7 +446,7 @@ ensure_service_user() {
             --no-create-home \
             --home-dir /nonexistent \
             --shell /usr/sbin/nologin \
-            --comment "Menyoo Online UDP Relay Service" \
+            --comment "Spofy Online UDP Relay Service" \
             "$SERVICE_USER"
         log_ok "Created non-root system user: ${SERVICE_USER}"
     else
@@ -457,7 +457,7 @@ ensure_service_user() {
 apply_sysctl_tuning() {
     log_info "Applying UDP socket buffer tuning (${SYSCTL_FILE})..."
     cat >"$SYSCTL_FILE" <<'EOF'
-# Menyoo Online UDP Relay — High-throughput low-jitter UDP tuning (OVHcloud VPS-1)
+# Spofy Online UDP Relay — High-throughput low-jitter UDP tuning (OVHcloud VPS-1)
 net.core.rmem_max = 16777216
 net.core.wmem_max = 16777216
 net.core.rmem_default = 4194304
@@ -490,7 +490,7 @@ write_config_and_unit() {
 
     install -d -m 0750 -o root -g "$SERVICE_GROUP" "$CONFIG_DIR"
     cat >"$CONFIG_ENV" <<EOF
-# Menyoo Relay runtime configuration (zero secrets; safe to inspect)
+# Spofy Relay runtime configuration (zero secrets; safe to inspect)
 MENYOO_RELAY_REGION=${REGION}
 MENYOO_RELAY_BIND=${bind_v4_addr}
 MENYOO_RELAY_STUN_PORT=${STUN_PORT}
@@ -507,7 +507,7 @@ EOF
     log_info "Writing hardened systemd unit (${UNIT_FILE})..."
     cat >"$UNIT_FILE" <<EOF
 [Unit]
-Description=Menyoo Online UDP Rendezvous, NAT Hole-Punch & Relay Server (${REGION})
+Description=Spofy Online UDP Rendezvous, NAT Hole-Punch & Relay Server (${REGION})
 Documentation=https://github.com/Makedonskiyy/Spofy
 After=network-online.target
 Wants=network-online.target
@@ -590,9 +590,9 @@ configure_ufw() {
     ufw default deny incoming >/dev/null
     ufw default allow outgoing >/dev/null
     ufw limit "${ssh_port}/tcp" comment "SSH" >/dev/null
-    ufw allow "${PORT}/udp" comment "Menyoo Relay UDP (${REGION})" >/dev/null
+    ufw allow "${PORT}/udp" comment "Spofy Relay UDP (${REGION})" >/dev/null
     if (( STUN_PORT != 0 )); then
-        ufw allow "${STUN_PORT}/udp" comment "Menyoo Relay Alt-STUN UDP (${REGION})" >/dev/null
+        ufw allow "${STUN_PORT}/udp" comment "Spofy Relay Alt-STUN UDP (${REGION})" >/dev/null
     fi
     ufw --force enable >/dev/null
     log_ok "UFW enabled: SSH TCP/${ssh_port} (rate-limited) + Relay UDP/${PORT} open."
@@ -634,7 +634,7 @@ start_and_verify() {
 
     echo ""
     echo "========================================================================"
-    echo "  Menyoo Online Relay Server Deployed Successfully!"
+    echo "  Spofy Online Relay Server Deployed Successfully!"
     echo "========================================================================"
     echo "  Region         : ${REGION}"
     echo "  Service        : ${SERVICE_NAME}.service (user: ${SERVICE_USER})"

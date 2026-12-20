@@ -1,5 +1,5 @@
-//! Pure-Rust Win32 `VS_VERSION_INFO` `.res` generator for `menyoo-dx12-proxy`
-//! (`dxgi.dll`, `version.dll`, or `MenyooDX12.dll` depending on active Cargo proxy role feature).
+//! Pure-Rust Win32 `VS_VERSION_INFO` `.res` generator for `spofy-trainer-proxy`
+//! (`dxgi.dll`, `version.dll`, or `Spofy.dll` depending on active Cargo proxy role feature).
 //!
 //! Emits a standard 32-bit Windows `.res` file containing `RT_VERSION` (`#1`, `0x0409`) and links
 //! it into the `cdylib` via `cargo:rustc-link-arg-cdylib` on Windows MSVC toolchains,
@@ -84,20 +84,20 @@ fn proxy_role_metadata() -> (&'static str, &'static str, &'static str) {
     if has_version && !has_dxgi {
         (
             "version.dll",
-            "menyoo_dx12_version_proxy",
-            "Menyoo DX12 DirectX 12 Overlay (version.dll)",
+            "spofy_trainer_version_proxy",
+            "Spofy DirectX 12 Overlay (version.dll)",
         )
     } else if !has_dxgi && (has_asi || !has_version) {
         (
-            "MenyooDX12.dll",
-            "menyoo_dx12_plugin",
-            "Menyoo DX12 DirectX 12 Overlay Plugin",
+            "Spofy.dll",
+            "spofy_trainer_plugin",
+            "Spofy DirectX 12 Overlay Plugin",
         )
     } else {
         (
             "dxgi.dll",
-            "menyoo_dx12_proxy",
-            "Menyoo DX12 DirectX 12 Overlay",
+            "spofy_trainer_proxy",
+            "Spofy DirectX 12 Overlay",
         )
     }
 }
@@ -124,13 +124,13 @@ fn build_vs_version_info_blob(major: u16, minor: u16, patch: u16, build: u16) ->
     debug_assert_eq!(fixed.len(), 52);
 
     let strings = vec![
-        build_string_entry("CompanyName", "Menyoo DX12"),
+        build_string_entry("CompanyName", "Spofy"),
         build_string_entry("FileDescription", file_desc),
         build_string_entry("FileVersion", &ver_str),
         build_string_entry("InternalName", internal_name),
         build_string_entry("LegalCopyright", "MIT License (c) 2026 joeplenty"),
         build_string_entry("OriginalFilename", orig_filename),
-        build_string_entry("ProductName", "Menyoo DX12"),
+        build_string_entry("ProductName", "Spofy"),
         build_string_entry("ProductVersion", &ver_str),
     ];
 

@@ -1,4 +1,4 @@
--- freeroam-core: Official starter freeroam Lua 5.4 resource for menyoo-server.
+-- freeroam-core: Official starter freeroam Lua 5.4 resource for spofy-server.
 -- Demonstrates economy, SQLite inventory & garage persistence, world sync, and chat commands.
 
 local STARTER_CASH = 5000

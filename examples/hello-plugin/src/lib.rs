@@ -1,11 +1,11 @@
-//! Cleanroom example native plugin (`hello_plugin.dll`) demonstrating `menyoo-plugin-sdk` v6.
+//! Cleanroom example native plugin (`hello_plugin.dll`) demonstrating `spofy-plugin-sdk` v6.
 //!
 //! Build with `cargo build --release -p hello-plugin` and copy
-//! `target/release/hello_plugin.dll` into `menyooStuff/plugins/`.
+//! `target/release/hello_plugin.dll` into `Spofy/plugins/`.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use menyoo_plugin_sdk::{PluginContext, STATUS_APPLIED, STATUS_QUEUED, define_menyoo_plugin};
+use spofy_plugin_sdk::{PluginContext, STATUS_APPLIED, STATUS_QUEUED, define_menyoo_plugin};
 
 static DEMO_TOGGLE: AtomicBool = AtomicBool::new(false);
 static HUD_BADGE_ON: AtomicBool = AtomicBool::new(false);
@@ -13,7 +13,7 @@ static DEMO_SCALE_BITS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 static TICK_COUNTER: AtomicU32 = AtomicU32::new(0);
 
 fn on_init(ctx: PluginContext) -> Result<(), String> {
-    ctx.log_info("Hello Plugin initializing (menyoo-plugin-sdk v2)...");
+    ctx.log_info("Hello Plugin initializing (spofy-plugin-sdk v2)...");
 
     let menu = ctx
         .register_submenu(
@@ -78,7 +78,7 @@ fn on_init(ctx: PluginContext) -> Result<(), String> {
     // 3. Toggle with live ON/OFF state & toast feedback
     menu.on_toggle(
         "Demo Plugin Toggle",
-        "Demonstrates native ON/OFF toggle callbacks in menyoo-plugin-sdk!",
+        "Demonstrates native ON/OFF toggle callbacks in spofy-plugin-sdk!",
         false,
         move |enabled| {
             DEMO_TOGGLE.store(enabled, Ordering::Relaxed);
@@ -202,8 +202,8 @@ fn on_init(ctx: PluginContext) -> Result<(), String> {
     }
 
     // 8. SDK v6 Custom Menu Header Banner registration (optional — uncomment to brand the header):
-    //    Drops a `.png` / `.jpg` / `.jpeg` into `menyooStuff/Headers/` or passes a full path.
-    //    Menyoo automatically keeps `MENYOO DX12` visible in the footer and clears plugin headers on unload.
+    //    Drops a `.png` / `.jpg` / `.jpeg` into `Spofy/Headers/` or passes a full path.
+    //    Menyoo automatically keeps `SPOFY` visible in the footer and clears plugin headers on unload.
     //
     // if ctx.has_v6() {
     //     let _ = ctx.set_custom_header_png("my_addon_banner.png");
@@ -235,7 +235,7 @@ fn on_shutdown(ctx: PluginContext) {
 define_menyoo_plugin! {
     name: "Hello Plugin",
     version: "6.0.0",
-    author: "Menyoo DX12",
+    author: "Spofy",
     description: "Cleanroom Rust SDK v6 demo plugin (custom headers, state queries, u64 actions, capabilities JSON & 2D HUD).",
     init: on_init,
     tick: Some(on_tick),

@@ -64,12 +64,12 @@ $setup.ConfirmModsSupport = $true
 ## 4. 比對雜湊值與安裝程式的輸出
 
 ```powershell
-Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorithm SHA256
 ```
 
-透過啟動器進入遊戲，按下 **F7** 或 **RB/R1 + 方向鍵下**。在 **Online** 中建立私人房間並分享邀請碼。好友須使用相同版本並透過邀請碼加入。選單無法開啟時，請檢查 `mods\menyooStuff\menyoo_proxy.log`。
+透過啟動器進入遊戲，按下 **F7** 或 **RB/R1 + 方向鍵下**。在 **Online** 中建立私人房間並分享邀請碼。好友須使用相同版本並透過邀請碼加入。選單無法開啟時，請檢查 `mods\Spofy\spofy_proxy.log`。
 
-**更新或移除。** 關閉遊戲和啟動器，將 `mods\MenyooDX12.dll` 移出啟動器目錄。保留 `menyooStuff` 中的設定與翻譯。更新時請使用新版檔案重新安裝。
+**更新或移除。** 關閉遊戲和啟動器，將 `mods\Spofy.dll` 移出啟動器目錄。保留 `Spofy` 中的設定與翻譯。更新時請使用新版檔案重新安裝。
 
 > [!WARNING]
 > 若防毒軟體封鎖檔案，請停止操作，檢查保護歷程記錄並確認檔案來源。請保持防護開啟。

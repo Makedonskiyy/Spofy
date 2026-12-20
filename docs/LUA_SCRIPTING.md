@@ -1,8 +1,8 @@
-# Menyoo Online Lua 5.4 Scripting Guide
+# Spofy Online Lua 5.4 Scripting Guide
 
-`menyoo-server` embeds a sandboxed **Lua 5.4** runtime so server owners can write freeroam utilities, economies, shops, roleplay jobs, admin tools, and custom `/` chat commands without compiling Rust or C++.
+`spofy-server` embeds a sandboxed **Lua 5.4** runtime so server owners can write freeroam utilities, economies, shops, roleplay jobs, admin tools, and custom `/` chat commands without compiling Rust or C++.
 
-- **Zero extra install:** Lua 5.4 is compiled directly into `menyoo-server`.
+- **Zero extra install:** Lua 5.4 is compiled directly into `spofy-server`.
 - **Sandboxed by default:** `os.execute`, `io.popen`, and `package.loadlib` are disabled, and an instruction-count hook aborts runaway loops safely so a buggy script cannot hang the server.
 - **Live reload:** Edit any `server.lua` and type `reload` in the server console (or click Reload in the Launcher **`Host`** tab) to apply changes without disconnecting players.
 
@@ -160,7 +160,7 @@ end)
 
 ## 4. Bundled Starter Resources
 
-Two ready-to-use resources ship in [`examples/server-resources/`](../examples/server-resources/) and inside `Menyoo-Online-v4.4.0-Windows-x64.zip`:
+Two ready-to-use resources ship in [`examples/server-resources/`](../examples/server-resources/) and inside `Spofy-Online-v4.4.0-Windows-x64.zip`:
 
 ### `freeroam-core`
 - Grants `$5,000` starter cash on first join and shows a welcome toast.

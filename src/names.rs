@@ -1,8 +1,8 @@
-//! Cleanroom external catalog name database (`<menyooStuff>/names.json`).
+//! Cleanroom external catalog name database (`<Spofy>/names.json`).
 //!
 //! Zero game-specific names or hashes are embedded in source: all human-readable
 //! labels for peds, vehicles, weapons, and outfits are loaded dynamically (and
-//! hot-reloaded on `Ctrl+F7`) from `<menyooStuff>/names.json`.
+//! hot-reloaded on `Ctrl+F7`) from `<Spofy>/names.json`.
 //!
 //! Uses a small self-contained std-only JSON parser so compile times stay fast
 //! and zero extra crate dependencies are required.
@@ -24,7 +24,7 @@ pub fn has_embedded_names() -> bool {
 }
 
 /// Returns `true` when the currently active name table was loaded from the embedded fallback
-/// (rather than an external disk `menyooStuff/names.json` override).
+/// (rather than an external disk `Spofy/names.json` override).
 #[allow(dead_code)]
 pub fn loaded_from_embedded() -> bool {
     LOADED_FROM_EMBEDDED.load(Ordering::Relaxed)
@@ -374,8 +374,8 @@ fn push_unique_candidate(out: &mut Vec<PathBuf>, p: PathBuf) {
 /// Loads (or hot-reloads) `<dir>/names.json` into the global lookup cache.
 ///
 /// Mirrors `RvaTable::load` search fallbacks (`<dir>/names.json`, sibling
-/// `menyooStuff/names.json`, `config/names.json`, DLL-relative, executable-relative,
-/// and working-directory `menyooStuff/names.json`), preferring the first candidate
+/// `Spofy/names.json`, `config/names.json`, DLL-relative, executable-relative,
+/// and working-directory `Spofy/names.json`), preferring the first candidate
 /// containing at least one non-zero entry.
 /// Returns the total number of loaded entries across all catalog sections.
 pub fn reload(dir: &Path) -> usize {
@@ -394,28 +394,28 @@ pub fn reload(dir: &Path) -> usize {
         }
     }
     push_unique_candidate(&mut candidates, dir.join("names.json"));
-    push_unique_candidate(&mut candidates, dir.join("menyooStuff").join("names.json"));
+    push_unique_candidate(&mut candidates, dir.join("Spofy").join("names.json"));
     push_unique_candidate(&mut candidates, dir.join("config").join("names.json"));
     if let Some(parent) = dir.parent() {
-        push_unique_candidate(&mut candidates, parent.join("menyooStuff").join("names.json"));
+        push_unique_candidate(&mut candidates, parent.join("Spofy").join("names.json"));
         push_unique_candidate(&mut candidates, parent.join("names.json"));
         push_unique_candidate(&mut candidates, parent.join("config").join("names.json"));
         if let Some(grandparent) = parent.parent() {
-            push_unique_candidate(&mut candidates, grandparent.join("menyooStuff").join("names.json"));
+            push_unique_candidate(&mut candidates, grandparent.join("Spofy").join("names.json"));
             push_unique_candidate(&mut candidates, grandparent.join("config").join("names.json"));
             push_unique_candidate(&mut candidates, grandparent.join("names.json"));
         }
     }
     if let Some(dll_dir) = current_module_dir() {
-        push_unique_candidate(&mut candidates, dll_dir.join("menyooStuff").join("names.json"));
+        push_unique_candidate(&mut candidates, dll_dir.join("Spofy").join("names.json"));
         push_unique_candidate(&mut candidates, dll_dir.join("config").join("names.json"));
         push_unique_candidate(&mut candidates, dll_dir.join("names.json"));
         if let Some(dll_parent) = dll_dir.parent() {
-            push_unique_candidate(&mut candidates, dll_parent.join("menyooStuff").join("names.json"));
+            push_unique_candidate(&mut candidates, dll_parent.join("Spofy").join("names.json"));
             push_unique_candidate(&mut candidates, dll_parent.join("config").join("names.json"));
             push_unique_candidate(&mut candidates, dll_parent.join("names.json"));
             if let Some(dll_gp) = dll_parent.parent() {
-                push_unique_candidate(&mut candidates, dll_gp.join("menyooStuff").join("names.json"));
+                push_unique_candidate(&mut candidates, dll_gp.join("Spofy").join("names.json"));
                 push_unique_candidate(&mut candidates, dll_gp.join("config").join("names.json"));
             }
         }
@@ -423,25 +423,25 @@ pub fn reload(dir: &Path) -> usize {
     if let Ok(exe) = std::env::current_exe()
         && let Some(exe_dir) = exe.parent()
     {
-        push_unique_candidate(&mut candidates, exe_dir.join("menyooStuff").join("names.json"));
+        push_unique_candidate(&mut candidates, exe_dir.join("Spofy").join("names.json"));
         push_unique_candidate(&mut candidates, exe_dir.join("config").join("names.json"));
         push_unique_candidate(&mut candidates, exe_dir.join("names.json"));
         if let Some(exe_parent) = exe_dir.parent() {
-            push_unique_candidate(&mut candidates, exe_parent.join("menyooStuff").join("names.json"));
+            push_unique_candidate(&mut candidates, exe_parent.join("Spofy").join("names.json"));
             push_unique_candidate(&mut candidates, exe_parent.join("config").join("names.json"));
             if let Some(exe_gp) = exe_parent.parent() {
-                push_unique_candidate(&mut candidates, exe_gp.join("menyooStuff").join("names.json"));
+                push_unique_candidate(&mut candidates, exe_gp.join("Spofy").join("names.json"));
                 push_unique_candidate(&mut candidates, exe_gp.join("config").join("names.json"));
             }
         }
     }
     #[cfg(not(test))]
     if let Ok(cwd) = std::env::current_dir() {
-        push_unique_candidate(&mut candidates, cwd.join("menyooStuff").join("names.json"));
+        push_unique_candidate(&mut candidates, cwd.join("Spofy").join("names.json"));
         push_unique_candidate(&mut candidates, cwd.join("config").join("names.json"));
         push_unique_candidate(&mut candidates, cwd.join("names.json"));
         if let Some(cwd_parent) = cwd.parent() {
-            push_unique_candidate(&mut candidates, cwd_parent.join("menyooStuff").join("names.json"));
+            push_unique_candidate(&mut candidates, cwd_parent.join("Spofy").join("names.json"));
         }
     }
 
@@ -3990,11 +3990,11 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        let gp_stuff = root.join("menyooStuff");
-        let nested_stuff = root.join("bin").join("menyooStuff");
+        let gp_stuff = root.join("Spofy");
+        let nested_stuff = root.join("bin").join("Spofy");
         let empty_dir = root.join("empty_reload").join("sub");
-        std::fs::create_dir_all(&gp_stuff).expect("create grandparent menyooStuff");
-        std::fs::create_dir_all(&nested_stuff).expect("create nested bin/menyooStuff");
+        std::fs::create_dir_all(&gp_stuff).expect("create grandparent Spofy");
+        std::fs::create_dir_all(&nested_stuff).expect("create nested bin/Spofy");
         std::fs::create_dir_all(&empty_dir).expect("create empty dir");
         let payload = r#"{
             "schema_version": 6,
@@ -4008,7 +4008,7 @@ mod tests {
         }"#;
         std::fs::write(gp_stuff.join("names.json"), payload).expect("write gp names.json");
 
-        // 1. Nested `<runner>/bin/menyooStuff` must discover `<runner>/menyooStuff/names.json` via grandparent probe!
+        // 1. Nested `<runner>/bin/Spofy` must discover `<runner>/Spofy/names.json` via grandparent probe!
         let loaded = reload(&nested_stuff);
         assert_eq!(loaded, 3);
         assert_eq!(total_count(), 3);
@@ -4132,9 +4132,9 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        let sibling_stuff = root.join("menyooStuff");
+        let sibling_stuff = root.join("Spofy");
         let passed_root = root.join("runner");
-        std::fs::create_dir_all(&sibling_stuff).expect("create sibling menyooStuff");
+        std::fs::create_dir_all(&sibling_stuff).expect("create sibling Spofy");
         std::fs::create_dir_all(&passed_root).expect("create runner dir");
         let payload = r#"{
             "schema_version": 6,
@@ -4148,7 +4148,7 @@ mod tests {
         }"#;
         std::fs::write(sibling_stuff.join("names.json"), payload).expect("write sibling names.json");
 
-        // Probing from sibling `root/runner` must discover `root/menyooStuff/names.json` via parent/menyooStuff!
+        // Probing from sibling `root/runner` must discover `root/Spofy/names.json` via parent/Spofy!
         let total = reload(&passed_root);
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(total, 3);

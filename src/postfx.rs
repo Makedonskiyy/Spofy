@@ -1,5 +1,5 @@
 //! Real Vision Hax & Color Grading Post-FX shared between D3D12 HLSL (`over.rs`)
-//! and the offline CPU previewer (`menyoo-preview` + visual PNG tests).
+//! and the offline CPU previewer (`spofy-preview` + visual PNG tests).
 //!
 //! Includes a zero-dependency PNG backdrop loader (using `zlib-rs`) so offline
 //! previews and shaders can be verified directly against captured DirectX 12 3D frames.
@@ -90,7 +90,7 @@ fn flir_ironbow(l: f32) -> [f32; 3] {
 }
 
 /// Applies the exact same Vision Hax & Color Grading math as `over.rs::POSTFX_SOURCE`
-/// on a `0xFFRRGGBB` CPU framebuffer (for offline `menyoo-preview` & visual tests).
+/// on a `0xFFRRGGBB` CPU framebuffer (for offline `spofy-preview` & visual tests).
 pub fn apply_cpu_postfx(pixels: &mut [u32], w: usize, h: usize, p: PostFxParams) {
     if !p.is_active() || pixels.len() < w * h {
         return;
@@ -503,7 +503,7 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
     }
 }
 
-/// Locates an optional offline DirectX 12 gameplay backdrop PNG for `menyoo-preview`.
+/// Locates an optional offline DirectX 12 gameplay backdrop PNG for `spofy-preview`.
 pub fn find_default_backdrop(stuff_dir: &Path) -> Option<std::path::PathBuf> {
     if let Some(p) = std::env::var_os("MENYOO_DX12_BACKDROP").filter(|v| !v.is_empty()) {
         let pb = std::path::PathBuf::from(p);

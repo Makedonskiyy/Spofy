@@ -1,0 +1,28 @@
+[package]
+name = "spofy-server"
+version = "4.4.0"
+edition = "2024"
+rust-version = "1.88"
+license-file = "../../LICENSE"
+description = "Headless dedicated multiplayer server for Spofy Online with embedded SQLite persistence and sandboxed Lua 5.4 scripting."
+
+[[bin]]
+name = "spofy-server"
+path = "src/main.rs"
+
+[lib]
+name = "spofy_server"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1.0"
+spofy-mp-proto = { path = "../spofy-mp-proto" }
+mlua = { version = "0.10", features = ["lua54", "vendored", "serialize"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+
+[dev-dependencies]
+spofy-relay = { path = "../spofy-relay" }
+tempfile = "3"

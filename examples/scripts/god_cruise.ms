@@ -1,5 +1,5 @@
-# Menyoo DX12 Starter Script: God Cruise (Golden Hour Chill Mode)
-# Copy this file into `menyooStuff\scripts\god_cruise.ms`
+# Spofy Starter Script: God Cruise (Golden Hour Chill Mode)
+# Copy this file into `Spofy\scripts\god_cruise.ms`
 # Press Ctrl+F7 in-game, then run: Main Menu -> Scripts & Macros -> god cruise
 
 notify God Cruise | Activating God Mode, Never Wanted & Golden Hour!

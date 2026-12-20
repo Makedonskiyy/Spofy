@@ -6,6 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 #[derive(Default)]
 pub(in crate::render) struct PanelCache {
     pub(super) key: Option<u64>,
+    pub(super) notices: u64,
     pub(super) selection: Option<(usize, usize)>,
     mouse: Option<(i32, i32)>,
     rect: Option<[usize; 4]>,
@@ -92,14 +93,8 @@ pub(super) fn surface_key(
             s.panel.hover_controls.hash(&mut h);
         }
     }
-    if let Some(t) = s
-        .toasts
-        .iter()
-        .rev()
-        .find(|t| t.alpha(Instant::now()) > 0.01)
-    {
-        (&t.sender, &t.subtitle, &t.body).hash(&mut h)
-    }
+    // Only the empty/nonempty transition changes the available guide height.
+    s.toasts.is_empty().hash(&mut h);
     h.finish()
 }
 

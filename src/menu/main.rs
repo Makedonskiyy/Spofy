@@ -30,7 +30,7 @@ impl MenyooState {
                     items.push(MenuItem::option(
                         &format!("Search Menu: \"{query_disp}\" ({hits_len})"),
                         Action::OpenTextPrompt(TextPromptKind::GlobalMenuSearch),
-                        "Type a new query to search every option across all Menyoo submenus (Ctrl+F)!",
+                        "Type a new query to search every option across all Spofy submenus (Ctrl+F)!",
                         true,
                     ));
                     items.push(MenuItem::option(
@@ -75,7 +75,7 @@ impl MenyooState {
                         MenuItem::option(
                             "Search",
                             Action::OpenTextPrompt(TextPromptKind::GlobalMenuSearch),
-                            "Search every option across all Menyoo submenus instantly (or press Ctrl+F)!",
+                            "Find an action or setting.",
                             true,
                         )
                         .with_tag("[Ctrl+F]"),
@@ -163,7 +163,7 @@ impl MenyooState {
                         MenuItem::option(
                             "Search",
                             Action::OpenTextPrompt(TextPromptKind::GlobalMenuSearch),
-                            "Search every option across all Menyoo submenus instantly (or press Ctrl+F)!",
+                            "Find an action or setting.",
                             true,
                         )
                         .with_tag("[Ctrl+F]"),
@@ -201,7 +201,7 @@ impl MenyooState {
                     items.push(MenuItem::submenu(
                         &p_lbl,
                         SubmenuId::PluginsAndScripts,
-                        "Load, reload & run native Rust DLL plugins from menyooStuff/plugins/*.dll.",
+                        "Load, reload & run native Rust DLL plugins from Spofy/plugins/*.dll.",
                         true,
                     ));
                     items.push(MenuItem::submenu(
@@ -327,18 +327,18 @@ impl MenyooState {
                 items.push(MenuItem::submenu(
                     &format!("Native Plugins ({})", loaded.len()),
                     SubmenuId::Plugins,
-                    "Load & open community or optional *.dll plugins from menyooStuff/plugins/!",
+                    "Load & open community or optional *.dll plugins from Spofy/plugins/!",
                     true,
                 ));
                 items.push(MenuItem::submenu(
                     &format!("Macro Scripts ({})", scripts.len()),
                     SubmenuId::Scripts,
-                    "Run zero-compile *.ms / *.txt automation scripts in menyooStuff/scripts/!",
+                    "Run zero-compile *.ms / *.txt automation scripts in Spofy/scripts/!",
                     true,
                 ));
                 items.push(MenuItem::sep("---Actions---"));
-                items.push(MenuItem::option("Reload Plugins", Action::ReloadPlugins, "Unloads active plugins & rescans menyooStuff/plugins/*.dll live!", true));
-                items.push(MenuItem::option("Reload Scripts", Action::ReloadScripts, "Rescans menyooStuff/scripts/*.ms and *.txt automation macros!", true));
+                items.push(MenuItem::option("Reload Plugins", Action::ReloadPlugins, "Unloads active plugins & rescans Spofy/plugins/*.dll live!", true));
+                items.push(MenuItem::option("Reload Scripts", Action::ReloadScripts, "Rescans Spofy/scripts/*.ms and *.txt automation macros!", true));
                 items.push(MenuItem::option(
                     &format!("Stop All Scripts ({})", running.len()),
                     Action::StopAllScripts,
@@ -355,7 +355,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Reload Plugins",
                     Action::ReloadPlugins,
-                    "Cleanly unloads active plugins and rescans menyooStuff/plugins/*.dll live!",
+                    "Cleanly unloads active plugins and rescans Spofy/plugins/*.dll live!",
                     true,
                 ));
                 items.push(MenuItem::option(
@@ -366,8 +366,8 @@ impl MenyooState {
                 ));
                 items.push(MenuItem::tag(
                     "Plugins Folder",
-                    "menyooStuff/plugins/".into(),
-                    "Drop compiled *.dll plugins built with menyoo-plugin-sdk into this folder",
+                    "Spofy/plugins/".into(),
+                    "Drop compiled *.dll plugins built with spofy-plugin-sdk into this folder",
                     true,
                 ));
                 if !submenus.is_empty() {
@@ -391,7 +391,7 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "No Plugins Loaded",
                         "0 Active".into(),
-                        "Drop native *.dll plugins into menyooStuff/plugins/ and select Reload Plugins!",
+                        "Drop native *.dll plugins into Spofy/plugins/ and select Reload Plugins!",
                         true,
                     ));
                 } else {
@@ -478,7 +478,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     &format!("Reload Scripts Folder ({} Found)", scripts.len()),
                     Action::ReloadScripts,
-                    "Rescans menyooStuff/scripts/*.ms and *.txt zero-compile automation macros!",
+                    "Rescans Spofy/scripts/*.ms and *.txt zero-compile automation macros!",
                     true,
                 ));
                 items.push(MenuItem::option(
@@ -505,15 +505,15 @@ impl MenyooState {
                 if scripts.is_empty() {
                     items.push(MenuItem::tag(
                         "No Scripts Found",
-                        "menyooStuff/scripts/".into(),
-                        "Drop .ms or .txt scripts into menyooStuff/scripts/ and click Reload above!",
+                        "Spofy/scripts/".into(),
+                        "Drop .ms or .txt scripts into Spofy/scripts/ and click Reload above!",
                         true,
                     ));
                 } else {
                     for (idx, sc) in scripts.iter().enumerate() {
                         let desc = truncate_menu_label(
                             &format!(
-                                "Run {} ({} steps) — automation macro from menyooStuff/scripts/.",
+                                "Run {} ({} steps) — automation macro from Spofy/scripts/.",
                                 sc.filename, sc.step_count
                             ),
                             90,

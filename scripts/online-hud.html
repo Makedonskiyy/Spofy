@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Menyoo Online · Галерея HUD</title>
+<title>Spofy Online · Галерея HUD</title>
 <style>
 @font-face{font-family:Inter;src:url(data:font/otf;base64,__FONT__)}
 *{box-sizing:border-box}
@@ -30,7 +30,7 @@ h2{font-size:18px;font-weight:500;margin:0}footer{border-top:1px solid var(--lin
 .badges{display:flex;gap:16px;flex-wrap:wrap}.badges span:before{content:'';display:inline-block;width:8px;height:8px;margin-right:6px;background:var(--dot);border-radius:2px}
 @media(max-width:720px){header{height:56px}header small{display:none}.title{margin:16px 0}.title>div:first-child{width:100%}main,header{width:94%}#frame{border-radius:12px}.tools .right{margin-left:0}button,select,.upload{padding:9px 10px}.tools{font-size:12px}.badges{gap:10px}.nav{gap:4px}#list{grid-template-columns:repeat(2,minmax(0,1fr))}#list button{gap:8px;padding:10px;font-size:12px}#list small{font-size:10px}.nav button{height:34px;width:34px}.switch button{padding:9px}}
 </style>
-<header><div class="brand"><span class="mark"><i></i><i></i><i></i></span>Menyoo <b>ONLINE</b></div><small>Нативный рендер HUD &nbsp; / &nbsp; Inter · Regular, Medium, SemiBold</small></header>
+<header><div class="brand"><span class="mark"><i></i><i></i><i></i></span>Spofy <b>ONLINE</b></div><small>Нативный рендер HUD &nbsp; / &nbsp; Inter · Regular, Medium, SemiBold</small></header>
 <main>
 <div class="row title"><div aria-live="polite"><h1 id="title"></h1><div id="desc" class="dim"></div></div>
 <div class="nav"><button id="prev" aria-label="Предыдущий кадр">‹</button><span id="counter"></span><button id="next" aria-label="Следующий кадр">›</button></div></div>
@@ -42,7 +42,7 @@ h2{font-size:18px;font-weight:500;margin:0}footer{border-top:1px solid var(--lin
 <button class="right" id="raw">Слой PNG</button><button id="save">Скачать кадр ↓</button></div>
 <div class="row"><h2>Варианты</h2><small class="badges"><span style="--dot:#31c31e">0–74 мс</span><span style="--dot:#f0cd05">75–149 мс</span><span style="--dot:#ff5c56">от 150 мс</span><span style="--dot:#adb4be">нет данных</span></small></div>
 <div id="list"></div>
-<footer>Кадры получены из рендера Menyoo без запуска игры. В режиме «Крупно» фрагменты одного кадра собраны рядом для сравнения. В первом примере один ник показан в трёх положениях. В игре боковой указатель скрывается, когда имя уже видно над игроком. Фотографии обрабатываются локально.</footer>
+<footer>Кадры получены из рендера Spofy без запуска игры. В режиме «Крупно» фрагменты одного кадра собраны рядом для сравнения. В первом примере один ник показан в трёх положениях. В игре боковой указатель скрывается, когда имя уже видно над игроком. Фотографии обрабатываются локально.</footer>
 </main>
 <script>
 const frames=__FRAMES__;
@@ -222,7 +222,7 @@ $('file').onchange=async e=>{
  finally{URL.revokeObjectURL(url)}
 };
 function download(src,suffix){
- const link=document.createElement('a');link.download='Menyoo-'+number(index+1)+'-'+suffix+'.png';link.href=src;link.click()
+ const link=document.createElement('a');link.download='Spofy-'+number(index+1)+'-'+suffix+'.png';link.href=src;link.click()
 }
 $('raw').onclick=()=>download(frames[index],'HUD');
 $('save').onclick=()=>canvas.toBlob(blob=>{

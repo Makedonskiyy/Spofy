@@ -5,10 +5,12 @@ Cargo.lock
 *.pdb
 *.log
 *.tmp
-menyooStuff/rvas.json
-menyooStuff/Outfits/*.json
-menyooStuff/Vehicles/*.json
-menyooStuff/Spooner/*.json
+# Local user data, including upgrades from older installations.
+/Spofy/
+/menyooStuff/
+spofyConfig.ini
+spofy_online_profile.json
+spofy_server.db*
 !config/rvas.example.json
 
 crates/*/target/

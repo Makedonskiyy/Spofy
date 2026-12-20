@@ -70,11 +70,11 @@ jobs:
         env:
           RUSTFLAGS: "-D warnings"
         run: |
-          cargo check -p menyoo-dx12-proxy --no-default-features --features coop,proxy-dxgi
-          cargo check -p menyoo-dx12-proxy --no-default-features --features coop,proxy-version
-          cargo check -p menyoo-dx12-proxy --no-default-features --features coop,proxy-asi
-          cargo check -p menyoo-dx12-proxy --no-default-features --features proxy-dxgi
-          cargo check -p menyoo-dx12-proxy --no-default-features --features coop-standalone,proxy-dxgi
+          cargo check -p spofy-trainer-proxy --no-default-features --features coop,proxy-dxgi
+          cargo check -p spofy-trainer-proxy --no-default-features --features coop,proxy-version
+          cargo check -p spofy-trainer-proxy --no-default-features --features coop,proxy-asi
+          cargo check -p spofy-trainer-proxy --no-default-features --features proxy-dxgi
+          cargo check -p spofy-trainer-proxy --no-default-features --features coop-standalone,proxy-dxgi
           cargo check --workspace
 
       - name: Run full workspace tests
@@ -95,4 +95,4 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Run server, relay & protocol tests
-        run: cargo test -p menyoo-mp-proto -p menyoo-relay -p menyoo-server
+        run: cargo test -p spofy-mp-proto -p spofy-relay -p spofy-server

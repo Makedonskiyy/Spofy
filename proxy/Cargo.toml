@@ -1,10 +1,10 @@
 [package]
-name = "menyoo-dx12-proxy"
+name = "spofy-trainer-proxy"
 version = "4.4.0"
 edition = "2024"
 rust-version = "1.88"
 license-file = "../LICENSE"
-description = "Universal DirectX 12 dxgi.dll drop-in proxy loader for menyoo-dx12."
+description = "Universal DirectX 12 dxgi.dll drop-in proxy loader for spofy-trainer."
 
 [lib]
 name = "dxgi"
@@ -16,12 +16,12 @@ default = ["coop", "proxy-dxgi"]
 proxy-dxgi = []
 proxy-version = []
 proxy-asi = []
-coop = ["menyoo-dx12/coop"]
-coop-standalone = ["menyoo-dx12/coop-standalone"]
-live-verify = ["menyoo-dx12/live-verify"]
+coop = ["spofy-trainer/coop"]
+coop-standalone = ["spofy-trainer/coop-standalone"]
+live-verify = ["spofy-trainer/live-verify"]
 
 [dependencies]
-menyoo-dx12 = { path = "..", default-features = false }
+spofy-trainer = { path = "..", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

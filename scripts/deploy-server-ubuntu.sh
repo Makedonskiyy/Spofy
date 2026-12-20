@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Menyoo Online — 1-Command Ubuntu 24.04 Dedicated Server Deployer
+# Spofy Online — 1-Command Ubuntu 24.04 Dedicated Server Deployer
 # ==============================================================================
-# Hardened, idempotent installer for `menyoo-server` (authoritative multiplayer
+# Hardened, idempotent installer for `spofy-server` (authoritative multiplayer
 # server with embedded SQLite persistence, sandboxed Lua 5.4 scripting, and
 # automatic Master List registration).
 #
 # Quick start (run as root or with sudo):
 #   sudo bash deploy-server-ubuntu.sh --name "My Community Server"
 #   sudo bash deploy-server-ubuntu.sh --name "RP City" --port 27025 --max-players 32
-#   sudo bash deploy-server-ubuntu.sh --binary ./menyoo-server --name "Private Squad" --password "secret"
+#   sudo bash deploy-server-ubuntu.sh --binary ./spofy-server --name "Private Squad" --password "secret"
 #   sudo bash deploy-server-ubuntu.sh --uninstall
 #
 # Security guarantees:
-#   - Runs as unprivileged system user `menyoo-server` (nologin shell)
+#   - Runs as unprivileged system user `spofy-server` (nologin shell)
 #   - Strict systemd sandboxing (ProtectSystem=strict, ReadWritePaths restricted
-#     to /opt/menyoo-server/data, empty capability bounding set, AF_INET/AF_INET6)
+#     to /opt/spofy-server/data, empty capability bounding set, AF_INET/AF_INET6)
 #   - Safe UFW setup: preserves active SSH port BEFORE enabling firewall
-#   - Never overwrites an existing /opt/menyoo-server/server.toml unless --force-config is passed
+#   - Never overwrites an existing /opt/spofy-server/server.toml unless --force-config is passed
 # ==============================================================================
 
 set -euo pipefail
 IFS=$'\n\t'
 
 # ---- Defaults ----------------------------------------------------------------
-SERVER_NAME="Menyoo Online Server"
-SERVER_DESC="Dedicated Menyoo Online server with SQLite persistence and Lua 5.4 resources."
+SERVER_NAME="Spofy Online Server"
+SERVER_DESC="Dedicated Spofy Online server with SQLite persistence and Lua 5.4 resources."
 SERVER_TAGS="freeroam,community"
 PORT="27025"
 BIND_V4="0.0.0.0"
@@ -34,7 +34,7 @@ MAX_PLAYERS="32"
 PASSWORD=""
 MASTER_RELAYS="147.224.15.4:27019,130.61.47.123:27019,152.67.61.235:27019"
 AUTOSAVE_SECS="60"
-INSTALL_ROOT="/opt/menyoo-server"
+INSTALL_ROOT="/opt/spofy-server"
 REPO_URL="https://github.com/Makedonskiyy/Spofy.git"
 REPO_REF="main"
 RELEASE_BASE_URL="https://github.com/Makedonskiyy/Spofy/releases/latest/download"
@@ -45,21 +45,21 @@ SSH_PORT=""
 SKIP_UFW="0"
 UNINSTALL="0"
 
-SERVICE_NAME="menyoo-server"
-SERVICE_USER="menyoo-server"
-SERVICE_GROUP="menyoo-server"
-INSTALL_BIN="/usr/local/bin/menyoo-server"
+SERVICE_NAME="spofy-server"
+SERVICE_USER="spofy-server"
+SERVICE_GROUP="spofy-server"
+INSTALL_BIN="/usr/local/bin/spofy-server"
 UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-SYSCTL_FILE="/etc/sysctl.d/99-menyoo-server.conf"
-BUILD_ROOT="/var/lib/menyoo-server-build"
+SYSCTL_FILE="/etc/sysctl.d/99-spofy-server.conf"
+BUILD_ROOT="/var/lib/spofy-server-build"
 RUST_MIN_MAJOR=1
 RUST_MIN_MINOR=88
 
 # ---- Logging helpers ---------------------------------------------------------
-log_info()  { printf '[menyoo-server] %s\n' "$*"; }
-log_ok()    { printf '[menyoo-server] [OK] %s\n' "$*"; }
-log_warn()  { printf '[menyoo-server] [WARN] %s\n' "$*" >&2; }
-log_err()   { printf '[menyoo-server] [ERROR] %s\n' "$*" >&2; }
+log_info()  { printf '[spofy-server] %s\n' "$*"; }
+log_ok()    { printf '[spofy-server] [OK] %s\n' "$*"; }
+log_warn()  { printf '[spofy-server] [WARN] %s\n' "$*" >&2; }
+log_err()   { printf '[spofy-server] [ERROR] %s\n' "$*" >&2; }
 die()       { log_err "$*"; exit 1; }
 
 usage() {
@@ -68,7 +68,7 @@ Usage: sudo bash deploy-server-ubuntu.sh [OPTIONS]
 
 Options:
   --name <title>              Server display name shown in the Server Browser
-                              (default: "Menyoo Online Server")
+                              (default: "Spofy Online Server")
   --description <text>        Server description shown in the detail panel
   --tags <csv>                Comma-separated tags (default: "freeroam,community")
   --port <1024-65535>         UDP listen port (default: 27025)
@@ -79,7 +79,7 @@ Options:
   --master-relays <csv>       Comma-separated master relay host:port list (empty to unlist)
                               (default: 147.224.15.4:27019,130.61.47.123:27019,152.67.61.235:27019)
   --autosave-secs <S>         SQLite player autosave interval in seconds (default: 60)
-  --install-dir <path>        Server data/config root (default: /opt/menyoo-server)
+  --install-dir <path>        Server data/config root (default: /opt/spofy-server)
   --binary <path>             Install a local precompiled Linux ELF binary directly
   --source-build              Force compiling from source with Cargo instead of downloading
   --repo <url>                Git repository URL for source build fallback
@@ -88,13 +88,13 @@ Options:
   --ssh-port <port>           Override SSH TCP port kept open in UFW (default: auto-detect)
   --skip-ufw                  Do not modify UFW firewall rules
   --uninstall                 Stop service and remove binary, unit, sysctl, and UFW rule
-                              (preserves /opt/menyoo-server/data/ SQLite database by default!)
+                              (preserves /opt/spofy-server/data/ SQLite database by default!)
   -h, --help                  Show this help message
 
 Examples:
   sudo bash deploy-server-ubuntu.sh --name "US Freeroam" --port 27025 --max-players 32
   sudo bash deploy-server-ubuntu.sh --name "Private Friends" --password "my-pass"
-  sudo bash deploy-server-ubuntu.sh --binary ./menyoo-server-linux-aarch64 --name "ARM64 RP"
+  sudo bash deploy-server-ubuntu.sh --binary ./spofy-server-linux-aarch64 --name "ARM64 RP"
   sudo bash deploy-server-ubuntu.sh --uninstall
 EOF
 }
@@ -275,8 +275,8 @@ build_or_install_binary() {
     host_arch="$(uname -m 2>/dev/null || echo unknown)"
 
     case "$host_arch" in
-        x86_64)  asset_name="menyoo-server-linux-x86_64" ;;
-        aarch64|arm64) asset_name="menyoo-server-linux-aarch64" ;;
+        x86_64)  asset_name="spofy-server-linux-x86_64" ;;
+        aarch64|arm64) asset_name="spofy-server-linux-aarch64" ;;
     esac
 
     if [[ -n "$PREBUILT_BINARY" ]]; then
@@ -306,9 +306,9 @@ build_or_install_binary() {
 
     local script_dir local_repo=""
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    if [[ -f "${script_dir}/../crates/menyoo-server/Cargo.toml" ]]; then
+    if [[ -f "${script_dir}/../crates/spofy-server/Cargo.toml" ]]; then
         local_repo="$(cd "${script_dir}/.." && pwd)"
-    elif [[ -f "${script_dir}/crates/menyoo-server/Cargo.toml" ]]; then
+    elif [[ -f "${script_dir}/crates/spofy-server/Cargo.toml" ]]; then
         local_repo="$script_dir"
     fi
 
@@ -338,17 +338,17 @@ build_or_install_binary() {
         local jobs
         jobs="$(nproc 2>/dev/null || echo 2)"
         (( jobs > 4 )) && jobs=4
-        log_info "Building menyoo-server (release, -j ${jobs})..."
+        log_info "Building spofy-server (release, -j ${jobs})..."
         (
             cd "$src_dir"
             if [[ -f Cargo.lock ]]; then
-                cargo build --release --locked -j "$jobs" -p menyoo-server --bin menyoo-server \
-                    || cargo build --release -j "$jobs" -p menyoo-server --bin menyoo-server
+                cargo build --release --locked -j "$jobs" -p spofy-server --bin spofy-server \
+                    || cargo build --release -j "$jobs" -p spofy-server --bin spofy-server
             else
-                cargo build --release -j "$jobs" -p menyoo-server --bin menyoo-server
+                cargo build --release -j "$jobs" -p spofy-server --bin spofy-server
             fi
         )
-        staged_bin="${src_dir}/target/release/menyoo-server"
+        staged_bin="${src_dir}/target/release/spofy-server"
         [[ -x "$staged_bin" ]] || die "Expected built binary missing at ${staged_bin}"
     fi
 
@@ -370,7 +370,7 @@ ensure_service_user() {
             --no-create-home \
             --home-dir "$INSTALL_ROOT" \
             --shell /usr/sbin/nologin \
-            --comment "Menyoo Online Dedicated Server" \
+            --comment "Spofy Online Dedicated Server" \
             "$SERVICE_USER"
         log_ok "Created non-root system user: ${SERVICE_USER}"
     fi
@@ -379,7 +379,7 @@ ensure_service_user() {
 apply_sysctl_tuning() {
     log_info "Applying UDP socket buffer tuning (${SYSCTL_FILE})..."
     cat >"$SYSCTL_FILE" <<'EOF'
-# Menyoo Online Dedicated Server — Low-jitter UDP socket tuning
+# Spofy Online Dedicated Server — Low-jitter UDP socket tuning
 net.core.rmem_max = 16777216
 net.core.wmem_max = 16777216
 net.core.rmem_default = 4194304
@@ -447,7 +447,7 @@ stage_server_dirs_and_config() {
         fi
 
         cat >"$cfg_file" <<EOF
-# Menyoo Online Dedicated Server Configuration
+# Spofy Online Dedicated Server Configuration
 name = "$(toml_escape "$SERVER_NAME")"
 description = "$(toml_escape "$SERVER_DESC")"
 tags = "$(toml_escape "$SERVER_TAGS")"
@@ -456,7 +456,7 @@ ${pub_line}
 max_players = ${MAX_PLAYERS}
 ${pass_line}
 master_relays = [${relays_toml}]
-db_path = "data/menyoo_server.db"
+db_path = "data/spofy_server.db"
 resources_dir = "resources"
 autosave_secs = ${AUTOSAVE_SECS}
 EOF
@@ -471,7 +471,7 @@ EOF
 write_systemd_unit() {
     cat >"$UNIT_FILE" <<EOF
 [Unit]
-Description=Menyoo Online Dedicated Server (SQLite + Lua 5.4)
+Description=Spofy Online Dedicated Server (SQLite + Lua 5.4)
 After=network-online.target
 Wants=network-online.target
 
@@ -534,7 +534,7 @@ configure_ufw() {
     ssh_p="$(detect_ssh_port)"
     log_info "Configuring UFW (preserving SSH TCP ${ssh_p}, allowing UDP ${PORT})..."
     ufw allow "${ssh_p}/tcp" comment "SSH" >/dev/null
-    ufw allow "${PORT}/udp" comment "Menyoo Online Dedicated Server" >/dev/null
+    ufw allow "${PORT}/udp" comment "Spofy Online Dedicated Server" >/dev/null
     if ufw status | grep -qi "Status: inactive"; then
         ufw --force enable >/dev/null
     fi
@@ -550,11 +550,11 @@ print_summary() {
 
     printf '\n'
     printf '==============================================================================\n'
-    printf '  Menyoo Online Dedicated Server is LIVE!\n'
+    printf '  Spofy Online Dedicated Server is LIVE!\n'
     printf '==============================================================================\n'
     printf '  Service     : %s.service (active)\n' "$SERVICE_NAME"
     printf '  Config      : %s/server.toml\n' "$INSTALL_ROOT"
-    printf '  SQLite DB   : %s/data/menyoo_server.db\n' "$INSTALL_ROOT"
+    printf '  SQLite DB   : %s/data/spofy_server.db\n' "$INSTALL_ROOT"
     printf '  Resources   : %s/resources/\n' "$INSTALL_ROOT"
     printf '  UDP Listen  : %s:%s\n' "$BIND_V4" "$PORT"
     printf '  Direct Join : %s\n' "$join_addr"

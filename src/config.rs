@@ -1,4 +1,4 @@
-//! Menyoo PC themes, typography presets, RGBA colors, and `menyooStuff/menyooConfig.ini`
+//! Spofy PC themes, typography presets, RGBA colors, and `Spofy/spofyConfig.ini`
 //! persistence (matching MAFINS's original MenyooSP `Settings.cpp` & `MenuConfig.cpp`).
 //!
 //! Includes all 12 official MAFINS themes plus 4 GTA / DirectX 12 revamp themes.
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Lock-free atomic flag read by `lib.rs` / `proxy/src/lib.rs` input hooks to block ALL game
-/// keyboard, mouse & controller input while Menyoo is open (`default = true`, persisted in `menyooConfig.ini`).
+/// keyboard, mouse & controller input while Spofy is open (`default = true`, persisted in `spofyConfig.ini`).
 pub static BLOCK_ALL_GAME_INPUT_WHILE_OPEN: AtomicBool = AtomicBool::new(true);
 
 /// `#60`: Lock-free master toggle for ALL controller hooks & polling (`default = true`).
@@ -16,7 +16,7 @@ pub static BLOCK_ALL_GAME_INPUT_WHILE_OPEN: AtomicBool = AtomicBool::new(true);
 pub static CONTROLLER_SUPPORT: AtomicBool = AtomicBool::new(true);
 
 /// Lock-free toggle letting controller triggers & thumbsticks pass through to the game while the
-/// Menyoo menu is open (`default = false`, persisted under `[controls]`).
+/// Spofy menu is open (`default = false`, persisted under `[controls]`).
 pub static CONTROLLER_PASSTHROUGH_WHILE_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// Lock-free master switch disabling all closed-menu controller shortcut chords (`default = false`,
@@ -32,7 +32,7 @@ const MAX_CUSTOM_FONT_BYTES: u64 = 32 * 1024 * 1024;
 /// Maximum allowed file size for a user-supplied custom `.png` / `.jpg` / `.jpeg` header banner (`16 MiB`).
 const MAX_CUSTOM_HEADER_BYTES: u64 = 16 * 1024 * 1024;
 
-/// `v4.1.5`: Sanitizes `custom_font_path` from `menyooConfig.ini` or the in-game text prompt:
+/// `v4.1.5`: Sanitizes `custom_font_path` from `spofyConfig.ini` or the in-game text prompt:
 /// trims outer whitespace, strips matching surrounding quotes, strips NUL/control chars,
 /// and caps length safely to `<= 512` UTF-8 bytes.
 pub fn sanitize_custom_font_path(raw: &str) -> String {
@@ -66,7 +66,7 @@ pub fn is_supported_custom_font_ext(path: &Path) -> bool {
         })
 }
 
-/// Resolves an optional `custom_font_path` (relative to `menyooStuff/Fonts/` or `menyooStuff/`,
+/// Resolves an optional `custom_font_path` (relative to `Spofy/Fonts/` or `Spofy/`,
 /// or an absolute Windows path) to an existing, size-bounded `.ttf` / `.otf` / `.ttc` file.
 /// Blocks `..` path traversal on relative paths.
 pub fn resolve_custom_font_path(stuff_dir: &Path, raw: &str) -> Option<PathBuf> {
@@ -109,7 +109,7 @@ pub fn resolve_custom_font_path(stuff_dir: &Path, raw: &str) -> Option<PathBuf> 
     None
 }
 
-/// Lists all `.ttf` / `.otf` / `.ttc` font filenames present inside `menyooStuff/Fonts/`,
+/// Lists all `.ttf` / `.otf` / `.ttc` font filenames present inside `Spofy/Fonts/`,
 /// sorted case-insensitively.
 pub fn list_custom_fonts(stuff_dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(stuff_dir.join("Fonts")) else {
@@ -151,7 +151,7 @@ pub fn custom_font_display_name(raw: &str) -> String {
     clean
 }
 
-/// `v4.2.0`: Sanitizes `custom_header_path` from `menyooConfig.ini` or the in-game text prompt:
+/// `v4.2.0`: Sanitizes `custom_header_path` from `spofyConfig.ini` or the in-game text prompt:
 /// trims outer whitespace, strips matching surrounding quotes, strips NUL/control chars,
 /// and caps length safely to `<= 512` UTF-8 bytes.
 pub fn sanitize_custom_header_path(raw: &str) -> String {
@@ -169,7 +169,7 @@ pub fn is_supported_custom_header_ext(path: &Path) -> bool {
         })
 }
 
-/// Resolves an optional `custom_header_path` (relative to `menyooStuff/Headers/` or `menyooStuff/`,
+/// Resolves an optional `custom_header_path` (relative to `Spofy/Headers/` or `Spofy/`,
 /// or an absolute path) to an existing, size-bounded `.png` / `.jpg` / `.jpeg` image file.
 /// Blocks `..` path traversal on relative paths.
 pub fn resolve_custom_header_path(stuff_dir: &Path, raw: &str) -> Option<PathBuf> {
@@ -211,7 +211,7 @@ pub fn resolve_custom_header_path(stuff_dir: &Path, raw: &str) -> Option<PathBuf
     None
 }
 
-/// Lists all `.png` / `.jpg` / `.jpeg` banner filenames present inside `menyooStuff/Headers/`,
+/// Lists all `.png` / `.jpg` / `.jpeg` banner filenames present inside `Spofy/Headers/`,
 /// sorted case-insensitively.
 pub fn list_custom_headers(stuff_dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(stuff_dir.join("Headers")) else {
@@ -332,7 +332,7 @@ pub const PAD_OPEN_COMBO_DEFAULT: u32 = 0x0800 | 0x0080;
 /// Curated 2-button controller open combo presets selectable from `Settings -> Controller Open Combo`.
 pub const PAD_OPEN_COMBO_PRESETS: [u32; 8] = [
     0x0800 | 0x0080, // RB/R1 + D-Pad Down (Default — zero radio/phone conflict)
-    0x0800 | 0x0100, // RB/R1 + D-Pad Left (Classic Menyoo)
+    0x0800 | 0x0100, // RB/R1 + D-Pad Left (Classic Spofy)
     0x0800 | 0x0200, // RB/R1 + D-Pad Right
     0x0800 | 0x0040, // RB/R1 + D-Pad Up
     0x0400 | 0x0080, // LB/L1 + D-Pad Down
@@ -895,14 +895,16 @@ pub enum MenuFont {
     Impact = 4,
     /// GTA Font 7 (`Pricedown` — classic GTA heavy display font)
     Pricedown = 7,
-    /// Dedicated HUD face, intentionally excluded from the menu theme picker.
+    /// Bundled Inter SemiBold face for headings and selections.
     PlayerName = 8,
     /// Online HUD labels. The weight flag selects Regular or Medium.
     HudText = 9,
 }
 
 impl MenuFont {
-    pub const ALL: [MenuFont; 5] = [
+    pub const ALL: [MenuFont; 7] = [
+        MenuFont::HudText,
+        MenuFont::PlayerName,
         MenuFont::Arial,
         MenuFont::Impact,
         MenuFont::Italic,
@@ -928,6 +930,8 @@ impl MenuFont {
             1 => Self::Italic,
             2 => Self::Caps,
             7 => Self::Pricedown,
+            8 => Self::PlayerName,
+            9 => Self::HudText,
             _ => Self::Impact,
         }
     }
@@ -958,7 +962,7 @@ pub struct MenyooTheme {
 pub const THEMES: &[MenyooTheme] = &[
     // 0: Exact MAFINS Menu.cpp lines 150-158 1:1 original Menyoo PC default!
     MenyooTheme {
-        name: "Menyoo Classic Cyan",
+        name: "Spofy Classic Cyan",
         gradients: true,
         rainbow: false,
         thin_line_over_footer: true,
@@ -971,10 +975,10 @@ pub const THEMES: &[MenyooTheme] = &[
         optioncount: Rgba::new(255, 255, 255, 255),
         selectionhi: Rgba::new(255, 255, 255, 211),
         accent: Rgba::new(93, 182, 229, 255),
-        font_title: MenuFont::Pricedown,
-        font_options: MenuFont::Impact,
-        font_selection: MenuFont::Impact,
-        font_breaks: MenuFont::Italic,
+        font_title: MenuFont::PlayerName,
+        font_options: MenuFont::HudText,
+        font_selection: MenuFont::PlayerName,
+        font_breaks: MenuFont::HudText,
     },
     // 1: GTA Neon Revamp (Cyan + Neon magenta accent)
     MenyooTheme {
@@ -1267,7 +1271,7 @@ pub const THEMES: &[MenyooTheme] = &[
     },
 ];
 
-/// Classic Menyoo neon/color presets (`_vNeonColours` in `ModelNames.h`).
+/// Classic Spofy neon/color presets (`_vNeonColours` in `ModelNames.h`).
 pub const PRESET_COLOURS: &[(&str, [u8; 3])] = &[
     ("Electric Cyan", [0, 255, 255]),
     ("Vice Hot Pink", [255, 42, 148]),
@@ -1287,7 +1291,7 @@ pub const PRESET_COLOURS: &[(&str, [u8; 3])] = &[
 /// Available open/close hotkeys (default: F7 = 0x76, keeping F8 free for Host shader capture).
 pub const OPEN_KEYS: &[(&str, u8)] = &[
     ("F7 (Default)", 0x76),
-    ("F8 (Classic Menyoo)", 0x77),
+    ("F8 (Classic Spofy)", 0x77),
     ("F4", 0x73),
     ("F5", 0x74),
     ("F6", 0x75),
@@ -1432,7 +1436,7 @@ pub const BODY_PROFILE_LABELS: [&str; BODY_PROFILE_COUNT] = [
     "Custom Ped",
 ];
 
-/// Persistent Menyoo configuration saved to `menyooStuff/menyooConfig.ini`.
+/// Persistent Spofy configuration saved to `Spofy/spofyConfig.ini`.
 #[derive(Clone, Debug)]
 pub struct MenyooConfig {
     pub sync_with_config: bool,
@@ -1461,10 +1465,10 @@ pub struct MenyooConfig {
     pub font_options: MenuFont,
     pub font_selection: MenuFont,
     pub font_breaks: MenuFont,
-    /// Optional custom `.ttf` / `.otf` / `.ttc` filename inside `menyooStuff/Fonts/` or full path
+    /// Optional custom `.ttf` / `.otf` / `.ttc` filename inside `Spofy/Fonts/` or full path
     /// (`v4.1.5`, blank = built-in font chain; safe automatic fallback if missing/invalid).
     pub custom_font_path: String,
-    /// Optional custom `.png` / `.jpg` / `.jpeg` header banner inside `menyooStuff/Headers/` or full path
+    /// Optional custom `.png` / `.jpg` / `.jpeg` header banner inside `Spofy/Headers/` or full path
     /// (`v4.2.0`, blank = default header; safe automatic fallback if missing/invalid).
     pub custom_header_path: String,
 
@@ -1511,7 +1515,7 @@ pub struct MenyooConfig {
     pub freecam_down_vk: u8,
     pub freecam_turbo_vk: u8,
     pub freecam_toggle_vk: u8,
-    /// `v4.2.7` Classic Menyoo `F9` Cinematic Free Cam slow-speed key (`0x11` = Ctrl), hotkey (`0x78` = F9),
+    /// `v4.2.7` Classic Spofy `F9` Cinematic Free Cam slow-speed key (`0x11` = Ctrl), hotkey (`0x78` = F9),
     /// auto-hide HUD & menu toggle (`true`), and `Q/E` Up/Down classic layout (`true`).
     pub freecam_slow_vk: u8,
     pub detached_cam_hotkey_vk: u8,
@@ -1555,7 +1559,7 @@ pub struct MenyooConfig {
     /// Controller prompt glyph style (`0` = Auto, `1` = Xbox, `2` = PlayStation PS5).
     pub controller_glyphs: u8,
 
-    /// Auto-apply `menyooStuff/startup_preset.ini` once live player ped loads on boot.
+    /// Auto-apply `Spofy/startup_preset.ini` once live player ped loads on boot.
     pub startup_preset_auto_apply: bool,
 
     /// Active menu language code (`[ui] language = en`, Wave 10C external JSON language packs).
@@ -1572,7 +1576,7 @@ pub struct MenyooConfig {
     pub r3_random_voice: bool,
     /// Unflinchable / No Hit Reactions toggle under `[gameplay]`.
     pub no_hit_reactions: bool,
-    /// Block ALL game keyboard, mouse & controller input while Menyoo is open (`[settings]`, default `true`).
+    /// Block ALL game keyboard, mouse & controller input while Spofy is open (`[settings]`, default `true`).
     pub block_all_game_input_while_open: bool,
     /// Enable/disable the gamepad open/close button chord (`[controls]`, default `true`, `#37`).
     pub pad_open_combo_enabled: bool,
@@ -1683,11 +1687,11 @@ pub struct MenyooConfig {
     /// v3.4.3 (`#60`, `#62`, `#59`, `#63`, `#54`, Discord QoL):
     /// Keyboard-Only Mode (`controller_support = false` disables all controller/HID hooks & polling).
     pub controller_support: bool,
-    /// Allow controller triggers & thumbsticks to pass through to the game while Menyoo is open.
+    /// Allow controller triggers & thumbsticks to pass through to the game while Spofy is open.
     pub controller_passthrough_while_open: bool,
     /// Disable all closed-menu controller shortcut chords while keeping menu navigation & open combo active.
     pub disable_pad_shortcuts: bool,
-    /// `#62`: Reopen Menyoo on the exact last visited submenu & highlighted row.
+    /// `#62`: Reopen Spofy on the exact last visited submenu & highlighted row.
     pub remember_last_menu: bool,
     /// Show the HUD speedometer strictly while inside a vehicle.
     pub speedo_in_vehicle_only: bool,
@@ -2315,7 +2319,7 @@ impl MenyooConfig {
     }
 
     pub fn load(dir: &Path) -> Self {
-        let path = dir.join("menyooConfig.ini");
+        let path = config_read_path(dir);
         let Ok(text) = std::fs::read_to_string(&path) else {
             return Self::default();
         };
@@ -3494,7 +3498,7 @@ impl MenyooConfig {
     pub fn format_ini(&self) -> String {
         let b = |v: bool| if v { "true" } else { "false" };
         format!(
-            "; Menyoo DX12 — Native DirectX 12 Overlay Configuration\n\
+            "; Spofy — Native DirectX 12 Overlay Configuration\n\
              [settings]\n\
              sync_with_config_at_intervals = {}\n\
              open_key = {}\n\
@@ -4161,13 +4165,13 @@ impl MenyooConfig {
     pub fn save(&self, dir: &Path) -> std::io::Result<PathBuf> {
         std::fs::create_dir_all(dir)?;
         let _ = std::fs::create_dir_all(dir.join("Sounds"));
-        let path = dir.join("menyooConfig.ini");
+        let path = dir.join("spofyConfig.ini");
         std::fs::write(&path, self.format_ini())?;
         Ok(path)
     }
 }
 
-/// Per-feature startup pin flags saved under `[Persistent]` in `menyooConfig.ini` (`GH #86`).
+/// Per-feature startup pin flags saved under `[Persistent]` in `spofyConfig.ini` (`GH #86`).
 /// Every pin defaults `false` so unpinned launches stay 100% vanilla until opted in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PersistentOptions {
@@ -4221,7 +4225,7 @@ impl PersistentOptions {
     }
 }
 
-/// Persisted startup preset (`menyooStuff/startup_preset.ini`) for one-click & automatic boot
+/// Persisted startup preset (`Spofy/startup_preset.ini`) for one-click & automatic boot
 /// restoration of RAM/performance settings (LOD scale, population densities, weather/time locks,
 /// FOV/vision) and safe trainer cheats. Strictly excludes Chaos Randomizer, Zombie Mode, and FreeCam.
 #[derive(Clone, Debug, PartialEq)]
@@ -4864,7 +4868,7 @@ impl StartupPreset {
     pub fn format_ini(&self) -> String {
         let b = |v: bool| if v { "true" } else { "false" };
         format!(
-            "# Menyoo DX12 Startup Preset (auto-applied on boot when [startup_preset] auto_apply = true)\n\
+            "# Spofy Startup Preset (auto-applied on boot when [startup_preset] auto_apply = true)\n\
              # Chaos Randomizer, Zombie Mode, and FreeCam are intentionally excluded for boot safety.\n\n\
              [performance]\n\
              lod_scale = {:.2}\n\
@@ -5124,28 +5128,28 @@ use std::sync::OnceLock;
 
 static DEFAULT_STUFF_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// Sets a fallback `menyooStuff` directory (e.g. beside a loaded proxy DLL) used when
+/// Sets a fallback `Spofy` directory (e.g. beside a loaded proxy DLL) used when
 /// `MENYOO_DX12_DIR` / `MENYOO_DX12_DATA_DIR` are unset.
 pub fn set_default_stuff_dir(dir: PathBuf) {
     crate::coop::probe_pending_auto_join(&dir);
     let _ = DEFAULT_STUFF_DIR.set(dir);
 }
 
-/// Resolves the `menyooStuff` directory beside the configured data dir, proxy DLL, or exe.
+/// Resolves the `Spofy` directory beside the configured data dir, proxy DLL, or exe.
 pub fn resolve_stuff_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("MENYOO_DX12_DIR").filter(|v| !v.is_empty()) {
+    if let Some(dir) = std::env::var_os("SPOFY_DIR").or_else(|| std::env::var_os("MENYOO_DX12_DIR")).filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
-    if let Some(data) = std::env::var_os("MENYOO_DX12_DATA_DIR").filter(|v| !v.is_empty()) {
-        return PathBuf::from(data).join("menyooStuff");
+    if let Some(data) = std::env::var_os("SPOFY_DATA_DIR").or_else(|| std::env::var_os("MENYOO_DX12_DATA_DIR")).filter(|v| !v.is_empty()) {
+        return PathBuf::from(data).join("Spofy");
     }
     if let Some(dir) = DEFAULT_STUFF_DIR.get() {
         return dir.clone();
     }
     std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(|d| d.join("menyooStuff")))
-        .unwrap_or_else(|| PathBuf::from("menyooStuff"))
+        .and_then(|p| p.parent().map(|d| d.join("Spofy")))
+        .unwrap_or_else(|| PathBuf::from("Spofy"))
 }
 
 #[cfg(test)]
@@ -5331,7 +5335,7 @@ mod tests {
         assert!(!loaded_saved.cinematic_bars);
 
         std::fs::write(
-            dir.join("menyooConfig.ini"),
+            dir.join("spofyConfig.ini"),
             "[settings]\ncinematic_bars = true\n[hud]\ncinematic_bars = true\n",
         )
         .expect("write legacy ini");
@@ -6779,10 +6783,10 @@ mod tests {
 
     #[test]
     fn v424_example_ini_enables_vehicle_and_weapon_previews_by_default() {
-        let parsed = MenyooConfig::parse_ini(include_str!("../config/menyooConfig.example.ini"));
+        let parsed = MenyooConfig::parse_ini(include_str!("../config/spofyConfig.example.ini"));
         assert!(
             parsed.show_previews,
-            "shipped menyooConfig.example.ini must have show_previews = true so vehicle/weapon info cards appear out of the box"
+            "shipped spofyConfig.example.ini must have show_previews = true so vehicle/weapon info cards appear out of the box"
         );
     }
 
@@ -6801,7 +6805,7 @@ mod tests {
 
         let alias_off = MenyooConfig::parse_ini("[settings]\ncoop_accept_summons = false\n");
         assert!(!alias_off.coop_accept_summons);
-        let example = MenyooConfig::parse_ini(include_str!("../config/menyooConfig.example.ini"));
+        let example = MenyooConfig::parse_ini(include_str!("../config/spofyConfig.example.ini"));
         assert!(example.coop_accept_summons);
     }
 
@@ -7046,4 +7050,37 @@ pub fn generate_coop_player_uid() -> String {
             ^ seq.rotate_left(33),
     );
     format!("{hi:016x}{lo:016x}")
+}
+
+/// Read older installs without moving files or writing to the legacy tree.
+/// All subsequent saves use Spofy/spofyConfig.ini.
+pub fn config_read_path(dir: &Path) -> PathBuf {
+    let current = dir.join("spofyConfig.ini");
+    if !matches!(current.try_exists(), Ok(false)) { return current; }
+    let old = dir.join("menyooConfig.ini");
+    if old.is_file() { return old; }
+    if dir.file_name().is_some_and(|s| s.eq_ignore_ascii_case("Spofy"))
+        && let Some(parent) = dir.parent()
+    {
+        let sibling = parent.join("menyooStuff/menyooConfig.ini");
+        if sibling.is_file() { return sibling; }
+    }
+    current
+}
+
+#[test]
+fn legacy_config_reads_never_overwrite_an_upgrade() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("Spofy");
+    let old = root.path().join("menyooStuff");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::create_dir(&dir).unwrap();
+    let old_ini = old.join("menyooConfig.ini");
+    std::fs::write(&old_ini, "legacy").unwrap();
+    assert_eq!(config_read_path(&dir), old_ini);
+    std::fs::write(dir.join("menyooConfig.ini"), "portable").unwrap();
+    assert_eq!(config_read_path(&dir), dir.join("menyooConfig.ini"));
+    std::fs::write(dir.join("spofyConfig.ini"), "current").unwrap();
+    assert_eq!(config_read_path(&dir), dir.join("spofyConfig.ini"));
+    assert_eq!(std::fs::read_to_string(old_ini).unwrap(), "legacy");
 }

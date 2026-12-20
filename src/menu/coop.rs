@@ -20,7 +20,7 @@ impl MenyooState {
         match action {
             Action::OpenTextPrompt(TextPromptKind::CoopPlayerName) => MenuItem::option(
                 "Display Name", action,
-                "Set your Co-Op display name (up to 24 chars, saved to menyooConfig.ini)!", true,
+                "Set your Co-Op display name (up to 24 chars, saved to spofyConfig.ini)!", true,
             ).with_tag(truncate_menu_label(&self.cfg.coop_player_name, 18)),
             Action::CoopToggleLobbyPublic => MenuItem::toggle(
                 "Public Lobby", self.cfg.coop_lobby_public, action,
@@ -1746,7 +1746,7 @@ impl MenyooState {
                             "Online Co-Op",
                             "LAN Session Live",
                             &format!(
-                                "Hosting on {share_addr}{} — saved to menyooStuff/coop_invite.txt!",
+                                "Hosting on {share_addr}{} — saved to Spofy/coop_invite.txt!",
                                 if copied { " (copied!)" } else { "" }
                             ),
                             Duration::from_secs(6),
@@ -1771,7 +1771,7 @@ impl MenyooState {
                     self.push_toast(
                         "Online Co-Op",
                         if ok { "Copied LAN IPv4" } else { "Saved Invite File" },
-                        &format!("{} (also saved to menyooStuff/coop_invite.txt)", st.lan_ipv4_display),
+                        &format!("{} (also saved to Spofy/coop_invite.txt)", st.lan_ipv4_display),
                         Duration::from_secs(5),
                         true,
                     );
@@ -1789,7 +1789,7 @@ impl MenyooState {
                     self.push_toast(
                         "Online Co-Op",
                         if ok { "Copied Global IPv6" } else { "Saved Invite File" },
-                        &format!("{} (also saved to menyooStuff/coop_invite.txt)", st.ipv6_display),
+                        &format!("{} (also saved to Spofy/coop_invite.txt)", st.ipv6_display),
                         Duration::from_secs(5),
                         true,
                     );

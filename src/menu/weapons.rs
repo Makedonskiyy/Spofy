@@ -402,7 +402,7 @@ impl MenyooState {
                 items.push(MenuItem::submenu(
                     &format!("Saved Loadouts ({})", self.saved_weapon_loadouts.len()),
                     SubmenuId::SavedWeaponLoadouts,
-                    "Save, equip in 1 click & delete named loadouts in menyooStuff/Loadouts/!",
+                    "Save, equip in 1 click & delete named loadouts in Spofy/Loadouts/!",
                     true,
                 ));
                 items.push(MenuItem::option(
@@ -449,7 +449,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Save Quick Loadout",
                     Action::SaveCurrentWeaponLoadout,
-                    "Saves your currently carried weapons to menyooStuff/saved_weapon_loadout.txt!",
+                    "Saves your currently carried weapons to Spofy/saved_weapon_loadout.txt!",
                     true,
                 ));
                 items.push(MenuItem::option(
@@ -465,13 +465,13 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Save Current Weapon Loadout...",
                     Action::OpenTextPrompt(TextPromptKind::SaveWeaponLoadout),
-                    "Saves your currently carried weapons & ammo to menyooStuff/Loadouts/<name>.json!",
+                    "Saves your currently carried weapons & ammo to Spofy/Loadouts/<name>.json!",
                     true,
                 ));
                 items.push(MenuItem::option(
                     "Refresh Saved Loadouts",
                     Action::RefreshSavedWeaponLoadouts,
-                    "Rescans menyooStuff/Loadouts/*.json live without restarting!",
+                    "Rescans Spofy/Loadouts/*.json live without restarting!",
                     true,
                 ));
                 items.push(MenuItem::toggle(
@@ -508,7 +508,7 @@ impl MenyooState {
                             items.push(MenuItem::option(
                                 name,
                                 Action::EquipSavedJsonLoadout(idx),
-                                "Equips this saved weapon loadout & ammo from menyooStuff/Loadouts/ in 1 click!",
+                                "Equips this saved weapon loadout & ammo from Spofy/Loadouts/ in 1 click!",
                                 true,
                             ));
                         }

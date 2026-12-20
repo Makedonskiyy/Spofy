@@ -1,9 +1,9 @@
-//! Menyoo DX12 — Live Visual Preview PNG Cards (`menyooStuff/Previews/{vehicles,weapons,peds,props,weathers}/*.png`).
+//! Spofy — Live Visual Preview PNG Cards (`Spofy/Previews/{vehicles,weapons,peds,props,weathers}/*.png`).
 //!
 //! Decodes real external 8-bit RGB/RGBA PNGs via `postfx::load_png_backdrop` (using the
 //! workspace's existing `zlib-rs` dependency) with an in-memory thumbnail cache (zero per-frame
 //! disk I/O), and supports live in-game viewport snapping to save new `.png` previews directly
-//! into `menyooStuff/Previews/`.
+//! into `Spofy/Previews/`.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,20 +13,20 @@ use super::postfx::{load_png_backdrop, load_png_native};
 pub const PREVIEW_W: usize = 320;
 pub const PREVIEW_H: usize = 180;
 
-/// Full portrait info card logical dimensions (`320x512`, PR #10 `menyooStuff/Cards/`).
+/// Full portrait info card logical dimensions (`320x512`, PR #10 `Spofy/Cards/`).
 pub const CARD_W: usize = 320;
 pub const CARD_H: usize = 512;
 const CARD_MAX_DECODE_DIM: usize = 2048;
 
 /// Decoded preview artwork ready for canvas compositing.
 pub enum ResolvedPreview<'a> {
-    /// Full `320x512` (or native aspect) portrait info card from `menyooStuff/Cards/`.
+    /// Full `320x512` (or native aspect) portrait info card from `Spofy/Cards/`.
     PortraitCard {
         width: usize,
         height: usize,
         pixels: &'a [u32],
     },
-    /// Standard `320x180` landscape preview thumbnail from `menyooStuff/Previews/`.
+    /// Standard `320x180` landscape preview thumbnail from `Spofy/Previews/`.
     Landscape(&'a [u32]),
 }
 
@@ -93,7 +93,7 @@ pub fn slugify(s: &str) -> String {
     out
 }
 
-/// Maps Menyoo's live vehicle category label (`"Bikes & Cycles"`, `"Cars"`, `"Helicopters"`, ...)
+/// Maps Spofy's live vehicle category label (`"Bikes & Cycles"`, `"Cars"`, `"Helicopters"`, ...)
 /// + optional vehicle name hints onto the best studio preview PNG slug.
 pub fn vehicle_category_slug(category: &str, name: &str) -> &'static str {
     let c = category.to_ascii_lowercase();
@@ -292,7 +292,7 @@ pub fn is_safe_card_png_basename(name: &str) -> bool {
     trimmed.len() > 4 && trimmed[trimmed.len() - 4..].eq_ignore_ascii_case(".png")
 }
 
-/// Parses `menyooStuff/Cards/<cat>/index.txt` (`key=filename.png`), rejecting unsafe paths
+/// Parses `Spofy/Cards/<cat>/index.txt` (`key=filename.png`), rejecting unsafe paths
 /// and marking conflicting duplicate keys (mapping to different filenames) as `None` (ignored).
 fn load_card_index_txt(path: &Path) -> HashMap<String, Option<String>> {
     let mut map: HashMap<String, Option<String>> = HashMap::new();
@@ -326,7 +326,7 @@ fn load_card_index_txt(path: &Path) -> HashMap<String, Option<String>> {
     map
 }
 
-/// Minimal zero-dependency parser for `menyooStuff/Cards/aliases.json`
+/// Minimal zero-dependency parser for `Spofy/Cards/aliases.json`
 /// (`{"vehicles": {"From": "To", ...}, "weapons": {"From": "To", ...}}`).
 fn load_card_aliases_json(path: &Path) -> (HashMap<String, String>, HashMap<String, String>) {
     let mut veh = HashMap::new();
@@ -417,7 +417,7 @@ struct CardIndexState {
 }
 
 /// Bounded LRU in-memory RGBA (`0xFFRRGGBB`) thumbnail & portrait card cache for
-/// `menyooStuff/Previews/*.png` and optional `menyooStuff/Cards/{vehicles,weapons}/*.png`.
+/// `Spofy/Previews/*.png` and optional `Spofy/Cards/{vehicles,weapons}/*.png`.
 ///
 /// Caches decoded thumbnails (`MAX_ENTRIES = 64`), decoded portrait info cards
 /// (`MAX_CARD_ENTRIES = 32`), index tables, and negative path misses (all cleared on
@@ -495,7 +495,7 @@ impl PreviewCache {
         self.cards.wep_aliases = wa;
     }
 
-    /// Resolves a full portrait info card from `menyooStuff/Cards/{vehicles,weapons}/` if present:
+    /// Resolves a full portrait info card from `Spofy/Cards/{vehicles,weapons}/` if present:
     /// 1. Exact slug (`<exact_slug>.png`)
     /// 2. Exact hash (`<clean_hex>.png` / `0x<clean_hex>.png`, lowercase; 16-hex veh / 8-hex wep)
     /// 3. Indexed alias via `index.txt` (canonical sorted tokens, optional `aliases.json` remap)
@@ -619,8 +619,8 @@ impl PreviewCache {
         }
     }
 
-    /// Resolves either a full portrait info card from `menyooStuff/Cards/` (vehicles/weapons)
-    /// or falls back seamlessly to the standard `320x180` preview thumbnail in `menyooStuff/Previews/`.
+    /// Resolves either a full portrait info card from `Spofy/Cards/` (vehicles/weapons)
+    /// or falls back seamlessly to the standard `320x180` preview thumbnail in `Spofy/Previews/`.
     pub fn resolve_with_cards(
         &mut self,
         stuff_dir: &Path,

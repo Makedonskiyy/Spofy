@@ -454,13 +454,13 @@ fn emit_preview_version_res(out_dir: &PathBuf) {
     push_u32(&mut fixed, 0x0000_0000);
 
     let strings = vec![
-        str_entry("CompanyName", "Menyoo DX12"),
-        str_entry("FileDescription", "Menyoo DX12 Desktop Preview"),
+        str_entry("CompanyName", "Spofy"),
+        str_entry("FileDescription", "Spofy Desktop Preview"),
         str_entry("FileVersion", &ver_str),
-        str_entry("InternalName", "menyoo-preview"),
-        str_entry("LegalCopyright", "Menyoo DX12"),
-        str_entry("OriginalFilename", "menyoo-preview.exe"),
-        str_entry("ProductName", "Menyoo DX12"),
+        str_entry("InternalName", "spofy-preview"),
+        str_entry("LegalCopyright", "Spofy"),
+        str_entry("OriginalFilename", "spofy-preview.exe"),
+        str_entry("ProductName", "Spofy"),
         str_entry("ProductVersion", &ver_str),
     ];
     let st = node(1, 0, "040904B0", &[], &strings);
@@ -495,10 +495,10 @@ fn emit_preview_version_res(out_dir: &PathBuf) {
     res.extend_from_slice(&blob);
     pad4(&mut res);
 
-    let res_path = out_dir.join("menyoo_preview_version.res");
-    fs::write(&res_path, res).expect("write menyoo_preview_version.res");
+    let res_path = out_dir.join("spofy_preview_version.res");
+    fs::write(&res_path, res).expect("write spofy_preview_version.res");
     println!(
-        "cargo:rustc-link-arg-bin=menyoo-preview={}",
+        "cargo:rustc-link-arg-bin=spofy-preview={}",
         res_path.display()
     );
 }

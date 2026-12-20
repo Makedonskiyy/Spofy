@@ -132,7 +132,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Save Active Waypoint To Favourites...",
                     Action::OpenTextPrompt(TextPromptKind::WaypointFavName),
-                    "Bookmark your current active map waypoint to menyooStuff/Favourites.ini!",
+                    "Bookmark your current active map waypoint to Spofy/Favourites.ini!",
                     true,
                 ));
                 items.push(MenuItem::option(
@@ -261,7 +261,7 @@ impl MenyooState {
                 items.push(MenuItem::slider("  Y", format!("{:.1}", self.custom_coords[1]), Action::AdjustCoordY, "Adjust Y coordinate (+/- 10m)", true));
                 items.push(MenuItem::slider("  Z", format!("{:.1}", self.custom_coords[2]), Action::AdjustCoordZ, "Adjust Z altitude (+/- 5m)", true));
                 items.push(MenuItem::option("Teleport to Coords", Action::ApplyCustomCoords, "Warps cleanly to the dialed X / Y / Z coordinates.", true));
-                items.push(MenuItem::option("Save To Favourites...", Action::OpenTextPrompt(TextPromptKind::FavouriteName), "Type custom name and save to menyooStuff/Favourites.ini", true));
+                items.push(MenuItem::option("Save To Favourites...", Action::OpenTextPrompt(TextPromptKind::FavouriteName), "Type custom name and save to Spofy/Favourites.ini", true));
             }
 
             SubmenuId::TeleportFavourites => {
@@ -282,7 +282,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Save Current Spot... (teleports.json)",
                     Action::OpenTextPrompt(TextPromptKind::SaveBookmarkName),
-                    "Saves your current player X, Y, Z & heading into menyooStuff/teleports.json!",
+                    "Saves your current player X, Y, Z & heading into Spofy/teleports.json!",
                     true,
                 ));
                 items.push(MenuItem::toggle(
@@ -355,7 +355,7 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "World Atlas",
                         "No locations in names.json".into(),
-                        "Populate locations[] in menyooStuff/names.json (Schema v6) & press Ctrl+F7 to hot-reload!",
+                        "Populate locations[] in Spofy/names.json (Schema v6) & press Ctrl+F7 to hot-reload!",
                         true,
                     ));
                 } else if matching.is_empty() {

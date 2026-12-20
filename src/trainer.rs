@@ -1,8 +1,8 @@
 //! Cleanroom hot-reloadable RVA trainer engine, `Favourites.ini` persistence,
-//! and bounded Live Memory Scanner for Menyoo DX12.
+//! and bounded Live Memory Scanner for Spofy.
 //!
 //! Zero game-specific RVAs or hashes are hardcoded in source: all addresses are
-//! dynamically loaded (and hot-reloaded on `Ctrl+F7`) from `<menyooStuff>/rvas.json`.
+//! dynamically loaded (and hot-reloaded on `Ctrl+F7`) from `<Spofy>/rvas.json`.
 //! Every guest memory access is guarded by Win32 `VirtualQuery` protection checks.
 
 use std::path::Path;
@@ -81,7 +81,7 @@ pub struct WeatherCatalogEntry {
     pub short_name: String,
 }
 
-/// Persistent custom vehicle preset saved to `menyooStuff/Vehicles/<name>.json`.
+/// Persistent custom vehicle preset saved to `Spofy/Vehicles/<name>.json`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SavedCustomVehicle {
     pub name: String,
@@ -133,7 +133,7 @@ pub struct SavedCustomVehicle {
     pub extras_captured: bool,
 }
 
-/// Persistent Spooner entity entry inside `menyooStuff/Spooner/<name>.json`.
+/// Persistent Spooner entity entry inside `Spofy/Spooner/<name>.json`.
 /// Supports full 6-DOF Menya-Car parent-child attachment persistence, bone selection, alpha & scale.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedSpoonerEntity {
@@ -179,7 +179,7 @@ pub struct OutfitCatalogEntry {
     pub is_extended: bool,
 }
 
-/// Persistent Object Spooner scene saved to `menyooStuff/Spooner/<name>.json`.
+/// Persistent Object Spooner scene saved to `Spofy/Spooner/<name>.json`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedSpoonerScene {
     pub name: String,
@@ -215,7 +215,7 @@ pub struct SavedSpoonerSceneEx {
     pub markers: Vec<SavedSpoonerMarker>,
 }
 
-/// Persistent Wardrobe outfit saved to `menyooStuff/Outfits/<name>.json`.
+/// Persistent Wardrobe outfit saved to `Spofy/Outfits/<name>.json`.
 /// Captures base outfit handle, active MetaPed type, stacked clothing/accessory `(item_hash, var_hash)` pairs,
 /// body physique parameters, granular body morphs, and optional saved ped model / hair color presets
 /// with full backward compatibility for existing outfit JSONs.
@@ -241,7 +241,7 @@ pub struct SavedOutfit {
     pub hair_color_secondary: u32,
 }
 
-/// Persistent 4-weapon (plus carried arsenal) loadout preset saved to `menyooStuff/Loadouts/<name>.json`.
+/// Persistent 4-weapon (plus carried arsenal) loadout preset saved to `Spofy/Loadouts/<name>.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SavedWeaponLoadout {
     pub name: String,
@@ -251,7 +251,7 @@ pub struct SavedWeaponLoadout {
     pub active_weapon_hash: u32,
 }
 
-/// Persistent custom teleport bookmark stored in `menyooStuff/teleports.json`.
+/// Persistent custom teleport bookmark stored in `Spofy/teleports.json`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TeleportBookmark {
     pub name: String,
@@ -293,7 +293,7 @@ pub const WEAPON_CATEGORIES: &[&str] = &[
     "Props & Toys",
 ];
 
-/// Classifies any discovered weapon cleanly into a Menyoo arsenal category using verified
+/// Classifies any discovered weapon cleanly into a Spofy arsenal category using verified
 /// `CWeaponInfoData` engine metadata (`Group` hash -> `CWeaponInfoFlags` bitset -> `WeaponType`)
 /// with display-name fallback so zero firearms or melee weapons get misbucketed.
 pub fn classify_weapon_from_engine(
@@ -408,7 +408,7 @@ pub fn classify_weapon_from_engine(
     classify_weapon_category(name, is_firearm)
 }
 
-/// Classifies any discovered weapon cleanly into a Menyoo arsenal category.
+/// Classifies any discovered weapon cleanly into a Spofy arsenal category.
 pub fn classify_weapon_category(name: &str, is_firearm: bool) -> &'static str {
     if crate::names::is_prop_or_toy_weapon_name(name) {
         return "Props & Toys";
@@ -729,7 +729,7 @@ pub fn save_custom_weapon_loadout(stuff_dir: &Path, hashes: &[u32]) -> std::io::
             unique.push(h);
         }
     }
-    let mut body = String::from("# Menyoo-DX12 Saved Weapon Loadout (1 hex weapon hash per line)\n");
+    let mut body = String::from("# Spofy Saved Weapon Loadout (1 hex weapon hash per line)\n");
     for &h in &unique {
         body.push_str(&format!("0x{h:08X}\n"));
     }
@@ -1382,7 +1382,7 @@ pub fn build_explosion_args(tag: i32, pos: [f32; 3], base: u64, rvas: &RvaTable)
     a
 }
 
-/// Runtime RVA table dynamically loaded from `<menyooStuff>/rvas.json`.
+/// Runtime RVA table dynamically loaded from `<Spofy>/rvas.json`.
 #[derive(Clone, Debug, Default)]
 pub struct RvaTable {
     pub loaded: bool,
@@ -3428,7 +3428,7 @@ impl RvaTable {
         if let Ok(exe) = std::env::current_exe()
             && let Some(exe_dir) = exe.parent()
         {
-            candidates.push(exe_dir.join("menyooStuff").join("rvas.json"));
+            candidates.push(exe_dir.join("Spofy").join("rvas.json"));
             candidates.push(exe_dir.join("config").join("rvas.json"));
             candidates.push(exe_dir.join("rvas.json"));
         }
@@ -8297,7 +8297,7 @@ fn extract_json_str(body: &str, key: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Persistent `menyooStuff/Favourites.ini`
+// Persistent `Spofy/Favourites.ini`
 // ---------------------------------------------------------------------------
 
 pub fn load_favourites(stuff_dir: &Path) -> Vec<SavedCoord> {
@@ -8343,7 +8343,7 @@ pub fn load_favourites(stuff_dir: &Path) -> Vec<SavedCoord> {
 
 pub fn save_favourites(stuff_dir: &Path, favs: &[SavedCoord]) -> std::io::Result<()> {
     std::fs::create_dir_all(stuff_dir)?;
-    let mut text = String::from("; Menyoo PC — Saved Teleport Favourites\n[favourites]\n");
+    let mut text = String::from("; Spofy PC — Saved Teleport Favourites\n[favourites]\n");
     for fav in favs {
         let mut clean_name = fav
             .name
@@ -8367,7 +8367,7 @@ pub fn save_favourites(stuff_dir: &Path, favs: &[SavedCoord]) -> std::io::Result
 }
 
 // ---------------------------------------------------------------------------
-// Custom Theme Presets (`menyooStuff/Themes/*.ini`)
+// Custom Theme Presets (`Spofy/Themes/*.ini`)
 // ---------------------------------------------------------------------------
 
 pub fn list_custom_themes(stuff_dir: &Path) -> Vec<String> {
@@ -8422,7 +8422,7 @@ pub fn load_custom_theme(stuff_dir: &Path, name: &str, cfg: &mut MenyooConfig) -
     if std::fs::create_dir_all(&tmp_dir).is_err() {
         return false;
     }
-    if std::fs::write(tmp_dir.join("menyooConfig.ini"), text).is_err() {
+    if std::fs::write(tmp_dir.join("spofyConfig.ini"), text).is_err() {
         let _ = std::fs::remove_dir_all(&tmp_dir);
         return false;
     }
@@ -9543,7 +9543,7 @@ pub fn hsv_to_rgb_f32(h: f32, s: f32, v: f32) -> [f32; 3] {
 }
 
 /// Maps verified `CVehicleModelInfo` `m_vehicleClass` (`0..=29`, 5-bit `eVehicleClass`) +
-/// `m_vehicleType` tie-breaker cleanly into Menyoo Vehicle Spawner category buckets.
+/// `m_vehicleType` tie-breaker cleanly into Spofy Vehicle Spawner category buckets.
 pub fn classify_vehicle_class(veh_class: Option<u8>, veh_type: u8) -> &'static str {
     if let Some(raw_cls) = veh_class {
         let cls = raw_cls & 0x1f;
@@ -14242,12 +14242,12 @@ fn parse_json_u8_array4(body: &str, key: &str) -> Option<[u8; 4]> {
     (count == 4).then_some(vals)
 }
 
-/// Lists saved custom vehicle preset names in `menyooStuff/Vehicles/*.json`.
+/// Lists saved custom vehicle preset names in `Spofy/Vehicles/*.json`.
 pub fn list_saved_vehicles(stuff_dir: &Path) -> Vec<String> {
     list_json_stems(&stuff_dir.join("Vehicles"))
 }
 
-/// Saves a custom vehicle preset cleanly to `menyooStuff/Vehicles/<name>.json`.
+/// Saves a custom vehicle preset cleanly to `Spofy/Vehicles/<name>.json`.
 pub fn save_custom_vehicle(stuff_dir: &Path, veh: &SavedCustomVehicle) -> std::io::Result<()> {
     let stem = sanitize_filename(&veh.name);
     if stem.is_empty() {
@@ -14340,7 +14340,7 @@ pub fn save_custom_vehicle(stuff_dir: &Path, veh: &SavedCustomVehicle) -> std::i
     std::fs::write(dir.join(format!("{stem}.json")), json)
 }
 
-/// Deletes a saved custom vehicle preset from `menyooStuff/Vehicles/<name>.json`.
+/// Deletes a saved custom vehicle preset from `Spofy/Vehicles/<name>.json`.
 pub fn delete_custom_vehicle(stuff_dir: &Path, name: &str) -> bool {
     let stem = sanitize_filename(name);
     if stem.is_empty() {
@@ -14404,7 +14404,7 @@ fn parse_u32_f32_pair_array(text: &str, key: &str, k1: &str, k2: &str) -> Vec<(u
     out
 }
 
-/// Loads a custom vehicle preset from `menyooStuff/Vehicles/<name>.json`.
+/// Loads a custom vehicle preset from `Spofy/Vehicles/<name>.json`.
 pub fn load_custom_vehicle(stuff_dir: &Path, name: &str) -> Option<SavedCustomVehicle> {
     let text = std::fs::read_to_string(stuff_dir.join("Vehicles").join(format!("{name}.json"))).ok()?;
     let neon_channels = parse_json_hex(&text, "neon_channels").unwrap_or(0x0F) as u8;
@@ -14427,7 +14427,7 @@ pub fn load_custom_vehicle(stuff_dir: &Path, name: &str) -> Option<SavedCustomVe
         bulletproof_tires: parse_json_bool(&text, "bulletproof_tires").unwrap_or(false),
         drift_mode: parse_json_bool(&text, "drift_mode").unwrap_or(false),
         power_mult: parse_json_f32(&text, "power_mult").unwrap_or(1.0).clamp(0.5, 10.0),
-        plate_text: extract_json_str(&text, "plate_text").unwrap_or_else(|| "MENYOO".into()),
+        plate_text: extract_json_str(&text, "plate_text").unwrap_or_else(|| "SPOFY".into()),
         window_tint: parse_json_hex(&text, "window_tint").unwrap_or(0) as u8,
         neon_enabled: parse_json_bool(&text, "neon_enabled").unwrap_or(neon_channels != 0),
         neon_rgb: parse_json_rgb(&text, "neon_rgb").unwrap_or([0, 210, 255]),
@@ -14451,28 +14451,28 @@ pub fn load_custom_vehicle(stuff_dir: &Path, name: &str) -> Option<SavedCustomVe
     })
 }
 
-/// Lists saved Object Spooner scene names in `menyooStuff/Spooner/*.json`.
+/// Lists saved Object Spooner scene names in `Spofy/Spooner/*.json`.
 pub fn list_spooner_scenes(stuff_dir: &Path) -> Vec<String> {
     list_json_stems(&stuff_dir.join("Spooner"))
 }
 
-/// W10A: Lists saved Stunt/Spooner Maps stored in `menyooStuff/Maps/*.json`.
+/// W10A: Lists saved Stunt/Spooner Maps stored in `Spofy/Maps/*.json`.
 pub fn list_spooner_maps(stuff_dir: &Path) -> Vec<String> {
     list_json_stems(&stuff_dir.join("Maps"))
 }
 
 /// W10A: Saves a Spooner/Stunt Map (full 6-DOF transforms, freeze/god/alpha/scale/collision &
-/// attachments) into `menyooStuff/Maps/<name>.json`.
+/// attachments) into `Spofy/Maps/<name>.json`.
 pub fn save_spooner_map(stuff_dir: &Path, map: &SavedSpoonerScene) -> std::io::Result<()> {
     save_spooner_scene_in_folder(stuff_dir, "Maps", map)
 }
 
-/// W10A: Loads a saved Spooner/Stunt Map from `menyooStuff/Maps/<name>.json`.
+/// W10A: Loads a saved Spooner/Stunt Map from `Spofy/Maps/<name>.json`.
 pub fn load_spooner_map(stuff_dir: &Path, name: &str) -> Option<SavedSpoonerScene> {
     load_spooner_scene_in_folder(stuff_dir, "Maps", name)
 }
 
-/// W10A: Deletes a saved Spooner/Stunt Map from `menyooStuff/Maps/<name>.json`.
+/// W10A: Deletes a saved Spooner/Stunt Map from `Spofy/Maps/<name>.json`.
 pub fn delete_spooner_map(stuff_dir: &Path, name: &str) -> bool {
     let stem = sanitize_filename(name);
     if stem.is_empty() {
@@ -14481,7 +14481,7 @@ pub fn delete_spooner_map(stuff_dir: &Path, name: &str) -> bool {
     std::fs::remove_file(stuff_dir.join("Maps").join(format!("{stem}.json"))).is_ok()
 }
 
-/// Saves an Object Spooner scene (including 6-DOF Menya-Car attachments, bones, alpha & scale) to `menyooStuff/Spooner/<name>.json`.
+/// Saves an Object Spooner scene (including 6-DOF Menya-Car attachments, bones, alpha & scale) to `Spofy/Spooner/<name>.json`.
 pub fn save_spooner_scene(stuff_dir: &Path, scene: &SavedSpoonerScene) -> std::io::Result<()> {
     save_spooner_scene_in_folder(stuff_dir, "Spooner", scene)
 }
@@ -14528,12 +14528,12 @@ fn save_spooner_scene_in_folder(
 }
 
 /// Saves an extended Classic Object Spooner scene (including `dynamic`, `fireproof`, `visible`,
-/// `gravity` & world `markers`) to `menyooStuff/Spooner/<name>.json` (100% readable by v1 loader too).
+/// `gravity` & world `markers`) to `Spofy/Spooner/<name>.json` (100% readable by v1 loader too).
 pub fn save_spooner_scene_ex(stuff_dir: &Path, scene: &SavedSpoonerSceneEx) -> std::io::Result<()> {
     save_spooner_scene_ex_in_folder(stuff_dir, "Spooner", scene)
 }
 
-/// Saves an extended Classic Object Spooner stunt map to `menyooStuff/Maps/<name>.json`.
+/// Saves an extended Classic Object Spooner stunt map to `Spofy/Maps/<name>.json`.
 pub fn save_spooner_map_ex(stuff_dir: &Path, map: &SavedSpoonerSceneEx) -> std::io::Result<()> {
     save_spooner_scene_ex_in_folder(stuff_dir, "Maps", map)
 }
@@ -14601,7 +14601,7 @@ pub fn load_spooner_scene_ex(stuff_dir: &Path, name: &str) -> Option<SavedSpoone
     load_spooner_scene_ex_in_folder(stuff_dir, "Spooner", name)
 }
 
-/// Loads an extended Classic Object Spooner map from `menyooStuff/Maps/<name>.json`.
+/// Loads an extended Classic Object Spooner map from `Spofy/Maps/<name>.json`.
 pub fn load_spooner_map_ex(stuff_dir: &Path, name: &str) -> Option<SavedSpoonerSceneEx> {
     load_spooner_scene_ex_in_folder(stuff_dir, "Maps", name)
 }
@@ -14722,7 +14722,7 @@ fn load_spooner_scene_ex_in_folder(
     })
 }
 
-/// Loads an Object Spooner scene (including 6-DOF Menya-Car attachments) from `menyooStuff/Spooner/<name>.json`.
+/// Loads an Object Spooner scene (including 6-DOF Menya-Car attachments) from `Spofy/Spooner/<name>.json`.
 pub fn load_spooner_scene(stuff_dir: &Path, name: &str) -> Option<SavedSpoonerScene> {
     load_spooner_scene_in_folder(stuff_dir, "Spooner", name)
 }
@@ -14770,13 +14770,13 @@ fn load_spooner_scene_in_folder(
     })
 }
 
-/// Lists saved deterministic Wardrobe outfit names in `menyooStuff/Outfits/*.json`.
+/// Lists saved deterministic Wardrobe outfit names in `Spofy/Outfits/*.json`.
 pub fn list_saved_outfits(stuff_dir: &Path) -> Vec<String> {
     list_json_stems(&stuff_dir.join("Outfits"))
 }
 
 /// Saves a full Wardrobe outfit preset (base outfit handle, stacked MetaPed items, physique & morphs)
-/// cleanly to `menyooStuff/Outfits/<name>.json`.
+/// cleanly to `Spofy/Outfits/<name>.json`.
 pub fn save_outfit(stuff_dir: &Path, outfit: &SavedOutfit) -> std::io::Result<()> {
     let stem = sanitize_filename(&outfit.name);
     if stem.is_empty() {
@@ -14836,7 +14836,7 @@ pub fn save_outfit(stuff_dir: &Path, outfit: &SavedOutfit) -> std::io::Result<()
     std::fs::write(dir.join(format!("{stem}.json")), json)
 }
 
-/// Deletes a saved Wardrobe outfit preset from `menyooStuff/Outfits/<name>.json`.
+/// Deletes a saved Wardrobe outfit preset from `Spofy/Outfits/<name>.json`.
 pub fn delete_outfit(stuff_dir: &Path, name: &str) -> bool {
     let stem = sanitize_filename(name);
     if stem.is_empty() {
@@ -14846,7 +14846,7 @@ pub fn delete_outfit(stuff_dir: &Path, name: &str) -> bool {
     std::fs::remove_file(path).is_ok()
 }
 
-/// Loads a saved Wardrobe outfit preset from `menyooStuff/Outfits/<name>.json`.
+/// Loads a saved Wardrobe outfit preset from `Spofy/Outfits/<name>.json`.
 pub fn load_outfit(stuff_dir: &Path, name: &str) -> Option<SavedOutfit> {
     let text = std::fs::read_to_string(stuff_dir.join("Outfits").join(format!("{name}.json"))).ok()?;
     let handle = parse_json_hex(&text, "base_outfit_hash")
@@ -14874,13 +14874,13 @@ pub fn load_outfit(stuff_dir: &Path, name: &str) -> Option<SavedOutfit> {
     })
 }
 
-/// Lists saved weapon loadout preset names in `menyooStuff/Loadouts/*.json`.
+/// Lists saved weapon loadout preset names in `Spofy/Loadouts/*.json`.
 pub fn list_saved_weapon_loadouts(stuff_dir: &Path) -> Vec<String> {
     list_json_stems(&stuff_dir.join("Loadouts"))
 }
 
 /// Saves a weapon loadout preset (`(weapon_hash32, ammo_count)` pairs + active weapon hash)
-/// cleanly to `menyooStuff/Loadouts/<name>.json`.
+/// cleanly to `Spofy/Loadouts/<name>.json`.
 pub fn save_weapon_loadout(stuff_dir: &Path, loadout: &SavedWeaponLoadout) -> std::io::Result<()> {
     let stem = sanitize_filename(&loadout.name);
     if stem.is_empty() {
@@ -14918,7 +14918,7 @@ pub fn save_weapon_loadout(stuff_dir: &Path, loadout: &SavedWeaponLoadout) -> st
     std::fs::write(dir.join(format!("{stem}.json")), json)
 }
 
-/// Loads a saved weapon loadout preset from `menyooStuff/Loadouts/<name>.json`.
+/// Loads a saved weapon loadout preset from `Spofy/Loadouts/<name>.json`.
 pub fn load_weapon_loadout(stuff_dir: &Path, name: &str) -> Option<SavedWeaponLoadout> {
     let stem = sanitize_filename(name);
     if stem.is_empty() {
@@ -14943,7 +14943,7 @@ pub fn load_weapon_loadout(stuff_dir: &Path, name: &str) -> Option<SavedWeaponLo
     })
 }
 
-/// Deletes a saved weapon loadout preset from `menyooStuff/Loadouts/<name>.json`.
+/// Deletes a saved weapon loadout preset from `Spofy/Loadouts/<name>.json`.
 pub fn delete_weapon_loadout(stuff_dir: &Path, name: &str) -> bool {
     let stem = sanitize_filename(name);
     if stem.is_empty() {
@@ -14953,7 +14953,7 @@ pub fn delete_weapon_loadout(stuff_dir: &Path, name: &str) -> bool {
     std::fs::remove_file(path).is_ok()
 }
 
-/// Loads custom teleport bookmarks from `menyooStuff/teleports.json`.
+/// Loads custom teleport bookmarks from `Spofy/teleports.json`.
 pub fn load_teleport_bookmarks(stuff_dir: &Path) -> Vec<TeleportBookmark> {
     let path = stuff_dir.join("teleports.json");
     let Ok(text) = std::fs::read_to_string(&path) else {
@@ -14999,7 +14999,7 @@ pub fn load_teleport_bookmarks(stuff_dir: &Path) -> Vec<TeleportBookmark> {
     out
 }
 
-/// Persists custom teleport bookmarks cleanly to `menyooStuff/teleports.json`.
+/// Persists custom teleport bookmarks cleanly to `Spofy/teleports.json`.
 pub fn save_teleport_bookmarks(
     stuff_dir: &Path,
     bookmarks: &[TeleportBookmark],
@@ -15025,7 +15025,7 @@ pub fn save_teleport_bookmarks(
     std::fs::write(stuff_dir.join("teleports.json"), json)
 }
 
-/// Appends or updates a custom teleport bookmark in `menyooStuff/teleports.json`.
+/// Appends or updates a custom teleport bookmark in `Spofy/teleports.json`.
 pub fn add_teleport_bookmark(
     stuff_dir: &Path,
     bm: TeleportBookmark,
@@ -15043,7 +15043,7 @@ pub fn add_teleport_bookmark(
     Ok(list)
 }
 
-/// Deletes a custom teleport bookmark by index from `menyooStuff/teleports.json`.
+/// Deletes a custom teleport bookmark by index from `Spofy/teleports.json`.
 pub fn delete_teleport_bookmark(
     stuff_dir: &Path,
     idx: usize,

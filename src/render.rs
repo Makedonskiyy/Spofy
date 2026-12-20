@@ -1,4 +1,4 @@
-//! Pixel-faithful Menyoo DX12 — Native DirectX 12 Overlay for GTA 1080p premultiplied-BGRA UI renderer.
+//! Pixel-faithful Spofy — Native DirectX 12 Overlay for GTA 1080p premultiplied-BGRA UI renderer.
 //!
 //! Geometry, proportions, gradients, rank-globe toggle indicators, footer chevrons,
 //! color swatch previews, feed notifications, and instructional buttons follow
@@ -6,6 +6,12 @@
 //! typography, smooth Pricedown-style outlining, animated `MP_MENU_GLARE` sheen,
 //! and "NATIVE DIRECTX 12 FOR GTA" visual styling.
 
+mod notices;
+mod trainer;
+#[cfg(all(test, feature="coop", not(feature="coop-standalone")))]
+mod trainer_tests;
+#[cfg(test)]
+use super::previews::{CARD_H,CARD_W};
 mod online;
 mod online_menu;
 
@@ -34,7 +40,7 @@ use super::menu::{
 };
 use super::postfx::{PostFxParams, apply_cpu_postfx};
 use super::previews::{
-    CARD_H, CARD_W, PREVIEW_H, PREVIEW_W, PreviewCache, PreviewSpec, ResolvedPreview,
+    PREVIEW_H, PREVIEW_W, PreviewCache, PreviewSpec, ResolvedPreview,
 };
 
 pub const CANVAS_W: usize = 1920;
@@ -230,7 +236,7 @@ struct FaceChoice {
     scale: f32,
 }
 
-/// Candidate faces per GTA font slot, real Menyoo faces first. The last entry is a stock
+/// Candidate faces per GTA font slot, real Spofy faces first. The last entry is a stock
 /// Windows 10/11 face and is always used when nothing earlier is installed.
 fn face_chain(style: MenuFont, bold: bool) -> Vec<FaceChoice> {
     let normal = FW_NORMAL.0 as i32;
@@ -238,20 +244,20 @@ fn face_chain(style: MenuFont, bold: bool) -> Vec<FaceChoice> {
     let body = if bold { semibold } else { normal };
     let fc = |face, weight, italic, scale| FaceChoice { face, weight, italic, scale };
     match style {
-        // GTA font 7: Pricedown (Menyoo titles). Pricedown's caps are shorter than Impact's.
+        // GTA font 7: Pricedown (Spofy titles). Pricedown's caps are shorter than Impact's.
         MenuFont::Pricedown => vec![
             fc("Pricedown Bl", normal, 0, 1.16),
             fc("Pricedown", normal, 0, 1.16),
             fc("Impact", FW_HEAVY.0 as i32, 0, 1.0),
         ],
-        // GTA font 4: Chalet Comprime Cologne (Menyoo option rows).
+        // GTA font 4: Chalet Comprime Cologne (Spofy option rows).
         MenuFont::Impact => vec![
             fc("Chalet Comprime Cologne", body, 0, 1.0),
             fc("Chalet Comprime", body, 0, 1.0),
             fc("ChaletComprime-CologneSixty", body, 0, 1.0),
             fc("Bahnschrift SemiCondensed", body, 0, 1.0),
         ],
-        // GTA font 1: HouseScript (Menyoo section breaks).
+        // GTA font 1: HouseScript (Spofy section breaks).
         MenuFont::Italic => vec![
             fc("HouseScript", normal, 0, 1.0),
             fc("House Script", normal, 0, 1.0),
@@ -304,8 +310,8 @@ fn create_gdi_font(face: &str, px_h: i32, weight: i32, italic: u32) -> HFONT {
     }
 }
 
-/// Registers every `.ttf` / `.otf` in `menyooStuff/Fonts/` as a process-private GDI font,
-/// so dropping in Pricedown (or other GTA font files you own) gives the exact Menyoo look.
+/// Registers every `.ttf` / `.otf` in `Spofy/Fonts/` as a process-private GDI font,
+/// so dropping in Pricedown (or other GTA font files you own) gives the exact Spofy look.
 /// Runs once per process; returns how many font files were registered.
 pub fn register_private_fonts(stuff_dir: &std::path::Path) -> usize {
     static REGISTERED: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
@@ -1326,8 +1332,8 @@ impl TextRasterizer {
         }
     }
 
-    /// Resolves a GTA font slot to a GDI font: the real Menyoo/GTA face when it is installed
-    /// (system-wide or dropped into `menyooStuff/Fonts/`), else the closest stock Windows face.
+    /// Resolves a GTA font slot to a GDI font: the real Spofy/GTA face when it is installed
+    /// (system-wide or dropped into `Spofy/Fonts/`), else the closest stock Windows face.
     /// `px_h` is in stand-in units; a real face applies its own `scale` so sizes stay matched.
     /// When `need_cyrillic` is true, any custom Latin-only face lacking Cyrillic glyphs (`ИЯЁщ`)
     /// is automatically skipped in favor of the stock Cyrillic-capable Windows fallback face.
@@ -2421,7 +2427,7 @@ impl Canvas {
         }
     }
 
-    /// Scaleform `MP_MENU_GLARE` as seen on Menyoo's titlebox: a large wireframe globe
+    /// Scaleform `MP_MENU_GLARE` as seen on Spofy's titlebox: a large wireframe globe
     /// (rim, equator, two latitudes, curved meridians) in thick translucent darker strokes,
     /// sitting right of centre and clipped by the box, under a soft diagonal sheen.
     /// The meridians turn slowly (in-game they follow the camera heading).
@@ -2499,7 +2505,7 @@ impl Canvas {
         }
     }
 
-    /// Anti-aliased filled circle (for Menyoo's iconic green/red rank-globe toggle & Gamepad buttons).
+    /// Anti-aliased filled circle (for Spofy's iconic green/red rank-globe toggle & Gamepad buttons).
     pub fn fill_circle(&mut self, cx: f32, cy: f32, radius: f32, color: Rgba) {
         let cx = self.sf(cx);
         let cy = self.sf(cy);
@@ -2604,7 +2610,7 @@ impl Canvas {
         }
     }
 
-    /// Menyoo's `mprankbadge / rankglobe_21x21_colour` ON (green) / OFF (red) toggle globe.
+    /// Spofy's `mprankbadge / rankglobe_21x21_colour` ON (green) / OFF (red) toggle globe.
     pub fn draw_rank_globe(&mut self, cx: f32, cy: f32, radius: f32, on: bool) {
         let (r, g, b): (u8, u8, u8) = if on { (102, 255, 102) } else { (255, 102, 102) };
         let (lr, lg, lb) = (
@@ -3039,7 +3045,15 @@ impl Canvas {
         for py in y0..y1 {
             let pfy = py as f32 + 0.5;
             let row_off = py as usize * pw;
-            let can_skip_mid = py >= inset_skip_y0 && py < inset_skip_y1 && skip_x0 < skip_x1;
+            let (skip_x0, skip_x1) = if py >= inset_skip_y0 && py < inset_skip_y1 {
+                (skip_x0, skip_x1)
+            } else if py > y + thickness.ceil() as i32 && py < y + h - thickness.ceil() as i32 - 1 {
+                // In the rounded bands only the corners can touch the outline.
+                (skip_x0 + tl.max(bl).ceil() as i32, skip_x1 - tr.max(br).ceil() as i32)
+            } else {
+                (0, 0)
+            };
+            let can_skip_mid = skip_x0 < skip_x1;
             let mut px = x0;
             while px < x1 {
                 if can_skip_mid && px == skip_x0 {
@@ -3660,6 +3674,7 @@ fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
 }
 
 #[inline(always)]
+#[cfg(test)]
 fn color_luma(c: Rgba) -> f32 {
     0.299 * f32::from(c.r) + 0.587 * f32::from(c.g) + 0.114 * f32::from(c.b)
 }
@@ -3676,6 +3691,8 @@ fn mix_rgba(a: Rgba, b: Rgba, t: f32, alpha: u8) -> Rgba {
 
 /// Derived Modern Revamp palette computed harmoniously from any of the 16 built-in themes.
 #[derive(Clone, Copy, Debug)]
+#[cfg(test)]
+#[allow(dead_code)]
 struct ModernPalette {
     head_top: Rgba,
     head_bot: Rgba,
@@ -3693,6 +3710,7 @@ struct ModernPalette {
     break_line: Rgba,
 }
 
+#[cfg(test)]
 fn derive_modern_palette(cfg: &super::config::MenyooConfig) -> ModernPalette {
     let tb = cfg.titlebox;
     let ac = cfg.accent;
@@ -4612,41 +4630,14 @@ impl IconPackCache {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct ModernCardCacheKey {
-    phys_w: usize,
-    phys_h: usize,
-    menu_x: i32,
-    header_y: i32,
-    menu_w: i32,
-    card_h: i32,
-    banner_h: i32,
-    footer_h: i32,
-    gradients: bool,
-    body_bg: Rgba,
-    head_top: Rgba,
-    head_bot: Rgba,
-    foot_top: Rgba,
-    foot_bot: Rgba,
-    border: Rgba,
-}
-
-struct CachedModernCard {
-    key: ModernCardCacheKey,
-    x0: usize,
-    y0: usize,
-    w: usize,
-    h: usize,
-    pixels: Vec<u32>,
-}
-
 pub struct MenyooRenderer {
     pub canvas: Canvas,
     text: TextRasterizer,
     previews: PreviewCache,
     icons: IconPackCache,
     custom_header: CustomHeaderBannerCache,
-    modern_card_cache: Option<CachedModernCard>,
+    modern_card_cache: Option<trainer::Ramp>,
+    prompt_tail: Option<(u64, usize)>,
     panel_cache: online_menu::PanelCache,
     prev_dirty_rect: Option<[usize; 4]>,
     last_upload_rect: Option<[usize; 4]>,
@@ -4667,6 +4658,7 @@ impl MenyooRenderer {
             icons: IconPackCache::default(),
             custom_header: CustomHeaderBannerCache::default(),
             modern_card_cache: None,
+            prompt_tail: None,
             panel_cache: Default::default(),
             prev_dirty_rect: None,
             last_upload_rect: None,
@@ -4725,7 +4717,7 @@ impl MenyooRenderer {
         &self.last_upload_rects
     }
 
-    /// Renders the complete Menyoo PC (Revamped) frame into `self.canvas`.
+    /// Renders the complete Spofy PC (Revamped) frame into `self.canvas`.
     pub fn render(&mut self, state: &MenyooState) {
         ACTIVE_LOGICAL_CANVAS_W.store(self.canvas.logical_w, Ordering::Relaxed);
         if super::gpu::take_preview_cache_stale() {
@@ -4772,7 +4764,7 @@ impl MenyooRenderer {
             self.canvas.commit_dirty_region();
         }
 
-        // 3. Live Top-Right HUD overlays (Menyoo FPS Counter, Telemetry Bar, Clock, Analogue Watch).
+        // 3. Live Top-Right HUD overlays (Spofy FPS Counter, Telemetry Bar, Clock, Analogue Watch).
         self.draw_top_right_hud(state);
         self.canvas.commit_dirty_region();
 
@@ -4788,7 +4780,7 @@ impl MenyooRenderer {
             self.canvas.commit_dirty_region();
         }
 
-        // 3c. Live Bottom-Right Classic Menyoo Digital Speedometer (MPH / KPH, incl. 1P auto-driving).
+        // 3c. Live Bottom-Right Classic Spofy Digital Speedometer (MPH / KPH, incl. 1P auto-driving).
         if state.speedo_should_draw() {
             self.draw_speedometer(state);
             self.canvas.commit_dirty_region();
@@ -4863,7 +4855,7 @@ impl MenyooRenderer {
             }
         }
 
-        // 4. Main Menyoo Menu panel (exact MAFINS `Menu.cpp` geometry!).
+        // 4. Main Spofy panel.
         // Build the submenu item list ONCE per frame and share it with `draw_instructional_buttons`
         // (cuts open-menu `Vec<MenuItem>` + `String` heap allocations in half!).
         // Capture its exact logical bounding rect (including shadow, description bar & preview card)
@@ -4931,19 +4923,13 @@ impl MenyooRenderer {
             self.canvas.commit_dirty_region();
         }
 
-        // 6. Classic Bottom-Left Feed Notifications (`PrintBottomLeft`) — returns exact top Y so live feed & chat clear it!
-        let toast_top_y = if !state.toasts.is_empty() {
-            let ty = self.draw_toasts(state, now);
-            self.canvas.commit_dirty_region();
-            ty
-        } else {
-            None
-        };
-        let minimap_clear_y = if state.big_minimap { 746i32 } else { 864i32 };
-        let mut bottom_left_anchor_y = match toast_top_y {
-            Some(ty) => (ty - 8).min(minimap_clear_y),
-            None => minimap_clear_y,
-        };
+        if state.text_prompt.is_none() {
+            self.prompt_tail = None;
+        }
+        if !state.toasts.is_empty() {
+            self.draw_toasts(state, now);
+        }
+        let mut bottom_left_anchor_y = if state.big_minimap { 746i32 } else { 864i32 };
 
         // 6a. Unified Online bottom-left Kill / Death / Join / Leave / Host Migration feed.
         if !suppress_coop_hud
@@ -5061,1460 +5047,7 @@ impl MenyooRenderer {
         self.prev_dirty_rects.extend_from_slice(&self.canvas.dirty_rects);
     }
 
-    fn draw_menu_panel(&mut self, state: &MenyooState, items: &[MenuItem], phase: f32, now: Instant) {
-        if state.cfg.modern_ui {
-            self.draw_menu_panel_modern(state, items, phase, now);
-            return;
-        }
-        let cfg = &state.cfg;
-        let total = items.len();
-        let visible_rows = total.min(MENU_MAXOP);
-
-        let has_custom_header = self
-            .custom_header
-            .resolve(&cfg.custom_header_path, &state.stuff_dir)
-            .is_some();
-        let shop_banner = if !has_custom_header && cfg.category_banners && !cfg.rainbow_mode {
-            match state.current_sub {
-                SubmenuId::WeaponOptions
-                | SubmenuId::WeaponAttachments
-                | SubmenuId::WeaponFunMods
-                | SubmenuId::WeaponLoadouts
-                | SubmenuId::SavedWeaponLoadouts => Some(1u8),
-                SubmenuId::VehicleCustoms
-                | SubmenuId::VehicleLscMods
-                | SubmenuId::VehicleExtras
-                | SubmenuId::VehicleDoors
-                | SubmenuId::SavedVehicles
-                | SubmenuId::VehicleTechSystems => Some(2u8),
-                SubmenuId::VehicleSpawner => Some(3u8),
-                _ => None,
-            }
-        } else {
-            None
-        };
-        let m = menu_panel_metrics_for_width(
-            cfg,
-            visible_rows,
-            shop_banner.is_some(),
-            self.canvas.logical_w(),
-        );
-        let menu_w = m.menu_w;
-        let banner_h = m.banner_h;
-        let lower_stripe_h = m.lower_stripe_h;
-        let row_h = m.row_h;
-        let footer_h = m.footer_h;
-        let menu_x = m.menu_x;
-        let list_y = m.list_y;
-
-        let raw_title = state.current_title();
-        let title = crate::i18n::tr(&raw_title);
-        let header_y = if let Some(kind) = shop_banner {
-            // Shop artwork sits at y_center = 0.0989 (top = list_y - banner_h - lower_stripe_h)
-            let shop_y = list_y - banner_h - lower_stripe_h;
-            self.draw_category_banner_art(menu_x, shop_y, menu_w, banner_h, kind);
-            let stripe_y = list_y - lower_stripe_h;
-            self.canvas.fill_gradient_nav(
-                menu_x,
-                stripe_y,
-                menu_w,
-                lower_stripe_h,
-                cfg.titlebox,
-                cfg.gradients,
-            );
-            let stripe_px = m.font_footer_px;
-            let stripe_title = fit_text_ellipsis(
-                &mut self.text,
-                &title,
-                cfg.font_title,
-                stripe_px,
-                true,
-                menu_w - 16,
-            );
-            let (tw, th) = self.text.measure(&stripe_title, cfg.font_title, stripe_px, true);
-            self.text.draw(
-                &mut self.canvas,
-                &stripe_title,
-                menu_x + (menu_w - tw) / 2,
-                stripe_y + (lower_stripe_h - th) / 2,
-                cfg.font_title,
-                stripe_px,
-                true,
-                cfg.titletext,
-                None,
-            );
-            shop_y
-        } else {
-            let hy = list_y - banner_h;
-            self.canvas.fill_gradient_nav(
-                menu_x,
-                hy,
-                menu_w,
-                banner_h,
-                cfg.titlebox,
-                cfg.gradients,
-            );
-            let (search_bx, _, _, _) = state.header_search_button_rect_for(visible_rows);
-            let breadcrumb_opt = state.breadcrumb_trail();
-            if let Some(img) = self
-                .custom_header
-                .resolve(&cfg.custom_header_path, &state.stuff_dir)
-            {
-                let (iw, ih) = (img.width, img.height);
-                // Blit custom header banner edge-to-edge with centered aspect-fill cropping.
-                let Self { custom_header, canvas, .. } = self;
-                if let Some(dec) = custom_header.decoded.as_ref() {
-                    canvas.blit_argb_top_rounded_cover(
-                        menu_x,
-                        hy,
-                        menu_w,
-                        banner_h,
-                        0.0,
-                        iw,
-                        ih,
-                        &dec.pixels,
-                    );
-                }
-            } else {
-                if cfg.titlebox_globe {
-                    self.canvas
-                        .draw_titlebox_glare(menu_x, hy, menu_w, banner_h, phase);
-                }
-                let title_lay = layout_header_title_scaled(
-                    &mut self.text,
-                    &title,
-                    cfg.font_title,
-                    menu_x,
-                    menu_w,
-                    cfg.centre_title,
-                    search_bx,
-                    false,
-                    cfg.menu_scale,
-                );
-                let ty = hy + (banner_h - title_lay.th) / 2 + if breadcrumb_opt.is_some() { -5 } else { 3 };
-                let outline = if cfg.titletext.r > 240 && cfg.titletext.g > 240 && cfg.titletext.b > 240 {
-                    Some((Rgba::new(0, 0, 0, 235), if title_lay.px >= 34 { 2 } else { 1 }))
-                } else {
-                    None
-                };
-                self.text.draw(
-                    &mut self.canvas,
-                    &title_lay.text,
-                    title_lay.tx,
-                    ty,
-                    cfg.font_title,
-                    title_lay.px,
-                    true,
-                    cfg.titletext,
-                    outline,
-                );
-            }
-            if let Some(ref crumb) = breadcrumb_opt {
-                let crumb_max_w = (search_bx - 14 - (menu_x + 12)).max(72);
-                let crumb_lbl = fit_text_ellipsis(
-                    &mut self.text,
-                    crumb,
-                    MenuFont::Arial,
-                    11,
-                    true,
-                    crumb_max_w,
-                );
-                let (cw, ch) = self.text.measure(&crumb_lbl, MenuFont::Arial, 11, true);
-                let cx = if cfg.centre_title {
-                    let ideal = menu_x + (menu_w - cw) / 2;
-                    if ideal + cw <= search_bx - 12 && ideal >= menu_x + 10 {
-                        ideal
-                    } else {
-                        menu_x + 10
-                    }
-                } else {
-                    menu_x + 10
-                };
-                if has_custom_header {
-                    let pill_w = cw + 16;
-                    let pill_h = (ch + 4).max(16);
-                    let px = (cx - 8).max(menu_x + 6);
-                    let py = hy + banner_h - pill_h - 4;
-                    self.canvas.fill_rounded_rect(
-                        px,
-                        py,
-                        pill_w,
-                        pill_h,
-                        (pill_h as f32) * 0.5,
-                        Rgba::new(6, 12, 24, 195),
-                    );
-                }
-                self.text.draw(
-                    &mut self.canvas,
-                    &crumb_lbl,
-                    cx,
-                    hy + banner_h - ch - 5,
-                    MenuFont::Arial,
-                    11,
-                    true,
-                    Rgba::new(235, 242, 250, 235),
-                    Some((Rgba::new(0, 0, 0, 190), 1)),
-                );
-            }
-            hy
-        };
-
-        // Clickable animated Magnifying Glass Search Button inside Classic header banner!
-        self.draw_header_search_button(
-            state,
-            visible_rows,
-            menu_x,
-            menu_w,
-            header_y,
-            banner_h,
-            cfg.accent,
-            false,
-            now,
-        );
-
-        // --- OPTIONS BACKGROUND (`CommonMenu/Gradient_Bgd`) ---
-        let list_h = (visible_rows as i32) * row_h;
-        self.canvas
-            .fill_gradient_bg(menu_x, list_y, menu_w, list_h, cfg.bg, cfg.gradients);
-
-        // Resolve effective selection index cleanly so out-of-bounds cursors & section breaks never break highlight or counts!
-        let eff_op = resolve_effective_op(items, state.current_op);
-        let (start_idx, end_idx) = compute_scroll_window(total, eff_op);
-
-        let mut selected_item: Option<&MenuItem> = None;
-        let mut selected_row_y = list_y;
-
-        for (vis_i, idx) in (start_idx..end_idx).enumerate() {
-            let item = &items[idx];
-            let ry = list_y + (vis_i as i32) * row_h;
-            let is_sel = idx == eff_op && !item.is_break;
-
-            if is_sel {
-                selected_item = Some(item);
-                selected_row_y = ry;
-                self.canvas.fill_gradient_nav(
-                    menu_x,
-                    ry,
-                    menu_w,
-                    row_h,
-                    cfg.selectionhi,
-                    cfg.gradients,
-                );
-            }
-
-            if item.is_break {
-                // Exact `AddBreak` (`Menu.cpp` lines 1407-1445): HouseScript italic, no heavy outline.
-                let brk_lbl = crate::i18n::tr(&item.label);
-                let max_brk_w = (menu_w - 20).max(60);
-                let mut brk_px = m.font_break_classic_px;
-                let (mut bw, mut bh) = self.text.measure(&brk_lbl, cfg.font_breaks, brk_px, false);
-                while bw > max_brk_w && brk_px > 14 {
-                    brk_px -= 1;
-                    let (nw, nh) = self.text.measure(&brk_lbl, cfg.font_breaks, brk_px, false);
-                    bw = nw;
-                    bh = nh;
-                }
-                let brk_shown = if bw > max_brk_w {
-                    let fitted = fit_text_ellipsis(
-                        &mut self.text,
-                        &brk_lbl,
-                        cfg.font_breaks,
-                        brk_px,
-                        false,
-                        max_brk_w,
-                    );
-                    let (nw, nh) = self.text.measure(&fitted, cfg.font_breaks, brk_px, false);
-                    bw = nw;
-                    bh = nh;
-                    fitted
-                } else {
-                    brk_lbl.into_owned()
-                };
-                let bx = if cfg.centre_breaks {
-                    menu_x + (menu_w - bw) / 2
-                } else {
-                    menu_x + 12
-                };
-                self.text.draw(
-                    &mut self.canvas,
-                    &brk_shown,
-                    bx,
-                    ry + (row_h - bh) / 2,
-                    cfg.font_breaks,
-                    brk_px,
-                    false,
-                    cfg.optionbreaks,
-                    None,
-                );
-                continue;
-            }
-
-            let row_font = if is_sel { cfg.font_selection } else { cfg.font_options };
-            let text_col = if is_sel { cfg.selectedtext } else { cfg.optiontext };
-            // Font 4 at scale 0.40 has a ~14px cap height at 1080p in real Menyoo; `Menu.cpp`
-            // line 1210 drops Font 0 (`Arial`) to 0.33.
-            let opt_px = if matches!(row_font, MenuFont::Arial) {
-                m.font_opt_arial_px
-            } else {
-                m.font_opt_other_px
-            };
-            let val_px = m.font_val_px;
-            let right_edge = menu_x + menu_w - 8;
-            let span_left = menu_x + 12;
-            let tr_label = crate::i18n::tr(&item.label);
-            let (raw_label_w, _) = self.text.measure(&tr_label, row_font, opt_px, false);
-            let max_right_w =
-                compute_right_control_max_w(menu_w, span_left, right_edge, raw_label_w, 10);
-
-            // Prepare right-side control text & reserve horizontal space so Classic labels
-            // never collide with toggles/sliders/tags or overflow the panel.
-            let (right_reserved, right_text_fitted) = match &item.right {
-                ItemRight::None => (0, None),
-                ItemRight::SubmenuArrow => {
-                    let glyph = if matches!(row_font, MenuFont::Pricedown | MenuFont::Caps) {
-                        "=="
-                    } else {
-                        ">"
-                    };
-                    let (gw, _) = self.text.measure(glyph, row_font, opt_px, false);
-                    (gw + 14, None)
-                }
-                ItemRight::ToggleGlobe(_) => (34, None),
-                ItemRight::Tick(_) => (26, None),
-                ItemRight::Slider { text, adjustable } => {
-                    let tr_val = crate::i18n::tr(text);
-                    let pad = if is_sel && *adjustable { 34 } else { 10 };
-                    let max_val_w = (max_right_w - pad).max(40);
-                    let fitted = fit_text_ellipsis(
-                        &mut self.text,
-                        &tr_val,
-                        MenuFont::Arial,
-                        val_px,
-                        false,
-                        max_val_w,
-                    );
-                    let (vw, _) = self.text.measure(&fitted, MenuFont::Arial, val_px, false);
-                    (vw + pad, Some(fitted))
-                }
-                ItemRight::Tag(tag) => {
-                    let tr_tag = crate::i18n::tr(tag);
-                    let pad = 10;
-                    let max_tag_w = (max_right_w - pad).max(40);
-                    let fitted = fit_text_ellipsis(
-                        &mut self.text,
-                        &tr_tag,
-                        MenuFont::Arial,
-                        val_px,
-                        false,
-                        max_tag_w,
-                    );
-                    let (vw, _) = self.text.measure(&fitted, MenuFont::Arial, val_px, false);
-                    (vw + pad, Some(fitted))
-                }
-            };
-
-            let span_right = (right_edge - right_reserved - 6).max(span_left + 48);
-            let max_label_w = (span_right - span_left).max(48);
-            let label_shown = if item.fav_idx.is_some() {
-                fit_text_preserving_bracket_suffix(
-                    &mut self.text,
-                    &tr_label,
-                    row_font,
-                    opt_px,
-                    false,
-                    max_label_w,
-                )
-            } else {
-                fit_text_ellipsis(
-                    &mut self.text,
-                    &tr_label,
-                    row_font,
-                    opt_px,
-                    false,
-                    max_label_w,
-                )
-            };
-            let (lw, lh) = self.text.measure(&label_shown, row_font, opt_px, false);
-            let lx = compute_row_text_x(span_left, span_right, lw, cfg.centre_options);
-            let ly = ry + (row_h - lh) / 2;
-            self.text.draw(
-                &mut self.canvas,
-                &label_shown,
-                lx,
-                ly,
-                row_font,
-                opt_px,
-                false,
-                text_col,
-                None,
-            );
-
-            // Right-side indicator (Submenu `"  ~b~>"`, `rankglobe_21x21_colour`, Tick, `< Value >`, Tag).
-            let cy = ry as f32 + row_h as f32 * 0.5;
-            match &item.right {
-                ItemRight::None => {}
-                ItemRight::SubmenuArrow => {
-                    // Exact `Menu.cpp` lines 1216-1235: `"  ~b~>"` (or `"  ~b~=="` for Pricedown/Caps)
-                    // in native GTA `HUD_COLOUR_BLUE` (93, 182, 229)!
-                    let glyph = if matches!(row_font, MenuFont::Pricedown | MenuFont::Caps) {
-                        "=="
-                    } else {
-                        ">"
-                    };
-                    let arrow_col = Rgba::new(93, 182, 229, 255);
-                    self.text.draw(
-                        &mut self.canvas,
-                        glyph,
-                        lx + lw + 10,
-                        ly,
-                        row_font,
-                        opt_px,
-                        false,
-                        arrow_col,
-                        None,
-                    );
-                }
-                ItemRight::ToggleGlobe(on) => {
-                    // `Menu.cpp` lines 1300-1315: centre sits 0.002 + 0.011 (25px) in from the edge.
-                    self.canvas
-                        .draw_rank_globe((right_edge - 17) as f32, cy, 10.5, *on);
-                }
-                ItemRight::Tick(active) => {
-                    if *active {
-                        self.canvas.draw_tick(
-                            (right_edge - 12) as f32,
-                            cy,
-                            9.5,
-                            if is_sel {
-                                cfg.selectedtext
-                            } else {
-                                cfg.optiontext
-                            },
-                        );
-                    }
-                }
-                ItemRight::Slider { text, adjustable } => {
-                    let shown = right_text_fitted.as_deref().unwrap_or(text.as_str());
-                    let (vw, vh) = self.text.measure(shown, MenuFont::Arial, val_px, false);
-                    let vy = ry + (row_h - vh) / 2;
-                    if is_sel && *adjustable {
-                        let vx = right_edge - vw - 16;
-                        self.canvas.draw_chevron((vx - 9) as f32, cy, 5.5, 2, text_col);
-                        self.text.draw(
-                            &mut self.canvas,
-                            shown,
-                            vx,
-                            vy,
-                            MenuFont::Arial,
-                            val_px,
-                            false,
-                            text_col,
-                            None,
-                        );
-                        self.canvas.draw_chevron((right_edge - 6) as f32, cy, 5.5, 3, text_col);
-                    } else {
-                        self.text.draw(
-                            &mut self.canvas,
-                            shown,
-                            right_edge - vw - 4,
-                            vy,
-                            MenuFont::Arial,
-                            val_px,
-                            false,
-                            text_col,
-                            None,
-                        );
-                    }
-                }
-                ItemRight::Tag(tag) => {
-                    let shown = right_text_fitted.as_deref().unwrap_or(tag.as_str());
-                    let (vw, vh) = self.text.measure(shown, MenuFont::Arial, val_px, false);
-                    let col = if is_sel { cfg.selectedtext } else { cfg.optiontext };
-                    self.text.draw(
-                        &mut self.canvas,
-                        shown,
-                        right_edge - vw - 4,
-                        ry + (row_h - vh) / 2,
-                        MenuFont::Arial,
-                        val_px,
-                        false,
-                        col,
-                        None,
-                    );
-                }
-            }
-        }
-
-        // --- THIN WHITE LINE OVER FOOTER (`Menu.cpp` lines 449-453, exact 1px white rule) ---
-        let footer_y = list_y + list_h;
-        if cfg.thin_line_over_footer {
-            self.canvas
-                .fill_rect(menu_x, footer_y, menu_w, 1, Rgba::new(255, 255, 255, 255));
-        }
-
-        // --- FOOTER / SCROLLER BAR (clean by default; keeps `SPOFY` credited when custom header active) ---
-        self.canvas.fill_gradient_nav(
-            menu_x,
-            footer_y + i32::from(cfg.thin_line_over_footer),
-            menu_w,
-            footer_h - i32::from(cfg.thin_line_over_footer),
-            cfg.titlebox,
-            cfg.gradients,
-        );
-
-        if has_custom_header {
-            let credit = "SPOFY";
-            let credit_px = (m.font_footer_px - 1).clamp(11, 15);
-            let (_, ch) = self.text.measure(credit, MenuFont::Arial, credit_px, true);
-            self.text.draw(
-                &mut self.canvas,
-                credit,
-                menu_x + 12,
-                footer_y + (footer_h - ch) / 2,
-                MenuFont::Arial,
-                credit_px,
-                true,
-                cfg.optioncount,
-                None,
-            );
-        }
-
-        // Centered `shop_arrows_upANDdown` (two outline chevrons) only when the list scrolls.
-        if total > MENU_MAXOP {
-            let fcx = (menu_x + menu_w / 2) as f32;
-            let fcy = footer_y as f32 + footer_h as f32 * 0.5;
-            self.canvas.draw_scroll_arrows(fcx, fcy, cfg.optioncount);
-        }
-
-        // Right-aligned option count (`1 / 10`, or `0 / 0` when empty) scaled cleanly with `MenuMetrics`.
-        let count_str = if total == 0 {
-            "0 / 0".to_owned()
-        } else {
-            format!("{} / {}", eff_op.min(total - 1) + 1, total)
-        };
-        let (cw, ch) = self.text.measure(&count_str, MenuFont::Arial, m.font_footer_px, false);
-        self.text.draw(
-            &mut self.canvas,
-            &count_str,
-            menu_x + menu_w - cw - 8,
-            footer_y + (footer_h - ch) / 2,
-            MenuFont::Arial,
-            m.font_footer_px,
-            false,
-            cfg.optioncount,
-            None,
-        );
-
-        // --- OPTIONAL DESCRIPTION BAR (ON by default for fresh installs; wraps cleanly up to 3 lines!) ---
-        if cfg.show_description_bar
-            && let Some(sel) = selected_item
-            && !sel.description.is_empty()
-        {
-            let max_desc_w = (menu_w - 20).max(80);
-            let desc_px = m.font_val_px;
-            let desc_lh = (desc_px + 3).max(14);
-            let desc_tr = crate::i18n::tr(&sel.description);
-            let lines = wrap_text_max_lines(&mut self.text, &desc_tr, MenuFont::Arial, desc_px, max_desc_w, 3);
-            let desc_h = 12 + (lines.len() as i32) * desc_lh;
-            let mut desc_y = footer_y + footer_h + 4;
-            if desc_y + desc_h > CANVAS_H as i32 - 8 {
-                desc_y = (header_y - desc_h - 6).max(8);
-            }
-            self.canvas
-                .fill_rect(menu_x, desc_y, menu_w, desc_h, Rgba::new(0, 0, 0, 195));
-            self.canvas
-                .fill_rect(menu_x, desc_y, menu_w, 2, cfg.titlebox);
-            for (li, line) in lines.iter().enumerate() {
-                self.text.draw(
-                    &mut self.canvas,
-                    line,
-                    menu_x + 10,
-                    desc_y + 6 + (li as i32) * desc_lh,
-                    MenuFont::Arial,
-                    desc_px,
-                    false,
-                    Rgba::new(240, 240, 240, 245),
-                    None,
-                );
-            }
-        }
-
-        // --- FLOATING COLOUR PREVIEW SWATCH (`Menu.cpp` lines 1703-1717: exact 192x96 swatch!) ---
-        if let Some(sel) = selected_item
-            && let Some(prev) = sel.preview_colour
-        {
-            let sw = 192i32; // 0.10 * 1920
-            let sh = 96i32;  // 0.0889 * 1080
-            let sx = if menu_x + menu_w + sw + 32 < self.canvas.logical_w() as i32 {
-                menu_x + menu_w + 27
-            } else {
-                (menu_x - sw - 27).max(12)
-            };
-            let sy = selected_row_y.clamp(header_y, CANVAS_H as i32 - sh - 24);
-            self.canvas
-                .fill_rect(sx - 3, sy - 3, sw + 6, sh + 6, Rgba::new(0, 0, 0, 212));
-            self.canvas
-                .fill_rect(sx, sy, sw, sh, Rgba::new(prev.r, prev.g, prev.b, 255));
-        } else if cfg.show_previews
-            && let Some(sel) = selected_item
-            && let Some(spec) = sel.preview_spec.as_ref()
-        {
-            self.draw_preview_card(state, spec, menu_x, header_y, menu_w);
-        }
-    }
-
-    /// Modern Revamp rounded glass card renderer (`cfg.modern_ui == true`).
-    /// Preserves exact `(menu_x, list_y, menu_w=384, row_h=38)` row hit-testing coordinates
-    /// while rendering an anti-aliased SDF rounded card with soft ambient drop shadow,
-    /// diagonal theme gradient header/footer, inset rounded selection pill, glowing emerald
-    /// toggles, and crisp theme-tinted outer border glow across all 16 built-in themes.
-    fn draw_menu_panel_modern(
-        &mut self,
-        state: &MenyooState,
-        items: &[MenuItem],
-        phase: f32,
-        now: Instant,
-    ) {
-        let cfg = &state.cfg;
-        let pal = derive_modern_palette(cfg);
-        let total = items.len();
-        let visible_rows = total.min(MENU_MAXOP);
-
-        // Shared `MenuMetrics` (1:1 identical with `menu.rs::handle_mouse` & `header_search_button_rect_for`)!
-        let m = menu_panel_metrics_for_width(cfg, visible_rows, false, self.canvas.logical_w());
-        let menu_w = m.menu_w;
-        let row_h = m.row_h;
-        let card_r = (14.0f32 * cfg.menu_scale.clamp(0.75, 1.40)).clamp(10.0, 20.0);
-        let banner_h = m.banner_h;
-        let footer_h = m.footer_h;
-        let menu_x = m.menu_x;
-        let list_y = m.list_y;
-        let header_y = m.header_y;
-        let footer_y = m.footer_y;
-        let card_h = m.card_h;
-
-        // 1-3, 5-6 (Static Card Chrome): soft shadow + glass body + header/footer gradients +
-        // divider rules + outer glow border — cached into a tight offscreen buffer so warm redraws
-        // blit in ~0.04 ms instead of re-evaluating SDF gradients and borders every tick!
-        let card_key = ModernCardCacheKey {
-            phys_w: self.canvas.phys_w,
-            phys_h: self.canvas.phys_h,
-            menu_x,
-            header_y,
-            menu_w,
-            card_h,
-            banner_h,
-            footer_h,
-            gradients: cfg.gradients,
-            body_bg: pal.body_bg,
-            head_top: pal.head_top,
-            head_bot: pal.head_bot,
-            foot_top: pal.foot_top,
-            foot_bot: pal.foot_bot,
-            border: pal.border,
-        };
-        let can_cache_card = !cfg.cinematic_bars
-            && (cfg.menu_pos_x.abs() < 0.15
-                || (cfg.crosshair_style == 0 && !cfg.display_compass));
-        let used_card_cache = if can_cache_card
-            && let Some(ref cached) = self.modern_card_cache
-            && cached.key == card_key
-        {
-            let pw = self.canvas.phys_w;
-            self.canvas.mark_dirty_phys(
-                cached.x0 as i32,
-                cached.y0 as i32,
-                (cached.x0 + cached.w) as i32,
-                (cached.y0 + cached.h) as i32,
-            );
-            for dy in 0..cached.h {
-                let dst_off = (cached.y0 + dy) * pw + cached.x0;
-                let src_off = dy * cached.w;
-                self.canvas.pixels[dst_off..dst_off + cached.w]
-                    .copy_from_slice(&cached.pixels[src_off..src_off + cached.w]);
-            }
-            true
-        } else {
-            self.canvas
-                .draw_soft_shadow(menu_x, header_y, menu_w, card_h, card_r, 0, 10, 18.0, 155);
-            self.canvas
-                .fill_rounded_rect(menu_x, header_y, menu_w, card_h, card_r, pal.body_bg);
-            if cfg.gradients {
-                self.canvas.fill_rounded_gradient(
-                    menu_x,
-                    header_y,
-                    menu_w,
-                    banner_h,
-                    card_r,
-                    card_r,
-                    0.0,
-                    0.0,
-                    pal.head_top,
-                    pal.head_bot,
-                    true,
-                );
-            } else {
-                self.canvas.fill_rounded_rect_corners(
-                    menu_x,
-                    header_y,
-                    menu_w,
-                    banner_h,
-                    card_r,
-                    card_r,
-                    0.0,
-                    0.0,
-                    pal.head_top,
-                );
-            }
-            // Subtle 1px highlight rule along header bottom edge for depth separation.
-            self.canvas.fill_rect(
-                menu_x + 2,
-                header_y + banner_h - 1,
-                menu_w - 4,
-                1,
-                Rgba::new(255, 255, 255, 48),
-            );
-            // Bottom-rounded theme-gradient footer bar & 1px top highlight rule.
-            if cfg.gradients {
-                self.canvas.fill_rounded_gradient(
-                    menu_x,
-                    footer_y,
-                    menu_w,
-                    footer_h,
-                    0.0,
-                    0.0,
-                    card_r,
-                    card_r,
-                    pal.foot_top,
-                    pal.foot_bot,
-                    true,
-                );
-            } else {
-                self.canvas.fill_rounded_rect_corners(
-                    menu_x,
-                    footer_y,
-                    menu_w,
-                    footer_h,
-                    0.0,
-                    0.0,
-                    card_r,
-                    card_r,
-                    pal.foot_top,
-                );
-            }
-            self.canvas.fill_rect(
-                menu_x + 2,
-                footer_y,
-                menu_w - 4,
-                1,
-                Rgba::new(255, 255, 255, 52),
-            );
-            // Crisp 1.5px theme-tinted outer glow border tying the entire rounded card together.
-            self.canvas.stroke_rounded_rect(
-                menu_x,
-                header_y,
-                menu_w,
-                card_h,
-                card_r,
-                card_r,
-                card_r,
-                card_r,
-                1.5,
-                pal.border,
-            );
-
-            if can_cache_card {
-                let pad = 20i32;
-                let pw = self.canvas.phys_w;
-                let ph = self.canvas.phys_h;
-                let x0 = self.canvas.sx(menu_x - pad).clamp(0, pw as i32) as usize;
-                let y0 = self.canvas.sx(header_y - pad).clamp(0, ph as i32) as usize;
-                let x1 = self.canvas.sx(menu_x + menu_w + pad).clamp(0, pw as i32) as usize;
-                let y1 = self.canvas.sx(header_y + card_h + 10 + pad).clamp(0, ph as i32) as usize;
-                if x0 < x1 && y0 < y1 {
-                    let cw = x1 - x0;
-                    let ch = y1 - y0;
-                    let mut buf = vec![0u32; cw * ch];
-                    for dy in 0..ch {
-                        let src_off = (y0 + dy) * pw + x0;
-                        let dst_off = dy * cw;
-                        buf[dst_off..dst_off + cw]
-                            .copy_from_slice(&self.canvas.pixels[src_off..src_off + cw]);
-                    }
-                    self.modern_card_cache = Some(CachedModernCard {
-                        key: card_key,
-                        x0,
-                        y0,
-                        w: cw,
-                        h: ch,
-                        pixels: buf,
-                    });
-                }
-            }
-            false
-        };
-        let _ = used_card_cache;
-
-        // 3a. Optional drop-in or SDK v6 custom header banner (`menyooStuff/Headers/*.png|*.jpg`).
-        //     Blits edge-to-edge with aspect-fill cover crop + top-rounded corners, then re-strokes
-        //     the top border + bottom divider so custom art blends seamlessly into the glass card.
-        let has_custom_header = self
-            .custom_header
-            .resolve(&cfg.custom_header_path, &state.stuff_dir)
-            .is_some();
-        if has_custom_header {
-            let Self { custom_header, canvas, .. } = self;
-            if let Some(dec) = custom_header.decoded.as_ref() {
-                canvas.blit_argb_top_rounded_cover(
-                    menu_x,
-                    header_y,
-                    menu_w,
-                    banner_h,
-                    card_r,
-                    dec.width,
-                    dec.height,
-                    &dec.pixels,
-                );
-                canvas.fill_rect(
-                    menu_x + 2,
-                    header_y + banner_h - 1,
-                    menu_w - 4,
-                    1,
-                    Rgba::new(255, 255, 255, 58),
-                );
-                canvas.stroke_rounded_rect(
-                    menu_x,
-                    header_y,
-                    menu_w,
-                    card_h,
-                    card_r,
-                    card_r,
-                    card_r,
-                    card_r,
-                    1.5,
-                    pal.border,
-                );
-            }
-        }
-
-        // 3b. Dynamic breadcrumb trail (`HOME > VEHICLE > SPAWNER > SUPER`) or optional shop badge.
-        let breadcrumb_line: Option<String> = state.breadcrumb_trail().or_else(|| {
-            if !has_custom_header && cfg.category_banners && !cfg.rainbow_mode {
-                match state.current_sub {
-                    SubmenuId::WeaponOptions
-                    | SubmenuId::WeaponAttachments
-                    | SubmenuId::WeaponFunMods
-                    | SubmenuId::WeaponLoadouts
-                    | SubmenuId::SavedWeaponLoadouts => Some(crate::i18n::tr("ARMORY  •  LOADOUTS").into_owned()),
-                    SubmenuId::VehicleCustoms
-                    | SubmenuId::VehicleLscMods
-                    | SubmenuId::VehicleExtras
-                    | SubmenuId::VehicleDoors
-                    | SubmenuId::SavedVehicles
-                    | SubmenuId::VehicleTechSystems => Some(crate::i18n::tr("CUSTOMS  •  TUNING").into_owned()),
-                    SubmenuId::VehicleSpawner => Some(crate::i18n::tr("GARAGE  •  SPAWNER").into_owned()),
-                    _ => None,
-                }
-            } else {
-                None
-            }
-        });
-
-        let (search_bx, _, _, _) = state.header_search_button_rect_for(visible_rows);
-        let title_right_limit = search_bx - 10;
-
-        if !has_custom_header {
-            if cfg.titlebox_globe {
-                self.canvas
-                    .draw_titlebox_glare_rounded(menu_x, header_y, menu_w, banner_h, card_r, card_r, phase);
-            }
-
-            // Crisp title text (auto-fit horizontally & balanced inside usable header span
-            // so long titles NEVER collide with the top-right Magnifying Glass Search Button).
-            let raw_title = state.current_title();
-            let title = crate::i18n::tr(&raw_title);
-            let title_lay = layout_header_title_scaled(
-                &mut self.text,
-                &title,
-                cfg.font_title,
-                menu_x,
-                menu_w,
-                cfg.centre_title,
-                search_bx,
-                true,
-                cfg.menu_scale,
-            );
-            let title_shift_y = if breadcrumb_line.is_some() { -6 } else { 2 };
-            let ty = header_y + (banner_h - title_lay.th) / 2 + title_shift_y;
-            let head_luma = 0.5 * (color_luma(pal.head_top) + color_luma(pal.head_bot));
-            let title_outline = if color_luma(cfg.titletext) > 160.0 {
-                Some((Rgba::new(4, 14, 26, 235), if title_lay.px >= 34 { 2 } else { 1 }))
-            } else if head_luma < 80.0 {
-                Some((Rgba::new(0, 0, 0, 200), 1))
-            } else {
-                None
-            };
-            self.text.draw(
-                &mut self.canvas,
-                &title_lay.text,
-                title_lay.tx,
-                ty,
-                cfg.font_title,
-                title_lay.px,
-                true,
-                cfg.titletext,
-                title_outline,
-            );
-        }
-        if let Some(ref sub_tr) = breadcrumb_line {
-            let sub_lbl = fit_text_ellipsis(
-                &mut self.text,
-                sub_tr,
-                MenuFont::Arial,
-                11,
-                true,
-                (title_right_limit - (menu_x + 14) - 24).max(80),
-            );
-            let (sw, sh) = self.text.measure(&sub_lbl, MenuFont::Arial, 11, true);
-            let pill_w = sw + 18;
-            let pill_h = (sh + 4).max(16);
-            let usable_w = (title_right_limit - (menu_x + 14)).max(pill_w);
-            let full_px = menu_x + (menu_w - pill_w) / 2;
-            let px = if full_px + pill_w <= search_bx - 18 && full_px >= menu_x + 14 {
-                full_px
-            } else {
-                (menu_x + 14 + (usable_w - pill_w) / 2)
-                    .min(title_right_limit - pill_w)
-                    .max(menu_x + 14)
-            };
-            let py = header_y + banner_h - pill_h - 6;
-            let pill_alpha = if has_custom_header { 200 } else { 155 };
-            self.canvas.fill_rounded_rect(
-                px,
-                py,
-                pill_w,
-                pill_h,
-                (pill_h as f32) * 0.5,
-                Rgba::new(6, 12, 24, pill_alpha),
-            );
-            self.text.draw(
-                &mut self.canvas,
-                &sub_lbl,
-                px + 9,
-                py + (pill_h - sh) / 2,
-                MenuFont::Arial,
-                11,
-                true,
-                Rgba::new(240, 248, 255, 245),
-                None,
-            );
-        }
-
-        // Clickable animated Magnifying Glass Search Button inside Modern header banner!
-        self.draw_header_search_button(
-            state,
-            visible_rows,
-            menu_x,
-            menu_w,
-            header_y,
-            banner_h,
-            pal.border,
-            true,
-            now,
-        );
-
-        // 4. Scroll window & option rows (clamps shrunk cursors & skips section breaks cleanly!).
-        let eff_op = resolve_effective_op(items, state.current_op);
-        let (start_idx, end_idx) = compute_scroll_window(total, eff_op);
-
-        let mut selected_item: Option<&MenuItem> = None;
-        let mut selected_row_y = list_y;
-
-        for (vis_i, idx) in (start_idx..end_idx).enumerate() {
-            let item = &items[idx];
-            let ry = list_y + (vis_i as i32) * row_h;
-            let is_sel = idx == eff_op && !item.is_break;
-
-            if item.is_break {
-                // Translate full `"---Section---"` key first (matching language packs!), then strip dashes;
-                // fall back to translating the dash-stripped string if only the bare label exists.
-                let full_tr = crate::i18n::tr(&item.label);
-                let show_raw = if full_tr.as_ref() != item.label.as_str() {
-                    let stripped = full_tr.trim().trim_matches('-').trim();
-                    if stripped.is_empty() {
-                        full_tr.trim().to_owned()
-                    } else {
-                        stripped.to_owned()
-                    }
-                } else {
-                    let clean_lbl = item.label.trim().trim_matches('-').trim();
-                    let raw_key = if clean_lbl.is_empty() {
-                        item.label.trim()
-                    } else {
-                        clean_lbl
-                    };
-                    crate::i18n::tr(raw_key).into_owned()
-                };
-                let max_brk_w = (menu_w - 44).max(80);
-                let mut brk_px = m.font_break_modern_px;
-                let (mut bw, mut bh) = self.text.measure(&show_raw, MenuFont::Caps, brk_px, true);
-                while bw > max_brk_w && brk_px > 10 {
-                    brk_px -= 1;
-                    let (nw, nh) = self.text.measure(&show_raw, MenuFont::Caps, brk_px, true);
-                    bw = nw;
-                    bh = nh;
-                }
-                let show = if bw > max_brk_w {
-                    let fitted = fit_text_ellipsis(
-                        &mut self.text,
-                        &show_raw,
-                        MenuFont::Caps,
-                        brk_px,
-                        true,
-                        max_brk_w,
-                    );
-                    let (nw, nh) = self.text.measure(&fitted, MenuFont::Caps, brk_px, true);
-                    bw = nw;
-                    bh = nh;
-                    fitted
-                } else {
-                    show_raw
-                };
-                let bx = if cfg.centre_breaks {
-                    menu_x + (menu_w - bw) / 2
-                } else {
-                    menu_x + 18
-                };
-                let mid_y = ry + row_h / 2;
-                if cfg.centre_breaks {
-                    let left_w = (bx - (menu_x + 16) - 8).max(0);
-                    if left_w > 4 {
-                        self.canvas
-                            .fill_rect(menu_x + 16, mid_y, left_w, 1, pal.break_line);
-                    }
-                    let right_x = bx + bw + 8;
-                    let right_w = ((menu_x + menu_w - 16) - right_x).max(0);
-                    if right_w > 4 {
-                        self.canvas
-                            .fill_rect(right_x, mid_y, right_w, 1, pal.break_line);
-                    }
-                } else {
-                    let right_x = bx + bw + 10;
-                    let right_w = ((menu_x + menu_w - 16) - right_x).max(0);
-                    if right_w > 4 {
-                        self.canvas
-                            .fill_rect(right_x, mid_y, right_w, 1, pal.break_line);
-                    }
-                }
-                self.text.draw(
-                    &mut self.canvas,
-                    &show,
-                    bx,
-                    ry + (row_h - bh) / 2,
-                    MenuFont::Caps,
-                    brk_px,
-                    true,
-                    pal.break_text,
-                    None,
-                );
-                continue;
-            }
-
-            if is_sel {
-                selected_item = Some(item);
-                selected_row_y = ry;
-                let px = menu_x + 10;
-                let py = ry + 2;
-                let pw = menu_w - 20;
-                let ph = row_h - 4;
-                self.canvas.fill_rounded_rect(px, py, pw, ph, 8.0, pal.sel_bg);
-                if pal.sel_is_light {
-                    // Subtle specular top lip on the bright pill
-                    self.canvas.fill_rounded_rect_corners(
-                        px + 2,
-                        py,
-                        pw - 4,
-                        2,
-                        4.0,
-                        4.0,
-                        0.0,
-                        0.0,
-                        Rgba::new(255, 255, 255, 95),
-                    );
-                }
-            }
-
-            // Use sleek modern sans (`Segoe UI` / `Chalet London`) when user keeps default Impact font;
-            // honor any explicit custom font pick (`Italic`, `Caps`, `Pricedown`, `Arial`).
-            let raw_font = if is_sel { cfg.font_selection } else { cfg.font_options };
-            let row_font = if matches!(raw_font, MenuFont::Impact) {
-                MenuFont::Arial
-            } else {
-                raw_font
-            };
-            let opt_px = match row_font {
-                MenuFont::Arial => m.font_opt_arial_px,
-                MenuFont::Caps => (m.font_opt_arial_px - 2).max(11),
-                MenuFont::Pricedown => (m.font_opt_other_px + 1).min(28),
-                _ => m.font_opt_other_px,
-            };
-            let val_px = m.font_val_px;
-            let tag_px = m.font_tag_px;
-            let text_col = if is_sel { pal.sel_text } else { pal.row_text };
-            let right_edge = menu_x + menu_w - 16;
-            let cy = ry as f32 + row_h as f32 * 0.5;
-
-            let row_icon = detect_menu_icon(item, state.current_sub);
-            let span_left = if row_icon.is_some() {
-                menu_x + 44
-            } else {
-                menu_x + 20
-            };
-            let tr_label = crate::i18n::tr(&item.label);
-            let (raw_label_w, _) = self.text.measure(&tr_label, row_font, opt_px, is_sel);
-
-            // Adaptive right-side Slider/Tag pill width (42% baseline on long labels, up to 64%
-            // when short labels leave clean unobstructed space — prevents awkward `...` on Online
-            // status pills while strictly preventing label starvation or overlap!).
-            let max_right_w =
-                compute_right_control_max_w(menu_w, span_left, right_edge, raw_label_w, 10);
-            let (right_reserved, right_text_fitted) = match &item.right {
-                ItemRight::None => (0, None),
-                ItemRight::SubmenuArrow => (20, None),
-                ItemRight::ToggleGlobe(_) => (32, None),
-                ItemRight::Tick(_) => (26, None),
-                ItemRight::Slider { text, adjustable } => {
-                    let tr_val = crate::i18n::tr(text);
-                    let pad = if is_sel && *adjustable { 36 } else { 22 };
-                    let max_val_w = (max_right_w - pad).max(40);
-                    let fitted = fit_text_ellipsis(
-                        &mut self.text,
-                        &tr_val,
-                        MenuFont::Arial,
-                        val_px,
-                        is_sel,
-                        max_val_w,
-                    );
-                    let (vw, _) = self.text.measure(&fitted, MenuFont::Arial, val_px, is_sel);
-                    (vw + pad, Some(fitted))
-                }
-                ItemRight::Tag(tag) => {
-                    let tr_tag = crate::i18n::tr(tag);
-                    let pad = 22;
-                    let max_tag_w = (max_right_w - pad).max(40);
-                    let fitted = fit_text_ellipsis(
-                        &mut self.text,
-                        &tr_tag,
-                        MenuFont::Arial,
-                        tag_px,
-                        true,
-                        max_tag_w,
-                    );
-                    let (vw, _) = self.text.measure(&fitted, MenuFont::Arial, tag_px, true);
-                    (vw + pad, Some(fitted))
-                }
-            };
-
-            let span_right = (right_edge - right_reserved - 6).max(span_left + 60);
-            let max_label_w = (span_right - span_left).max(60);
-            let label_shown = if item.fav_idx.is_some() {
-                fit_text_preserving_bracket_suffix(
-                    &mut self.text,
-                    &tr_label,
-                    row_font,
-                    opt_px,
-                    is_sel,
-                    max_label_w,
-                )
-            } else {
-                fit_text_ellipsis(
-                    &mut self.text,
-                    &tr_label,
-                    row_font,
-                    opt_px,
-                    is_sel,
-                    max_label_w,
-                )
-            };
-            let (lw, lh) = self.text.measure(&label_shown, row_font, opt_px, is_sel);
-            let lx = compute_row_text_x(span_left, span_right, lw, cfg.centre_options);
-            let ly = ry + (row_h - lh) / 2;
-
-            if let Some(icon) = row_icon {
-                let icon_col = if is_sel {
-                    pal.sel_text
-                } else if color_luma(pal.border) > 64.0 {
-                    mix_rgba(pal.row_text, pal.border, 0.34, 236)
-                } else {
-                    pal.row_text
-                };
-                let icon_cx = if cfg.centre_options {
-                    lx - 15
-                } else {
-                    menu_x + 26
-                };
-                let phys_icon_sz = ((ICON_SZ as f32) * self.canvas.dpi_scale).round() as usize;
-                let mask = self.icons.resolve(&state.stuff_dir, icon, phys_icon_sz);
-                self.canvas
-                    .blit_alpha_mask(icon_cx, ry + row_h / 2, phys_icon_sz, mask, icon_col);
-            }
-
-            self.text.draw(
-                &mut self.canvas,
-                &label_shown,
-                lx,
-                ly,
-                row_font,
-                opt_px,
-                is_sel,
-                text_col,
-                None,
-            );
-
-            // Right-side indicator (modern right-aligned `▸` chevron, glowing emerald toggle, clean slider/tag).
-            match &item.right {
-                ItemRight::None => {}
-                ItemRight::SubmenuArrow => {
-                    let chev_x = (right_edge - 9) as f32;
-                    let chev_col = if is_sel {
-                        pal.sel_text
-                    } else {
-                        pal.row_muted
-                    };
-                    self.canvas.draw_chevron(chev_x, cy + 0.5, 4.4, 3, chev_col);
-                }
-                ItemRight::ToggleGlobe(on) => {
-                    self.canvas.draw_modern_toggle(
-                        (right_edge - 10) as f32,
-                        cy,
-                        *on,
-                        is_sel && pal.sel_is_light,
-                    );
-                }
-                ItemRight::Tick(active) => {
-                    if *active {
-                        let tick_col = if is_sel && pal.sel_is_light {
-                            Rgba::new(5, 150, 105, 255)
-                        } else {
-                            Rgba::new(16, 208, 128, 255)
-                        };
-                        self.canvas.draw_tick((right_edge - 10) as f32, cy, 8.5, tick_col);
-                    }
-                }
-                ItemRight::Slider { text, adjustable } => {
-                    let shown = right_text_fitted.as_deref().unwrap_or(text.as_str());
-                    let (vw, vh) = self.text.measure(shown, MenuFont::Arial, val_px, is_sel);
-                    let vy = ry + (row_h - vh) / 2;
-                    if is_sel && *adjustable {
-                        let vx = right_edge - vw - 16;
-                        self.canvas.draw_chevron((vx - 9) as f32, cy, 4.8, 2, text_col);
-                        self.text.draw(
-                            &mut self.canvas,
-                            shown,
-                            vx,
-                            vy,
-                            MenuFont::Arial,
-                            val_px,
-                            true,
-                            text_col,
-                            None,
-                        );
-                        self.canvas.draw_chevron((right_edge - 5) as f32, cy, 4.8, 3, text_col);
-                    } else {
-                        let pill_w = vw + 14;
-                        let pill_h = (vh + 6).max(20);
-                        let px = right_edge - pill_w;
-                        let py = ry + (row_h - pill_h) / 2;
-                        let pill_bg = if is_sel && pal.sel_is_light {
-                            Rgba::new(7, 12, 22, 22)
-                        } else {
-                            Rgba::new(255, 255, 255, 18)
-                        };
-                        self.canvas.fill_rounded_rect(px, py, pill_w, pill_h, 6.0, pill_bg);
-                        self.text.draw(
-                            &mut self.canvas,
-                            shown,
-                            px + 7,
-                            vy,
-                            MenuFont::Arial,
-                            val_px,
-                            false,
-                            text_col,
-                            None,
-                        );
-                    }
-                }
-                ItemRight::Tag(tag) => {
-                    let shown = right_text_fitted.as_deref().unwrap_or(tag.as_str());
-                    let (vw, vh) = self.text.measure(shown, MenuFont::Arial, tag_px, true);
-                    let pill_w = vw + 14;
-                    let pill_h = (vh + 6).max(20);
-                    let px = right_edge - pill_w;
-                    let py = ry + (row_h - pill_h) / 2;
-                    let pill_bg = if is_sel && pal.sel_is_light {
-                        Rgba::new(7, 12, 22, 24)
-                    } else {
-                        Rgba::new(255, 255, 255, 20)
-                    };
-                    self.canvas.fill_rounded_rect(px, py, pill_w, pill_h, 6.0, pill_bg);
-                    self.text.draw(
-                        &mut self.canvas,
-                        shown,
-                        px + 7,
-                        ry + (row_h - vh) / 2,
-                        MenuFont::Arial,
-                        tag_px,
-                        true,
-                        text_col,
-                        None,
-                    );
-                }
-            }
-        }
-
-        // 5. Footer text & dynamic scroll indicators (`<KEY> TOGGLE • DX12` / `R1 + ◀ TOGGLE` left, `<idx> / <total>` right).
-        let use_ps = state_use_playstation_glyphs(state);
-        let foot = compute_modern_footer_layout(
-            &mut self.text,
-            menu_x,
-            menu_w,
-            cfg.open_key_vk,
-            state.using_controller,
-            use_ps,
-            eff_op,
-            total,
-            has_custom_header,
-        );
-        self.text.draw(
-            &mut self.canvas,
-            &foot.badge_text,
-            foot.badge_x,
-            footer_y + (footer_h - foot.badge_h) / 2,
-            MenuFont::Arial,
-            13,
-            true,
-            pal.foot_text,
-            None,
-        );
-
-        if let Some(fcx) = foot.scroll_arrows_cx {
-            let fcy = footer_y as f32 + footer_h as f32 * 0.5;
-            self.canvas.draw_scroll_arrows(fcx, fcy, pal.foot_text);
-        }
-
-        self.text.draw(
-            &mut self.canvas,
-            &foot.count_text,
-            foot.count_x,
-            footer_y + (footer_h - foot.count_h) / 2,
-            MenuFont::Arial,
-            14,
-            true,
-            pal.foot_text,
-            None,
-        );
-
-        // 6. Outer glow border already rendered inside static card chrome above.
-
-        // 7. Matching rounded Description Bar below footer (wraps cleanly up to 3 lines!).
-        if cfg.show_description_bar
-            && let Some(sel) = selected_item
-            && !sel.description.is_empty()
-        {
-            let max_desc_w = (menu_w - 30).max(80);
-            let desc_px = m.font_val_px;
-            let desc_lh = (desc_px + 4).max(15);
-            let desc_tr = crate::i18n::tr(&sel.description);
-            let lines = wrap_text_max_lines(&mut self.text, &desc_tr, MenuFont::Arial, desc_px, max_desc_w, 3);
-            let desc_h = 16 + (lines.len() as i32) * desc_lh;
-            let mut desc_y = footer_y + footer_h + 8;
-            if desc_y + desc_h > CANVAS_H as i32 - 8 {
-                desc_y = (header_y - desc_h - 8).max(8);
-            }
-            self.canvas
-                .draw_soft_shadow(menu_x, desc_y, menu_w, desc_h, 10.0, 0, 6, 12.0, 120);
-            self.canvas
-                .fill_rounded_rect(menu_x, desc_y, menu_w, desc_h, 10.0, pal.body_bg);
-            self.canvas.fill_rounded_rect(
-                menu_x + 8,
-                desc_y + 8,
-                3,
-                desc_h - 16,
-                1.5,
-                pal.border,
-            );
-            self.canvas.stroke_rounded_rect(
-                menu_x,
-                desc_y,
-                menu_w,
-                desc_h,
-                10.0,
-                10.0,
-                10.0,
-                10.0,
-                1.2,
-                Rgba::new(pal.border.r, pal.border.g, pal.border.b, 130),
-            );
-            for (li, line) in lines.iter().enumerate() {
-                self.text.draw(
-                    &mut self.canvas,
-                    line,
-                    menu_x + 18,
-                    desc_y + 8 + (li as i32) * desc_lh,
-                    MenuFont::Arial,
-                    desc_px,
-                    false,
-                    Rgba::new(226, 234, 244, 245),
-                    None,
-                );
-            }
-        }
-
-        // 8. Matching rounded Colour Preview Swatch OR Studio Preview Card beside the menu.
-        if let Some(sel) = selected_item
-            && let Some(prev) = sel.preview_colour
-        {
-            let sw = 192i32;
-            let sh = 96i32;
-            let sx = if menu_x + menu_w + sw + 32 < self.canvas.logical_w() as i32 {
-                menu_x + menu_w + 20
-            } else {
-                (menu_x - sw - 20).max(12)
-            };
-            let sy = selected_row_y.clamp(header_y, CANVAS_H as i32 - sh - 24);
-            self.canvas
-                .draw_soft_shadow(sx - 6, sy - 6, sw + 12, sh + 12, 12.0, 0, 8, 14.0, 135);
-            self.canvas
-                .fill_rounded_rect(sx - 6, sy - 6, sw + 12, sh + 12, 12.0, pal.body_bg);
-            self.canvas.fill_rounded_rect(
-                sx,
-                sy,
-                sw,
-                sh,
-                8.0,
-                Rgba::new(prev.r, prev.g, prev.b, 255),
-            );
-            self.canvas.stroke_rounded_rect(
-                sx - 6,
-                sy - 6,
-                sw + 12,
-                sh + 12,
-                12.0,
-                12.0,
-                12.0,
-                12.0,
-                1.4,
-                pal.border,
-            );
-        } else if cfg.show_previews
-            && let Some(sel) = selected_item
-            && let Some(spec) = sel.preview_spec.as_ref()
-        {
-            self.draw_preview_card(state, spec, menu_x, header_y, menu_w);
-        }
-    }
-
-    /// Renders the clickable animated Magnifying Glass Search Button inside the Menyoo header
+    /// Renders the clickable animated Magnifying Glass Search Button inside the Spofy header
     /// (both Modern Revamp & Classic UI) using exact `state.header_search_button_rect()` coordinates:
     /// - Frosted circular glass pill (`r = 17 px`) with smooth hover brighten & accent rim glow.
     /// - Custom analytical SDF Magnifying Glass with hover scale (`1.0 -> 1.14x`), `-12°` tilt,
@@ -6788,544 +5321,6 @@ impl MenyooRenderer {
         }
     }
 
-    /// Floating studio / live-snapshot PNG preview card beside the main menu panel:
-    /// - When full `320x512` portrait info cards are installed in `menyooStuff/Cards/`
-    ///   (bundled 807 vehicle/weapon cards), renders the full portrait card preserving aspect ratio
-    ///   with zero per-frame pixel cloning, automatic left/right menu-side flip, and viewport/HUD clearance.
-    /// - Otherwise falls back seamlessly to `menyooStuff/Previews/*/*.png` (`320x180`).
-    fn draw_preview_card(
-        &mut self,
-        state: &MenyooState,
-        spec: &PreviewSpec,
-        menu_x: i32,
-        header_y: i32,
-        menu_w: i32,
-    ) {
-        let cfg = &state.cfg;
-        let Self { previews, canvas, .. } = self;
-        // 1. Check for full portrait info card in `menyooStuff/Cards/` first (`Vehicle` / `Weapon`).
-        if let Some(ResolvedPreview::PortraitCard {
-            width: src_w,
-            height: src_h,
-            pixels: card_px,
-        }) = previews.resolve_with_cards(&state.stuff_dir, spec)
-        {
-            let aspect = (src_w as f32) / (src_h.max(1) as f32);
-            let card_scale = if cfg.menu_scale.is_finite() {
-                cfg.menu_scale.clamp(0.80, 1.30)
-            } else {
-                1.0
-            };
-            let max_h = (((CARD_H as f32) * card_scale).round() as i32)
-                .clamp(256, CANVAS_H as i32 - 128);
-            let max_w = (((CARD_W as f32) * card_scale).round() as i32).clamp(200, 420);
-            let mut img_w = max_w;
-            let mut img_h = ((img_w as f32) / aspect).round() as i32;
-            if img_h > max_h {
-                img_h = max_h;
-                img_w = ((img_h as f32) * aspect).round().max(64.0) as i32;
-            }
-            let pad = if cfg.modern_ui { 6 } else { 4 };
-            let frame_w = img_w + pad * 2;
-            let frame_h = img_h + pad * 2;
-            let (cx, cy) = compute_preview_card_rect_for_width(
-                menu_x,
-                header_y,
-                menu_w,
-                frame_w,
-                frame_h,
-                cfg.show_instructional,
-                canvas.logical_w(),
-            );
-            if cfg.modern_ui {
-                let pal = derive_modern_palette(cfg);
-                let r = 12.0f32;
-                canvas.draw_soft_shadow(cx, cy, frame_w, frame_h, r, 0, 10, 18.0, 165);
-                canvas.fill_rounded_rect(cx, cy, frame_w, frame_h, r, pal.body_bg);
-                canvas.blit_argb_rounded_scaled(
-                    cx + pad,
-                    cy + pad,
-                    img_w,
-                    img_h,
-                    8.0,
-                    src_w,
-                    src_h,
-                    card_px,
-                );
-                canvas.stroke_rounded_rect(
-                    cx, cy, frame_w, frame_h, r, r, r, r, 1.5, pal.border,
-                );
-            } else {
-                canvas.fill_rect(cx - 3, cy - 3, frame_w + 6, frame_h + 6, Rgba::new(0, 0, 0, 175));
-                canvas.fill_rect(cx, cy, frame_w, frame_h, Rgba::new(10, 12, 18, 236));
-                canvas.fill_rect(cx, cy, frame_w, 3, cfg.titlebox);
-                canvas.fill_rect(cx, cy + frame_h - 2, frame_w, 2, cfg.accent);
-                canvas.blit_argb_rounded_scaled(
-                    cx + pad,
-                    cy + pad,
-                    img_w,
-                    img_h,
-                    0.0,
-                    src_w,
-                    src_h,
-                    card_px,
-                );
-            }
-            return;
-        }
-
-        // 2. Standard 320x180 landscape preview card (`menyooStuff/Previews/*/*.png`).
-        let card_w = PREVIEW_W as i32 + 20;
-        let card_h = 34 + PREVIEW_H as i32 + 54;
-        let (cx, cy) = compute_preview_card_rect_for_width(
-            menu_x,
-            header_y,
-            menu_w,
-            card_w,
-            if cfg.modern_ui { card_h + 6 } else { card_h },
-            cfg.show_instructional,
-            self.canvas.logical_w(),
-        );
-
-        if cfg.modern_ui {
-            let pal = derive_modern_palette(cfg);
-            let r = 12.0f32;
-            let card_h = card_h + 6;
-            self.canvas
-                .draw_soft_shadow(cx, cy, card_w, card_h, r, 0, 10, 16.0, 150);
-            self.canvas
-                .fill_rounded_rect(cx, cy, card_w, card_h, r, pal.body_bg);
-            // Subtle top-rounded tinted glass header band flush with the 12px card radius
-            let hdr_h = 34i32;
-            let hdr_top = mix_rgba(pal.body_bg, pal.head_top, 0.24, 240);
-            let hdr_bot = mix_rgba(pal.body_bg, pal.head_bot, 0.10, 238);
-            self.canvas.fill_rounded_gradient(
-                cx, cy, card_w, hdr_h, r, r, 0.0, 0.0, hdr_top, hdr_bot, true,
-            );
-            self.canvas.fill_rect(
-                cx + 2,
-                cy + hdr_h - 1,
-                card_w - 4,
-                1,
-                Rgba::new(255, 255, 255, 34),
-            );
-
-            // Header bar: kind label left + rounded category badge pill right
-            let hdr = spec.kind.header_label();
-            let (_, hh) = self.text.measure(hdr, MenuFont::Arial, 12, true);
-            self.text.draw(
-                &mut self.canvas,
-                hdr,
-                cx + 12,
-                cy + (hdr_h - hh) / 2,
-                MenuFont::Arial,
-                12,
-                true,
-                pal.break_text,
-                None,
-            );
-            if !spec.badge.is_empty() {
-                let badge_shown = fit_text_ellipsis(
-                    &mut self.text,
-                    &spec.badge,
-                    MenuFont::Arial,
-                    11,
-                    true,
-                    120,
-                );
-                let (bw, bh) = self.text.measure(&badge_shown, MenuFont::Arial, 11, true);
-                let pill_w = (bw + 14).min(134);
-                let pill_h = (bh + 6).max(18);
-                let px = cx + card_w - pill_w - 10;
-                let py = cy + (hdr_h - pill_h) / 2;
-                self.canvas.fill_rounded_rect(
-                    px,
-                    py,
-                    pill_w,
-                    pill_h,
-                    (pill_h as f32) * 0.5,
-                    Rgba::new(255, 255, 255, 22),
-                );
-                self.canvas.stroke_rounded_rect(
-                    px,
-                    py,
-                    pill_w,
-                    pill_h,
-                    (pill_h as f32) * 0.5,
-                    (pill_h as f32) * 0.5,
-                    (pill_h as f32) * 0.5,
-                    (pill_h as f32) * 0.5,
-                    1.0,
-                    Rgba::new(pal.border.r, pal.border.g, pal.border.b, 145),
-                );
-                self.text.draw(
-                    &mut self.canvas,
-                    &badge_shown,
-                    px + 7,
-                    py + (pill_h - bh) / 2,
-                    MenuFont::Arial,
-                    11,
-                    true,
-                    Rgba::new(245, 250, 255, 250),
-                    None,
-                );
-            }
-
-            // Rounded 320x180 PNG artwork frame
-            let ix = cx + 10;
-            let iy = cy + 42;
-            if let Some(px) = self.previews.resolve(&state.stuff_dir, spec) {
-                self.canvas
-                    .blit_argb_rounded(ix, iy, PREVIEW_W, PREVIEW_H, 8.0, px);
-            } else {
-                self.canvas.fill_rounded_gradient(
-                    ix,
-                    iy,
-                    PREVIEW_W as i32,
-                    PREVIEW_H as i32,
-                    8.0,
-                    8.0,
-                    8.0,
-                    8.0,
-                    Rgba::new(26, 34, 52, 255),
-                    Rgba::new(14, 19, 32, 255),
-                    true,
-                );
-            }
-            self.canvas.stroke_rounded_rect(
-                ix,
-                iy,
-                PREVIEW_W as i32,
-                PREVIEW_H as i32,
-                8.0,
-                8.0,
-                8.0,
-                8.0,
-                1.0,
-                Rgba::new(255, 255, 255, 45),
-            );
-
-            // Bottom caption strip: clean modern typography
-            let max_text_w = card_w - 24;
-            let title = fit_text_ellipsis(
-                &mut self.text,
-                &spec.title,
-                MenuFont::Arial,
-                18,
-                true,
-                max_text_w,
-            );
-            self.text.draw(
-                &mut self.canvas,
-                &title,
-                cx + 12,
-                iy + PREVIEW_H as i32 + 6,
-                MenuFont::Arial,
-                18,
-                true,
-                Rgba::new(248, 250, 252, 255),
-                None,
-            );
-            let sub = fit_text_ellipsis(
-                &mut self.text,
-                &spec.subtitle,
-                MenuFont::Arial,
-                13,
-                false,
-                max_text_w,
-            );
-            self.text.draw(
-                &mut self.canvas,
-                &sub,
-                cx + 12,
-                iy + PREVIEW_H as i32 + 28,
-                MenuFont::Arial,
-                13,
-                false,
-                pal.break_text,
-                None,
-            );
-
-            // Outer glowing theme border
-            self.canvas.stroke_rounded_rect(
-                cx, cy, card_w, card_h, r, r, r, r, 1.5, pal.border,
-            );
-            return;
-        }
-
-        // Outer soft shadow & translucent dark glass frame
-        self.canvas
-            .fill_rect(cx - 3, cy - 3, card_w + 6, card_h + 6, Rgba::new(0, 0, 0, 165));
-        self.canvas
-            .fill_rect(cx, cy, card_w, card_h, Rgba::new(10, 12, 18, 228));
-        self.canvas.fill_rect(cx, cy, card_w, 3, cfg.titlebox);
-        self.canvas
-            .fill_rect(cx, cy + card_h - 2, card_w, 2, cfg.accent);
-
-        // Header bar: kind label left + category badge pill right
-        let hdr = spec.kind.header_label();
-        self.text.draw(
-            &mut self.canvas,
-            hdr,
-            cx + 11,
-            cy + 10,
-            MenuFont::Caps,
-            13,
-            true,
-            Rgba::new(210, 224, 240, 240),
-            None,
-        );
-        if !spec.badge.is_empty() {
-            let badge_shown = fit_text_ellipsis(
-                &mut self.text,
-                &spec.badge,
-                MenuFont::Caps,
-                12,
-                true,
-                116,
-            );
-            let (bw, _) = self.text.measure(&badge_shown, MenuFont::Caps, 12, true);
-            let pill_w = (bw + 14).min(130);
-            let px = cx + card_w - pill_w - 10;
-            self.canvas
-                .fill_rect(px, cy + 7, pill_w, 20, Rgba::new(255, 255, 255, 22));
-            self.canvas.fill_rect(px, cy + 25, pill_w, 2, cfg.accent);
-            self.text.draw(
-                &mut self.canvas,
-                &badge_shown,
-                px + 7,
-                cy + 10,
-                MenuFont::Caps,
-                12,
-                true,
-                Rgba::new(245, 250, 255, 250),
-                None,
-            );
-        }
-
-        // 320x180 PNG artwork frame
-        let ix = cx + 10;
-        let iy = cy + 34;
-        self.canvas.fill_rect(
-            ix - 1,
-            iy - 1,
-            PREVIEW_W as i32 + 2,
-            PREVIEW_H as i32 + 2,
-            Rgba::new(255, 255, 255, 42),
-        );
-        if let Some(px) = self.previews.resolve(&state.stuff_dir, spec) {
-            self.canvas
-                .blit_argb_opaque(ix, iy, PREVIEW_W, PREVIEW_H, px);
-        } else {
-            self.canvas.fill_gradient_nav(
-                ix,
-                iy,
-                PREVIEW_W as i32,
-                PREVIEW_H as i32,
-                Rgba::new(24, 30, 44, 255),
-                true,
-            );
-        }
-
-        // Bottom caption strip: title + subtitle
-        let max_text_w = card_w - 22;
-        let title = fit_text_ellipsis(
-            &mut self.text,
-            &spec.title,
-            MenuFont::Impact,
-            20,
-            true,
-            max_text_w,
-        );
-        self.text.draw(
-            &mut self.canvas,
-            &title,
-            cx + 11,
-            iy + PREVIEW_H as i32 + 7,
-            MenuFont::Impact,
-            20,
-            true,
-            Rgba::new(255, 255, 255, 255),
-            Some((Rgba::new(0, 0, 0, 180), 1)),
-        );
-        let sub = fit_text_ellipsis(
-            &mut self.text,
-            &spec.subtitle,
-            MenuFont::Arial,
-            14,
-            false,
-            max_text_w,
-        );
-        self.text.draw(
-            &mut self.canvas,
-            &sub,
-            cx + 11,
-            iy + PREVIEW_H as i32 + 31,
-            MenuFont::Arial,
-            14,
-            false,
-            Rgba::new(178, 224, 245, 235),
-            None,
-        );
-    }
-
-    /// Classic GTA V `THEFEED` bottom-left feed notifications (`Game::Print::PrintBottomLeft`).
-    fn draw_toasts(&mut self, state: &MenyooState, now: Instant) -> Option<i32> {
-        let card_w = 348i32;
-        // Keep toasts clear of the menu panel/footer while Menyoo is open; classic bottom-left when closed.
-        let cw = self.canvas.logical_w() as i32;
-        let (base_x, mut cur_y) = if state.is_open {
-            (cw - card_w - 34, CANVAS_H as i32 - 86)
-        } else {
-            (34i32, CANVAS_H as i32 - 224)
-        };
-        let mut drew_bottom_left = false;
-
-        for toast in state.toasts.iter().rev() {
-            let alpha = toast.alpha(now);
-            if alpha <= 0.01 {
-                continue;
-            }
-            let a_bg = (182.0 * alpha) as u8;
-            let a_fg = (255.0 * alpha) as u8;
-
-            let text_pad_x = if state.cfg.modern_ui { 18 } else { 11 };
-            let tr_sender = crate::i18n::tr(&toast.sender);
-            let tr_subtitle = crate::i18n::tr(&toast.subtitle);
-            let tr_body = crate::i18n::tr(&toast.body);
-            let lines = wrap_text(
-                &mut self.text,
-                &tr_body,
-                MenuFont::Arial,
-                16,
-                card_w - text_pad_x - 12,
-            );
-            let has_header = !tr_sender.is_empty();
-            let card_h = if has_header {
-                34 + (lines.len() as i32) * 19
-            } else {
-                16 + (lines.len() as i32) * 19
-            };
-            let top_y = cur_y - card_h;
-
-            if state.cfg.modern_ui {
-                let pal = derive_modern_palette(&state.cfg);
-                let glass = Rgba::new(
-                    pal.body_bg.r,
-                    pal.body_bg.g,
-                    pal.body_bg.b,
-                    (f32::from(pal.body_bg.a) * alpha) as u8,
-                );
-                let accent_bar = Rgba::new(
-                    pal.border.r,
-                    pal.border.g,
-                    pal.border.b,
-                    (235.0 * alpha) as u8,
-                );
-                let rim = Rgba::new(
-                    pal.border.r,
-                    pal.border.g,
-                    pal.border.b,
-                    (130.0 * alpha) as u8,
-                );
-                self.canvas.draw_soft_shadow(
-                    base_x,
-                    top_y,
-                    card_w,
-                    card_h,
-                    10.0,
-                    0,
-                    6,
-                    12.0,
-                    (125.0 * alpha) as u8,
-                );
-                self.canvas
-                    .fill_rounded_rect(base_x, top_y, card_w, card_h, 10.0, glass);
-                self.canvas.fill_rounded_rect(
-                    base_x + 8,
-                    top_y + 8,
-                    3,
-                    card_h - 16,
-                    1.5,
-                    accent_bar,
-                );
-                self.canvas.stroke_rounded_rect(
-                    base_x, top_y, card_w, card_h, 10.0, 10.0, 10.0, 10.0, 1.2, rim,
-                );
-            } else {
-                // Authentic GTA V THEFEED dark translucent charcoal card (zero neon sidebars!)
-                self.canvas
-                    .fill_rect(base_x, top_y, card_w, card_h, Rgba::new(0, 0, 0, a_bg));
-                self.canvas.fill_rect(
-                    base_x,
-                    top_y,
-                    card_w,
-                    1,
-                    Rgba::new(255, 255, 255, (32.0 * alpha) as u8),
-                );
-            }
-
-            let body_y = if has_header {
-                let hdr = compute_toast_header_layout(
-                    &mut self.text,
-                    base_x,
-                    card_w,
-                    text_pad_x,
-                    &tr_sender,
-                    &tr_subtitle,
-                );
-                if !hdr.sender_text.is_empty() {
-                    self.text.draw(
-                        &mut self.canvas,
-                        &hdr.sender_text,
-                        hdr.sender_x,
-                        top_y + 7,
-                        MenuFont::Arial,
-                        16,
-                        true,
-                        Rgba::new(255, 255, 255, a_fg),
-                        None,
-                    );
-                }
-                if let Some((sub_text, sub_x)) = hdr.subtitle {
-                    self.text.draw(
-                        &mut self.canvas,
-                        &sub_text,
-                        sub_x,
-                        top_y + 8,
-                        MenuFont::Arial,
-                        14,
-                        false,
-                        Rgba::new(93, 182, 229, a_fg),
-                        None,
-                    );
-                }
-                top_y + 28
-            } else {
-                top_y + 8
-            };
-
-            for (li, line) in lines.iter().enumerate() {
-                self.text.draw(
-                    &mut self.canvas,
-                    line,
-                    base_x + text_pad_x,
-                    body_y + (li as i32) * 19,
-                    MenuFont::Arial,
-                    16,
-                    false,
-                    Rgba::new(236, 236, 236, a_fg),
-                    None,
-                );
-            }
-            if !state.is_open {
-                drew_bottom_left = true;
-            }
-            cur_y = top_y - 8;
-        }
-        drew_bottom_left.then_some(cur_y)
-    }
-
     /// Authentic GTA V bottom-right `instructional_buttons` bar (`Menu::set_opened_IB` & `draw_IB`),
     /// automatically rendering PlayStation (PS5 DualSense) analytical vector glyphs or Xbox / KB+M badges.
     fn draw_instructional_buttons(&mut self, state: &MenyooState, items: &[MenuItem]) {
@@ -7368,7 +5363,16 @@ impl MenyooRenderer {
                 .is_some_and(|i| i.fav_idx.is_some());
         let pin_state = state.current_item_pin_state(items);
 
-        let pairs: Vec<(&str, PromptBadge<'_>)> = if fav_grabbing {
+        let pairs: Vec<(&str, PromptBadge<'_>)> = if state.text_prompt.is_some() {
+            let cancel = if !state.using_controller {
+                PromptBadge::Pill("ESC")
+            } else if use_ps {
+                PromptBadge::Ps(PsGlyph::Circle)
+            } else {
+                PromptBadge::Xbox("B", Rgba::new(224, 50, 50, 255))
+            };
+            vec![("Cancel", cancel), ("Confirm", PromptBadge::Pill("ENTER"))]
+        } else if fav_grabbing {
             if state.using_controller {
                 if use_ps {
                     vec![
@@ -7492,50 +5496,27 @@ impl MenyooRenderer {
         let mut total_w = 18i32;
         for (lbl, badge) in &pairs {
             let tr_lbl = crate::i18n::tr(lbl);
-            let (lw, _) = self.text.measure(&tr_lbl, MenuFont::Arial, 16, false);
+            let (lw, _) = self.text.measure(&tr_lbl, MenuFont::HudText, 16, false);
             let kw = match badge {
                 PromptBadge::Xbox(_, _) | PromptBadge::Ps(_) => 24,
-                PromptBadge::Pill(key) => self.text.measure(key, MenuFont::Caps, 13, true).0 + 14,
+                PromptBadge::Pill(key) => self.text.measure(key, MenuFont::PlayerName, 13, true).0 + 14,
             };
             total_w += lw + kw + 22;
         }
 
-        // Offset cleanly left of native bottom-right game prompts!
-        let bar_x = (self.canvas.logical_w() as i32 - total_w - 220).max(24);
-        if state.cfg.modern_ui {
-            let pal = derive_modern_palette(&state.cfg);
-            self.canvas
-                .draw_soft_shadow(bar_x, bar_y, total_w, bar_h, 10.0, 0, 5, 10.0, 110);
-            self.canvas
-                .fill_rounded_rect(bar_x, bar_y, total_w, bar_h, 10.0, pal.body_bg);
-            self.canvas.stroke_rounded_rect(
-                bar_x,
-                bar_y,
-                total_w,
-                bar_h,
-                10.0,
-                10.0,
-                10.0,
-                10.0,
-                1.2,
-                Rgba::new(pal.border.r, pal.border.g, pal.border.b, 135),
-            );
-        } else {
-            // Exact `Menu.cpp` line 829: `RGBA(0, 0, 0, 80)` subtle dark strip!
-            self.canvas
-                .fill_rect(bar_x, bar_y, total_w, bar_h, Rgba::new(0, 0, 0, 108));
-        }
+        let bar_x = (self.canvas.logical_w() as i32 - total_w - 32).max(16);
+        self.canvas.fill_rounded_rect(bar_x,bar_y,total_w,bar_h,17.,Rgba::new(4,4,6,218));
 
         let mut cx = bar_x + 12;
         for (lbl, badge) in pairs {
             let tr_lbl = crate::i18n::tr(lbl);
-            let (lw, lh) = self.text.measure(&tr_lbl, MenuFont::Arial, 16, false);
+            let (lw, lh) = self.text.measure(&tr_lbl, MenuFont::HudText, 16, false);
             self.text.draw(
                 &mut self.canvas,
                 &tr_lbl,
                 cx,
                 bar_y + (bar_h - lh) / 2,
-                MenuFont::Arial,
+                MenuFont::HudText,
                 16,
                 false,
                 Rgba::new(242, 242, 242, 245),
@@ -7547,13 +5528,13 @@ impl MenyooRenderer {
                 PromptBadge::Xbox(key, col) => {
                     self.canvas
                         .fill_circle((cx + 11) as f32, (bar_y + bar_h / 2) as f32, 11.0, col);
-                    let (kw, kh) = self.text.measure(key, MenuFont::Arial, 14, true);
+                    let (kw, kh) = self.text.measure(key, MenuFont::HudText, 14, true);
                     self.text.draw(
                         &mut self.canvas,
                         key,
                         cx + 11 - kw / 2,
                         bar_y + (bar_h - kh) / 2,
-                        MenuFont::Arial,
+                        MenuFont::HudText,
                         14,
                         true,
                         Rgba::new(10, 10, 14, 255),
@@ -7567,32 +5548,15 @@ impl MenyooRenderer {
                     cx += 34;
                 }
                 PromptBadge::Pill(key) => {
-                    let (kw, kh) = self.text.measure(key, MenuFont::Caps, 13, true);
+                    let (kw, kh) = self.text.measure(key, MenuFont::PlayerName, 13, true);
                     let bw = kw + 12;
-                    if state.cfg.modern_ui {
-                        self.canvas.fill_rounded_rect(
-                            cx,
-                            bar_y + 6,
-                            bw,
-                            bar_h - 12,
-                            5.0,
-                            Rgba::new(241, 245, 249, 240),
-                        );
-                    } else {
-                        self.canvas.fill_rect(
-                            cx,
-                            bar_y + 6,
-                            bw,
-                            bar_h - 12,
-                            Rgba::new(242, 242, 242, 235),
-                        );
-                    }
+                    self.canvas.fill_rounded_rect(cx,bar_y+6,bw,bar_h-12,6.,Rgba::new(235,240,246,250));
                     self.text.draw(
                         &mut self.canvas,
                         key,
                         cx + 6,
                         bar_y + (bar_h - kh) / 2,
-                        MenuFont::Caps,
+                        MenuFont::PlayerName,
                         13,
                         true,
                         Rgba::new(10, 10, 14, 255),
@@ -7833,7 +5797,7 @@ impl MenyooRenderer {
             y += h + 16;
         }
 
-        // Classic Menyoo Circular Analogue Watch Face
+        // Classic Spofy Circular Analogue Watch Face
         if state.cfg.display_analogue_clock {
             let secs = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -7879,7 +5843,7 @@ impl MenyooRenderer {
         }
     }
 
-    /// Classic Menyoo Bottom-Right Digital Speedometer (MPH / KPH + Gear Pill + Cyan->Magenta Bar).
+    /// Classic Spofy Bottom-Right Digital Speedometer (MPH / KPH + Gear Pill + Cyan->Magenta Bar).
     fn draw_speedometer(&mut self, state: &MenyooState) {
         let live_gear = super::hook::live_vehicle_gear();
         self.draw_speedometer_with_gear(state, live_gear);
@@ -9667,244 +7631,6 @@ impl MenyooRenderer {
         );
     }
 
-    /// Centered GTA Keyboard Input / Search Modal (`TextPrompt`).
-    fn draw_text_prompt(
-        &mut self,
-        prompt: &super::menu::TextPrompt,
-        cfg: &super::config::MenyooConfig,
-        stuff_dir: &Path,
-        phase: f32,
-    ) {
-        let cw = self.canvas.logical_w() as i32;
-        let mw = 640i32;
-        let mh = 178i32;
-        let mx = (cw - mw) / 2;
-        let my = (CANVAS_H as i32 - mh) / 2;
-
-        if cfg.modern_ui {
-            let pal = derive_modern_palette(cfg);
-            let r = 14.0f32;
-            let bar_h = 46i32;
-            self.canvas.fill_rect(
-                0,
-                0,
-                cw,
-                CANVAS_H as i32,
-                Rgba::new(2, 5, 12, 135),
-            );
-            self.canvas
-                .draw_soft_shadow(mx, my, mw, mh, r, 0, 14, 24.0, 190);
-            self.canvas
-                .fill_rounded_rect(mx, my, mw, mh, r, pal.body_bg);
-            self.canvas.fill_rounded_gradient(
-                mx,
-                my,
-                mw,
-                bar_h,
-                r,
-                r,
-                0.0,
-                0.0,
-                pal.head_top,
-                pal.head_bot,
-                true,
-            );
-            self.canvas.fill_rect(
-                mx + 2,
-                my + bar_h - 1,
-                mw - 4,
-                1,
-                Rgba::new(255, 255, 255, 52),
-            );
-
-            let is_search = matches!(
-                prompt.kind,
-                TextPromptKind::VehicleSearch
-                    | TextPromptKind::WeaponSearch
-                    | TextPromptKind::PropSearch
-                    | TextPromptKind::PedSearch
-                    | TextPromptKind::OutfitSearch
-                    | TextPromptKind::SkinSearch
-                    | TextPromptKind::AnimalSearch
-                    | TextPromptKind::WardrobeItemSearch
-                    | TextPromptKind::AnimSearch
-                    | TextPromptKind::LiveStatSearch
-                    | TextPromptKind::MissionSearch
-                    | TextPromptKind::TattooSearch
-                    | TextPromptKind::InventorySearch
-                    | TextPromptKind::GlobalMenuSearch
-            );
-            let title_x = if is_search {
-                let phys_icon_sz = ((ICON_SZ as f32) * self.canvas.dpi_scale).round() as usize;
-                let mask = self.icons.resolve(stuff_dir, MenuIcon::Search, phys_icon_sz);
-                self.canvas
-                    .blit_alpha_mask(mx + 26, my + bar_h / 2, phys_icon_sz, mask, pal.foot_text);
-                mx + 44
-            } else {
-                mx + 18
-            };
-            let title_tr = crate::i18n::tr(&prompt.title);
-            let title_fit = fit_text_ellipsis(
-                &mut self.text,
-                &title_tr,
-                MenuFont::Arial,
-                17,
-                true,
-                mx + mw - 18 - title_x,
-            );
-            let (_, th) = self.text.measure(&title_fit, MenuFont::Arial, 17, true);
-            self.text.draw(
-                &mut self.canvas,
-                &title_fit,
-                title_x,
-                my + (bar_h - th) / 2,
-                MenuFont::Arial,
-                17,
-                true,
-                pal.foot_text,
-                None,
-            );
-
-            // Recessed rounded input well with theme accent focus ring
-            let ix = mx + 18;
-            let iy = my + 60;
-            let iw = mw - 36;
-            let ih = 44;
-            self.canvas
-                .fill_rounded_rect(ix, iy, iw, ih, 8.0, Rgba::new(4, 7, 14, 248));
-            self.canvas.stroke_rounded_rect(
-                ix, iy, iw, ih, 8.0, 8.0, 8.0, 8.0, 1.5, pal.border,
-            );
-
-            let blink = ((phase * 2.5) as u32) % 2 == 0;
-            let shown = if blink {
-                format!("{}|", prompt.buffer)
-            } else {
-                prompt.buffer.clone()
-            };
-            let (_, vh) = self.text.measure(&shown, MenuFont::Arial, 21, true);
-            self.text.draw(
-                &mut self.canvas,
-                &shown,
-                ix + 14,
-                iy + (ih - vh) / 2,
-                MenuFont::Arial,
-                21,
-                true,
-                Rgba::new(248, 250, 252, 255),
-                None,
-            );
-
-            let hint_tr = crate::i18n::tr(&prompt.hint);
-            let hint_fit =
-                fit_text_ellipsis(&mut self.text, &hint_tr, MenuFont::Arial, 15, false, mw - 36);
-            self.text.draw(
-                &mut self.canvas,
-                &hint_fit,
-                mx + 18,
-                my + 114,
-                MenuFont::Arial,
-                15,
-                false,
-                Rgba::new(196, 208, 224, 235),
-                None,
-            );
-            let foot_tr = crate::i18n::tr("ENTER = Confirm   •   BKSP = Delete   •   ESC = Cancel");
-            let foot_fit =
-                fit_text_ellipsis(&mut self.text, &foot_tr, MenuFont::Arial, 13, true, mw - 36);
-            self.text.draw(
-                &mut self.canvas,
-                &foot_fit,
-                mx + 18,
-                my + 144,
-                MenuFont::Arial,
-                13,
-                true,
-                pal.break_text,
-                None,
-            );
-
-            self.canvas
-                .stroke_rounded_rect(mx, my, mw, mh, r, r, r, r, 1.5, pal.border);
-            return;
-        }
-
-        // Soft fullscreen scrim so modal pops clearly
-        self.canvas.fill_rect(0, 0, cw, CANVAS_H as i32, Rgba::new(0, 0, 0, 110));
-        self.canvas.fill_rect(mx - 4, my - 4, mw + 8, mh + 8, Rgba::new(0, 0, 0, 200));
-        self.canvas.fill_rect(mx, my, mw, mh, Rgba::new(12, 14, 22, 246));
-        self.canvas.fill_gradient_nav(mx, my, mw, 42, cfg.titlebox, cfg.gradients);
-        self.canvas.fill_rect(mx, my, mw, 3, cfg.accent);
-
-        let title_tr = crate::i18n::tr(&prompt.title);
-        let title_fit =
-            fit_text_ellipsis(&mut self.text, &title_tr, MenuFont::Caps, 20, true, mw - 32);
-        self.text.draw(
-            &mut self.canvas,
-            &title_fit,
-            mx + 16,
-            my + 10,
-            MenuFont::Caps,
-            20,
-            true,
-            cfg.titletext,
-            Some((Rgba::new(0, 0, 0, 200), 1)),
-        );
-
-        // Input box
-        let ix = mx + 16;
-        let iy = my + 58;
-        let iw = mw - 32;
-        let ih = 44;
-        self.canvas.fill_rect(ix, iy, iw, ih, Rgba::new(6, 8, 14, 255));
-        self.canvas.fill_rect(ix, iy + ih - 2, iw, 2, cfg.accent);
-
-        let blink = ((phase * 2.5) as u32) % 2 == 0;
-        let shown = if blink {
-            format!("{}|", prompt.buffer)
-        } else {
-            prompt.buffer.clone()
-        };
-        self.text.draw(
-            &mut self.canvas,
-            &shown,
-            ix + 12,
-            iy + 10,
-            MenuFont::Arial,
-            22,
-            true,
-            Rgba::new(255, 255, 255, 255),
-            None,
-        );
-
-        let hint_tr = crate::i18n::tr(&prompt.hint);
-        let hint_fit =
-            fit_text_ellipsis(&mut self.text, &hint_tr, MenuFont::Arial, 15, false, mw - 32);
-        self.text.draw(
-            &mut self.canvas,
-            &hint_fit,
-            mx + 16,
-            my + 112,
-            MenuFont::Arial,
-            15,
-            false,
-            Rgba::new(185, 198, 215, 235),
-            None,
-        );
-        let foot_tr = crate::i18n::tr("ENTER = Confirm    |    BKSP = Delete    |    ESC = Cancel");
-        self.text.draw(
-            &mut self.canvas,
-            &foot_tr,
-            mx + 16,
-            my + 140,
-            MenuFont::Caps,
-            13,
-            true,
-            cfg.accent,
-            None,
-        );
-    }
-
     fn draw_crosshair(&mut self, style: usize, accent: Rgba) {
         let cx = (self.canvas.logical_w() as f32) * 0.5;
         let cy = (CANVAS_H / 2) as f32;
@@ -9942,131 +7668,6 @@ impl MenyooRenderer {
         }
     }
 
-    /// Authentic GTA shop-banner artwork rendered ONLY on Menyoo's shop submenus
-    /// (`shopui_title_gunclub`, `shopui_title_carmod`, `shopui_title_carmod2`, `Menu.cpp` lines 389-401).
-    fn draw_category_banner_art(&mut self, x: i32, y: i32, w: i32, h: i32, kind: u8) {
-        match kind {
-            1 => {
-                // `shopui_title_gunclub`: AMMU-NATION classic red/navy patriotic banner!
-                self.canvas.fill_rect(x, y, w, h, Rgba::new(18, 28, 54, 250));
-                self.canvas.fill_rect(x, y, w, 12, Rgba::new(186, 22, 32, 255));
-                self.canvas.fill_rect(x, y + h - 12, w, 12, Rgba::new(186, 22, 32, 255));
-                self.canvas.fill_rect(x, y + 12, w, 3, Rgba::new(245, 245, 245, 245));
-                self.canvas.fill_rect(x, y + h - 15, w, 3, Rgba::new(245, 245, 245, 245));
-                // Subtle diagonal star-bar sheen
-                for s in 0..5 {
-                    let sx = x + 16 + s * 22;
-                    self.canvas.fill_circle(sx as f32, (y + 6) as f32, 2.6, Rgba::new(255, 245, 220, 220));
-                    self.canvas.fill_circle((x + w - 16 - s * 22) as f32, (y + 6) as f32, 2.6, Rgba::new(255, 245, 220, 220));
-                }
-                let lbl = "AMMU-NATION";
-                let (tw, th) = self.text.measure(lbl, MenuFont::Pricedown, 42, true);
-                self.text.draw(
-                    &mut self.canvas,
-                    lbl,
-                    x + (w - tw) / 2,
-                    y + (h - th) / 2 - 2,
-                    MenuFont::Pricedown,
-                    42,
-                    true,
-                    Rgba::new(255, 255, 255, 255),
-                    Some((Rgba::new(140, 12, 18, 255), 2)),
-                );
-                let sub = crate::i18n::tr("TACTICAL ARMORY & LOADOUTS");
-                let (sw, _) = self.text.measure(&sub, MenuFont::Caps, 11, true);
-                self.text.draw(
-                    &mut self.canvas,
-                    &sub,
-                    x + (w - sw) / 2,
-                    y + h - 27,
-                    MenuFont::Caps,
-                    11,
-                    true,
-                    Rgba::new(235, 220, 180, 235),
-                    None,
-                );
-            }
-            2 => {
-                // `shopui_title_carmod`: Los Santos / Menyoo Customs metallic chrome garage emblem!
-                self.canvas.fill_gradient_nav(x, y, w, h, Rgba::new(28, 30, 38, 252), true);
-                for i in 0..3 {
-                    let col = match i {
-                        0 => Rgba::new(212, 32, 54, 220),
-                        1 => Rgba::new(242, 198, 64, 220),
-                        _ => Rgba::new(0, 218, 240, 210),
-                    };
-                    self.canvas.draw_line(
-                        (x + 16 + i * 11) as f32,
-                        (y + h) as f32,
-                        (x + 48 + i * 11) as f32,
-                        y as f32,
-                        6.0,
-                        col,
-                    );
-                }
-                let lbl = "MENYOO CUSTOMS";
-                let (tw, th) = self.text.measure(lbl, MenuFont::Pricedown, 40, true);
-                self.text.draw(
-                    &mut self.canvas,
-                    lbl,
-                    x + (w - tw) / 2 + 12,
-                    y + (h - th) / 2 - 4,
-                    MenuFont::Pricedown,
-                    40,
-                    true,
-                    Rgba::new(245, 248, 255, 255),
-                    Some((Rgba::new(0, 0, 0, 240), 2)),
-                );
-                let sub = "MENYOO MOTORSPORTS  •  CUSTOMS";
-                let (sw, _) = self.text.measure(sub, MenuFont::Caps, 11, true);
-                self.text.draw(
-                    &mut self.canvas,
-                    sub,
-                    x + (w - sw) / 2 + 12,
-                    y + h - 22,
-                    MenuFont::Caps,
-                    11,
-                    true,
-                    Rgba::new(210, 220, 235, 220),
-                    None,
-                );
-            }
-            _ => {
-                // `shopui_title_carmod2`: Exotic Garage / Spawner dark steel banner!
-                self.canvas.fill_gradient_nav(x, y, w, h, Rgba::new(16, 22, 34, 252), true);
-                for gx in (x..x + w).step_by(24) {
-                    self.canvas.fill_rect(gx, y, 1, h, Rgba::new(255, 255, 255, 16));
-                }
-                self.canvas.fill_rect(x, y + h - 4, w, 4, Rgba::new(0, 225, 245, 220));
-                let lbl = "GTA GARAGE";
-                let (tw, th) = self.text.measure(lbl, MenuFont::Pricedown, 38, true);
-                self.text.draw(
-                    &mut self.canvas,
-                    lbl,
-                    x + (w - tw) / 2,
-                    y + (h - th) / 2 - 4,
-                    MenuFont::Pricedown,
-                    38,
-                    true,
-                    Rgba::new(255, 255, 255, 255),
-                    Some((Rgba::new(0, 0, 0, 240), 2)),
-                );
-                let sub = "DELIVERED FASTER THAN GTA PC";
-                let (sw, _) = self.text.measure(sub, MenuFont::Caps, 11, true);
-                self.text.draw(
-                    &mut self.canvas,
-                    sub,
-                    x + (w - sw) / 2,
-                    y + h - 22,
-                    MenuFont::Caps,
-                    11,
-                    true,
-                    Rgba::new(135, 235, 255, 230),
-                    None,
-                );
-            }
-        }
-    }
 }
 
 /// Base share of `menu_w` a right-hand Tag/Slider control may occupy on long labels (`42%`).
@@ -10105,6 +7706,8 @@ fn compute_row_text_x(span_left: i32, span_right: i32, text_w: i32, centered: bo
     }
 }
 
+#[cfg(test)]
+#[allow(dead_code)]
 struct ModernFooterLayout {
     badge_text: String,
     badge_x: i32,
@@ -10124,6 +7727,7 @@ struct ModernFooterLayout {
 /// and the right-aligned `<cur> / <total>` counter.
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 fn compute_modern_footer_layout(
     text_rast: &mut TextRasterizer,
     menu_x: i32,
@@ -10206,6 +7810,7 @@ fn compute_modern_footer_layout(
     }
 }
 
+#[cfg(test)]
 struct ToastHeaderLayout {
     sender_text: String,
     sender_x: i32,
@@ -10213,6 +7818,7 @@ struct ToastHeaderLayout {
 }
 
 /// Clamps toast `sender` and `subtitle` strictly inside the `card_w` horizontal bounds.
+#[cfg(test)]
 fn compute_toast_header_layout(
     text_rast: &mut TextRasterizer,
     base_x: i32,
@@ -10325,6 +7931,8 @@ fn fit_text_preserving_bracket_suffix(
 
 /// Computed horizontal placement and fitted text for a Modern or Classic header title.
 #[derive(Clone, Debug)]
+#[cfg(test)]
+#[allow(dead_code)]
 struct HeaderTitleLayout {
     tx: i32,
     #[cfg_attr(not(test), allow(dead_code))]
@@ -10367,6 +7975,10 @@ pub struct MenuMetrics {
 }
 
 impl MenuMetrics {
+    pub(crate) fn slider_width(&self) -> i32 {
+        self.menu_w * 31 / 100
+    }
+
     #[inline]
     pub const fn search_button_rect(&self) -> (i32, i32, i32, i32) {
         (
@@ -10459,8 +8071,25 @@ pub fn menu_panel_metrics_for_width(
     };
     let cw = (canvas_w.clamp(CANVAS_W, MAX_LOGICAL_CANVAS_W)) as i32;
     let vis_rows = visible_rows.min(MENU_MAXOP) as i32;
-    let menu_w = s(384, 288, 560);
-    let row_h = s(38, 28, 54);
+    let menu_w = s(452, 339, 633);
+    // Ease growth beyond 100% so 14 rows still fit alongside descriptions at 140%.
+    let growth = (raw_scale - 1.).max(0.);
+    let row_h = if cfg.modern_ui {
+        s(44, 33, 44) + (growth * 15.).round() as i32
+    } else {
+        s(38, 28, 38) + (growth * 25.).round() as i32
+    };
+    // Reserve room for two lines and the bottom keyboard/controller guide.
+    // Mouse hit testing uses these same bounds, including on ultrawide displays.
+    let reserve = if cfg.show_description_bar { 26 + 2 * (s(15, 11, 21) + 5) } else { 0 };
+    let floor = if cfg.show_instructional { 1008 } else { 1064 };
+    let limit = floor - reserve;
+    let chrome = if cfg.modern_ui {
+        s(106, 80, 146) + 2 * s(4, 3, 6) + s(38, 28, 54)
+    } else {
+        s(90, 66, 128) + s(22, 16, 32) + s(37, 28, 52)
+    };
+    let row_h = row_h.min((limit - 12 - chrome) / MENU_MAXOP as i32);
     let list_h = vis_rows * row_h;
     let menu_x = if cw == CANVAS_W as i32 {
         (((0.06 + cfg.menu_pos_x) * CANVAS_W as f32).round() as i32)
@@ -10483,11 +8112,11 @@ pub fn menu_panel_metrics_for_width(
     let search_btn_right_inset = s(46, 36, 66);
 
     if cfg.modern_ui {
-        let pad_v = s(8, 5, 12);
-        let banner_h = s(84, 62, 120);
+        let pad_v = s(4, 3, 6);
+        let banner_h = s(106, 80, 146);
         let footer_h = s(38, 28, 54);
         let min_list_y = banner_h + pad_v + 12;
-        let max_list_y = (CANVAS_H as i32 - list_h - pad_v - footer_h - 16).max(min_list_y);
+        let max_list_y = (limit - list_h - pad_v - footer_h).max(min_list_y);
         let list_y = (((0.159 + cfg.menu_pos_y) * CANVAS_H as f32).round() as i32)
             .clamp(min_list_y, max_list_y);
         let body_y = list_y - pad_v;
@@ -10513,7 +8142,7 @@ pub fn menu_panel_metrics_for_width(
             card_h,
             search_btn_size,
             search_btn_right_inset,
-            font_opt_arial_px: s(17, 13, 24),
+            font_opt_arial_px: s(18, 14, 25),
             font_opt_other_px: s(19, 14, 26),
             font_val_px: s(15, 11, 21),
             font_tag_px: s(14, 11, 20),
@@ -10526,7 +8155,7 @@ pub fn menu_panel_metrics_for_width(
         let lower_stripe_h = s(22, 16, 32);
         let footer_h = s(37, 28, 52);
         let min_list_y = banner_h + lower_stripe_h + 12;
-        let max_list_y = (CANVAS_H as i32 - list_h - footer_h - 16).max(min_list_y);
+        let max_list_y = (limit - list_h - footer_h).max(min_list_y);
         let list_y = (((0.159 + cfg.menu_pos_y) * CANVAS_H as f32).round() as i32)
             .clamp(min_list_y, max_list_y);
         let header_y = if has_shop_banner {
@@ -10582,6 +8211,7 @@ pub fn menu_panel_metrics(cfg: &crate::config::MenyooConfig, visible_rows: usize
 /// Computes balanced, non-overlapping header title size, ellipsis fit, and `x` anchor so
 /// medium and long titles in any language stay cleanly clear of the top-right Search Button.
 #[allow(dead_code)]
+#[cfg(test)]
 fn layout_header_title(
     text_rast: &mut TextRasterizer,
     title: &str,
@@ -10606,6 +8236,7 @@ fn layout_header_title(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 fn layout_header_title_scaled(
     text_rast: &mut TextRasterizer,
     title: &str,
@@ -10806,6 +8437,7 @@ fn wrap_text_max_lines(
 
 /// Word-wraps `text` into at most 2 clean lines fitting within `max_w` pixels,
 /// guaranteeing an explicit `"..."` ellipsis on line 2 whenever words overflow.
+#[cfg(test)]
 fn wrap_text(
     text_rast: &mut TextRasterizer,
     text: &str,
@@ -10905,9 +8537,9 @@ mod tests {
         assert!(["Inter Semi Bold", "Inter SemiBold", "Inter"].iter().any(|face| text.face_matches(hud, face)));
         assert!(text.face_supports_cyrillic(hud));
         let present = create_gdi_font("Segoe UI", 20, FW_NORMAL.0 as i32, 0);
-        let missing = create_gdi_font("Menyoo No Such Face 123", 20, FW_NORMAL.0 as i32, 0);
+        let missing = create_gdi_font("Spofy No Such Face 123", 20, FW_NORMAL.0 as i32, 0);
         assert!(text.face_matches(present, "Segoe UI"));
-        assert!(!text.face_matches(missing, "Menyoo No Such Face 123"));
+        assert!(!text.face_matches(missing, "Spofy No Such Face 123"));
         // SAFETY: deleting fonts created above that were never cached.
         unsafe {
             let _ = DeleteObject(present.into());
@@ -10916,7 +8548,7 @@ mod tests {
         // Every slot resolves to a usable font even with no GTA fonts installed.
         for style in [MenuFont::Arial, MenuFont::Italic, MenuFont::Caps, MenuFont::Impact, MenuFont::Pricedown] {
             assert!(!text.font(style, 20, false, false).is_invalid());
-            assert!(text.measure("Menyoo", style, 20, false).0 > 0);
+            assert!(text.measure("Spofy", style, 20, false).0 > 0);
         }
     }
 
@@ -11153,7 +8785,7 @@ mod tests {
                 base_x,
                 card_w,
                 pad,
-                "Menyoo Trainer",
+                "Spofy Trainer",
                 "Extremely Long Notification Subtitle That Would Overflow The 348px Toast Card Right Edge",
             );
             let (sw, _) = text.measure(&hdr.sender_text, MenuFont::Arial, 16, true);
@@ -11576,7 +9208,7 @@ mod tests {
             "Body, Fat & Muscle",
             "Body, Nutrition & Profiles",
             "Weather Options",
-            "Menyoo Customs",
+            "Spofy Customs",
             "Cash & Bank",
         ];
         let long_descs = [
@@ -11920,11 +9552,11 @@ mod tests {
                 assert!(bx >= m.menu_x && bx + bw <= m.menu_x + m.menu_w);
                 assert!(by >= m.header_y && by + bh <= m.header_y + m.banner_h);
             }
-            // Exact legacy 1.00x geometry invariant!
+            // Roomy and compact modes share a single horizontal hit region.
             cfg.menu_scale = 1.0;
             let m1 = menu_panel_metrics(&cfg, 14);
-            assert_eq!(m1.menu_w, 384);
-            assert_eq!(m1.row_h, 38);
+            assert_eq!(m1.menu_w, 452);
+            assert_eq!(m1.row_h, if modern { 44 } else { 38 });
             assert_eq!(m1.scale_pct, 100);
         }
 
@@ -11972,7 +9604,7 @@ mod tests {
         let mut renderer = MenyooRenderer::new();
         renderer.canvas.clear();
         renderer.canvas.dirty_rect = None;
-        renderer.draw_toasts(&state, std::time::Instant::now());
+        renderer.draw_toasts(&state, std::time::Instant::now() + std::time::Duration::from_millis(250));
         let dr = renderer.canvas.dirty_rect.expect("translated zh-CN toast should draw dirty rect");
         assert!(dr[0] < dr[2] && dr[2] <= CANVAS_W && dr[1] < dr[3] && dr[3] <= CANVAS_H);
         crate::i18n::set_language("en");
@@ -12875,7 +10507,7 @@ mod tests {
         // Description box wraps cleanly across up to 3 lines without cutting off medium-long text (`#1082`),
         // handles space-free CJK/path tokens cleanly, and only adds `...` past line 3!
         let mut tr = TextRasterizer::new();
-        let desc_3line = "Copy menyooStuff/names.json next to dxgi.dll or use the built-in embedded catalog so every model, vehicle, and prop shows its real name.";
+        let desc_3line = "Copy Spofy/names.json next to dxgi.dll or use the built-in embedded catalog so every model, vehicle, and prop shows its real name.";
         let wrapped = wrap_text_max_lines(&mut tr, desc_3line, MenuFont::Arial, 15, 354, 3);
         assert!(
             wrapped.len() == 3 && !wrapped[2].ends_with("..."),
@@ -13566,7 +11198,7 @@ mod tests {
             };
 
             let (_, default_lit, default_hash) =
-                draw_hash(&mut tr, &mut canvas, "MENYOO Custom Font 0123", MenuFont::Arial);
+                draw_hash(&mut tr, &mut canvas, "SPOFY Custom Font 0123", MenuFont::Arial);
             assert!(default_lit > 40);
 
             // Missing & corrupt files fall back cleanly without crashing
@@ -13601,7 +11233,7 @@ mod tests {
 
                 // Rasterized pixels MUST differ from default Segoe UI / Arial!
                 let (_, custom_lit, custom_hash) =
-                    draw_hash(&mut tr, &mut canvas, "MENYOO Custom Font 0123", MenuFont::Arial);
+                    draw_hash(&mut tr, &mut canvas, "SPOFY Custom Font 0123", MenuFont::Arial);
                 assert!(custom_lit > 40);
                 assert_ne!(
                     custom_hash, default_hash,

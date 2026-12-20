@@ -28,7 +28,7 @@ impl MenyooState {
                 items.push(MenuItem::submenu(
                     "Saved Vehicles",
                     SubmenuId::SavedVehicles,
-                    "Save & spawn custom tuned rides from menyooStuff/Vehicles/*.json!",
+                    "Save & spawn custom tuned rides from Spofy/Vehicles/*.json!",
                     true,
                 ));
                 items.push(MenuItem::submenu(
@@ -507,7 +507,7 @@ impl MenyooState {
                         items.push(MenuItem::toggle("Keep Previous Spawned Cars", self.cfg.keep_spawned_vehicles, Action::ToggleKeepSpawnedVehicles, "Keeps your previously spawned vehicle instead of replacing it.", true));
                         items.push(MenuItem::toggle("Auto-Claim Spawned Vehicles", self.cfg.auto_claim_spawned_vehicle, Action::ToggleAutoClaimSpawnedVehicle, "Automatically claims spawned vehicles as your personal car!", true));
                         items.push(MenuItem::toggle("Live 3D Ghost Preview (Hover)", self.veh_ghost_preview, Action::ToggleVehGhostPreview, "Shows a translucent spinning 3D vehicle preview ahead on hover!", true));
-                        items.push(MenuItem::option("Snap Vehicle Thumbnail (PNG)", Action::SnapVehicleThumbnail, "Saves a 320x180 PNG preview of your active vehicle in menyooStuff/Previews/.", true));
+                        items.push(MenuItem::option("Snap Vehicle Thumbnail (PNG)", Action::SnapVehicleThumbnail, "Saves a 320x180 PNG preview of your active vehicle in Spofy/Previews/.", true));
                         if self.cfg.developer_mode {
                             let veh_copy_lbl = if self.last_spawned_veh_hash64 != 0 {
                                 format!("Copy Vehicle Hash (0x{:08X}...)", (self.last_spawned_veh_hash64 >> 32) as u32)
@@ -663,7 +663,7 @@ impl MenyooState {
                 items.push(MenuItem::option("Max Performance Only", Action::MaxUpgradeVehiclePerfOnly, "Maxes Engine, Transmission, Brakes, Turbo, Nitro & Armor - keeps exterior stock!", true));
                 items.push(MenuItem::option("Randomize Current Vehicle (Mods+Paint)", Action::RandomizeCurrentVehicleNow, "Rolls random paints, neon, plate & available body/tuning mods!", true));
                 items.push(MenuItem::option("Fix & Wash Vehicle", Action::VehicleRepair, "Instantly repairs body/engine damage and washes all dirt & mud off!", true));
-                items.push(MenuItem::submenu("Saved Vehicles", SubmenuId::SavedVehicles, "Save & load custom tuned builds in menyooStuff/Vehicles/*.json!", true));
+                items.push(MenuItem::submenu("Saved Vehicles", SubmenuId::SavedVehicles, "Save & load custom tuned builds in Spofy/Vehicles/*.json!", true));
                 items.push(MenuItem::toggle("Vehicle Invincibility", self.veh_invincible, Action::ToggleVehInvincible, "Native damage-proof God Mode for your current/last vehicle", true));
 
                 items.push(MenuItem::sep("---Paint Jobs & Respray (160 Named Paints)---"));
@@ -1100,8 +1100,8 @@ impl MenyooState {
                 items.push(MenuItem::option("Save Current Vehicle Build... (.json)", Action::OpenTextPrompt(TextPromptKind::SaveCustomVehicle), "Saves build JSON to Vehicles\\<name>.json (paint, mods, tint, neon, plate & grip)!", true));
                 items.push(MenuItem::tag(
                     "Shareable Build Folder",
-                    "menyooStuff\\Vehicles\\*.json".into(),
-                    "Drop any .json build file into menyooStuff\\Vehicles\\ to load it in 1 click!",
+                    "Spofy\\Vehicles\\*.json".into(),
+                    "Drop any .json build file into Spofy\\Vehicles\\ to load it in 1 click!",
                     true,
                 ));
                 items.push(MenuItem::toggle(
@@ -1121,7 +1121,7 @@ impl MenyooState {
                             (
                                 format!("[DELETE] {name}"),
                                 Action::DeleteSavedVehicle(idx),
-                                "Permanently deletes this saved custom ride .json from menyooStuff/Vehicles/!",
+                                "Permanently deletes this saved custom ride .json from Spofy/Vehicles/!",
                             )
                         } else {
                             (

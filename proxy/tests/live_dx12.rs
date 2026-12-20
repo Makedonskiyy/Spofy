@@ -57,12 +57,12 @@ fn live_dxgi_proxy_loads_forwards_and_presents_dx12_swapchain() {
     };
 
     // Point MENYOO_DX12_DIR to a temp folder with `display_fps = true` + `display_telemetry = true`
-    // + `vision_preset = 2` (Thermal FLIR) so BOTH Vision Hax Post-FX and the Menyoo DX12 overlay
+    // + `vision_preset = 2` (Thermal FLIR) so BOTH Vision Hax Post-FX and the Spofy overlay
     // execute on real GPU backbuffers across SDR, BGRA, HDR10, and scRGB FP16 swapchains!
     let tmp = std::env::temp_dir().join(format!("menyoo_proxy_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&tmp);
     let _ = std::fs::write(
-        tmp.join("menyooConfig.ini"),
+        tmp.join("spofyConfig.ini"),
         "display_fps = true\ndisplay_telemetry = true\nvision_preset = 2\n",
     );
     unsafe {

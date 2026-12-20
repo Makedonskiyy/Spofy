@@ -14,7 +14,7 @@ const frames = labels.map((label, i) => {
 });
 const html = `<!doctype html><html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Menyoo Online · Меню</title>
+<title>Spofy Online · Меню</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d0e10;color:white;font:16px 'Segoe UI',sans-serif}
 nav{display:flex;align-items:center;gap:12px;padding:12px 2vw;border-bottom:1px solid #303236;flex-wrap:wrap}
@@ -23,7 +23,7 @@ button:hover,a:hover{color:#48aeff}small{color:#abb1bb}img{display:block;width:1
 body.zoom img{width:auto;height:auto;max-width:none;cursor:zoom-out}body.zoom nav{position:sticky;top:0;left:0;background:#111214}
 @media(max-width:850px){nav{gap:7px}b{width:100%}button,a,select{font-size:13px;padding:8px}img{height:auto}}
 </style>
-<nav><b>Menyoo <span>Online</span></b><small id="count"></small>
+<nav><b>Spofy <span>Online</span></b><small id="count"></small>
 <button id="prev" aria-label="Назад">←</button><select id="menu" aria-label="Кадр"></select><button id="next" aria-label="Вперёд">→</button><a id="save">PNG ↓</a></nav>
 <img id="screen" alt="Меню">
 <script>
@@ -37,7 +37,7 @@ function set(k){
  el('menu').value=String(n);
  el('screen').src=el('save').href=url;
  el('screen').alt=label;
- el('save').download='Menyoo-'+(n+1)+'.png';
+ el('save').download='Spofy-'+(n+1)+'.png';
  el('count').textContent=(n+1)+' / '+frames.length;
 }
 el('menu').onchange=e=>set(Number(e.target.value));
@@ -50,4 +50,4 @@ document.onkeydown=e=>{
 el('screen').onclick=()=>{document.body.classList.toggle('zoom');window.scrollTo(0,0)};
 set(0);
 </script></html>`;
-writeFileSync(path('Menyoo-Online-Menu.html'),html);
+writeFileSync(path('Spofy-Online-Menu.html'),html);

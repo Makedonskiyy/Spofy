@@ -381,7 +381,7 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "No Inventory Items Matched",
                         "0 Found".into(),
-                        "Ensure menyooStuff/names.json (Schema v5) is present (Ctrl+F7 to reload) or clear search.",
+                        "Ensure Spofy/names.json (Schema v5) is present (Ctrl+F7 to reload) or clear search.",
                         true,
                     ));
                 }
@@ -972,7 +972,7 @@ impl MenyooState {
                             (
                                 format!("[DELETE] {name}"),
                                 Action::DeleteSavedOutfit(idx),
-                                "Permanently deletes this saved outfit .json from menyooStuff/Outfits/!",
+                                "Permanently deletes this saved outfit .json from Spofy/Outfits/!",
                             )
                         } else {
                             (
@@ -1066,7 +1066,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     &format!("Save Clipboard Preset ({clip_or_insp_cnt})... (.json)"),
                     Action::OpenTextPrompt(TextPromptKind::SavePartPreset),
-                    "Saves all copied/inspected clothing parts to menyooStuff/saved_outfits.json!",
+                    "Saves all copied/inspected clothing parts to Spofy/saved_outfits.json!",
                     true,
                 ));
                 items.push(MenuItem::sep("---Apply Cross-Ped Transfer---"));
@@ -1436,7 +1436,7 @@ impl MenyooState {
                             items.push(MenuItem::tag(
                                 "No Items Loaded / Matched",
                                 "0 Found".into(),
-                                "Ensure menyooStuff/names.json is present or adjust Gender/Slot filters.",
+                                "Ensure Spofy/names.json is present or adjust Gender/Slot filters.",
                                 true,
                             ));
                         }
@@ -1506,7 +1506,7 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "No Tattoos Loaded",
                         "Schema v4 names.json".into(),
-                        "Deploy Schema v4 names.json to menyooStuff/ and press Ctrl+F7.",
+                        "Deploy Schema v4 names.json to Spofy/ and press Ctrl+F7.",
                         false,
                     ));
                 } else {
@@ -1541,8 +1541,8 @@ impl MenyooState {
                 if !self.live_peds.is_empty() && crate::names::ped_count() == 0 {
                     items.push(MenuItem::tag(
                         "names.json Missing",
-                        "Copy menyooStuff/names.json".into(),
-                        "Copy menyooStuff/names.json from Release .zip & press Ctrl+F7!",
+                        "Copy Spofy/names.json".into(),
+                        "Copy Spofy/names.json from Release .zip & press Ctrl+F7!",
                         true,
                     ));
                 }
@@ -1644,7 +1644,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Lock Current Skin Permanently",
                     Action::LockCurrentSkinPermanently,
-                    "Locks whichever skin you are wearing right now as your persistent skin in menyooConfig.ini!",
+                    "Locks whichever skin you are wearing right now as your persistent skin in spofyConfig.ini!",
                     true,
                 ));
                 if self.permanent_skin_enabled || self.permanent_skin_hash64 != 0 || w3.ped_factory_hook_installed {
@@ -1932,8 +1932,8 @@ impl MenyooState {
                 if !self.live_peds.is_empty() && crate::names::ped_count() == 0 {
                     items.push(MenuItem::tag(
                         "names.json Missing",
-                        "Copy menyooStuff/names.json".into(),
-                        "Copy menyooStuff/names.json from Release .zip & press Ctrl+F7!",
+                        "Copy Spofy/names.json".into(),
+                        "Copy Spofy/names.json from Release .zip & press Ctrl+F7!",
                         true,
                     ));
                 }
@@ -2355,7 +2355,7 @@ impl MenyooState {
                     items.push(MenuItem::option(
                         "Dump Live Stats to TSV",
                         Action::DumpLiveStatsTsv,
-                        "Writes all discovered live stats to menyooStuff/live_stats_dump.tsv!",
+                        "Writes all discovered live stats to Spofy/live_stats_dump.tsv!",
                         true,
                     ));
                 }
@@ -2818,7 +2818,7 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "No Body Morphs Loaded",
                         "Schema v4 names.json".into(),
-                        "Deploy Schema v4 names.json to menyooStuff/ and press Ctrl+F7.",
+                        "Deploy Schema v4 names.json to Spofy/ and press Ctrl+F7.",
                         false,
                     ));
                 } else {
@@ -2887,7 +2887,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Dump Live Stats to TSV",
                     Action::DumpLiveStatsTsv,
-                    "Writes all discovered live stats to menyooStuff/live_stats_dump.tsv!",
+                    "Writes all discovered live stats to Spofy/live_stats_dump.tsv!",
                     true,
                 ));
                 let matched = self.filtered_live_stats();
@@ -3231,7 +3231,7 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "No Animations Loaded / Matched",
                         "0 Found".into(),
-                        "Ensure menyooStuff/names.json is present (Ctrl+F7 to reload) or clear search.",
+                        "Ensure Spofy/names.json is present (Ctrl+F7 to reload) or clear search.",
                         true,
                     ));
                 }
@@ -3243,8 +3243,8 @@ impl MenyooState {
                 if !self.live_peds.is_empty() && crate::names::ped_count() == 0 {
                     items.push(MenuItem::tag(
                         "names.json Missing",
-                        "Copy menyooStuff/names.json".into(),
-                        "Copy menyooStuff/names.json from Release .zip & press Ctrl+F7!",
+                        "Copy Spofy/names.json".into(),
+                        "Copy Spofy/names.json from Release .zip & press Ctrl+F7!",
                         true,
                     ));
                 }
@@ -3528,7 +3528,7 @@ impl MenyooState {
                     items.push(MenuItem::submenu(
                         "Browse Full Animation Player",
                         SubmenuId::AnimationPlayer,
-                        "Open the full Animation Player catalog (load menyooStuff/names.json for quick dance clips)!",
+                        "Open the full Animation Player catalog (load Spofy/names.json for quick dance clips)!",
                         true,
                     ));
                 }

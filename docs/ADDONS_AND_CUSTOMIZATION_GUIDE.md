@@ -1,10 +1,10 @@
-# How to Customize Menyoo DX12 (Easy Beginner's Guide)
+# How to Customize Spofy (Easy Beginner's Guide)
 
 Welcome! **You do not need to know how to code or make mods to use this guide.**
 
 Everything below is written in plain English with simple **Step 1, Step 2, Step 3** instructions. Most customizations only take Notepad and 1 or 2 minutes — and if you ever want to build your own full plugin later, Section 7 walks you through it from scratch!
 
-> **Super Useful Shortcut:** Almost every time you edit a file in your `menyooStuff` folder, you **don't** have to restart your game. Just switch back to the game and press **`Ctrl + F7`** — Menyoo reloads your changes right away!
+> **Super Useful Shortcut:** Almost every time you edit a file in your `Spofy` folder, you **don't** have to restart your game. Just switch back to the game and press **`Ctrl + F7`** — Spofy reloads your changes right away!
 
 ---
 
@@ -14,7 +14,7 @@ Everything below is written in plain English with simple **Step 1, Step 2, Step 
 2. [One-Click Scripts in Notepad (No Coding!)](#2-one-click-scripts-in-notepad-no-coding)
 3. [Colors, Themes, Fonts, Speedometer & Hotkeys](#3-colors-themes-fonts-speedometer--hotkeys)
 4. [Change the Menu Sound Effects (`.wav` Files)](#4-change-the-menu-sound-effects-wav-files)
-5. [Translate Menyoo Into Your Own Language](#5-translate-menyoo-into-your-own-language)
+5. [Translate Spofy Into Your Own Language](#5-translate-menyoo-into-your-own-language)
 6. [Share Outfits, Cars, Maps, Pictures & Item IDs](#6-share-outfits-cars-maps-pictures--item-ids)
 7. [Make Your Own Plugin Addon (Beginner Walkthrough)](#7-make-your-own-plugin-addon-beginner-walkthrough)
 
@@ -22,36 +22,36 @@ Everything below is written in plain English with simple **Step 1, Step 2, Step 
 
 ## 1. Quick Overview: What Can You Change?
 
-Everything Menyoo uses lives inside the **`menyooStuff`** folder (right next to `dxgi.dll` in your game folder).
+Everything Spofy uses lives inside the **`Spofy`** folder (right next to `dxgi.dll` in your game folder).
 
-| What You Want to Do | How Hard Is It? | What You Need | Folder Inside `menyooStuff` |
+| What You Want to Do | How Hard Is It? | What You Need | Folder Inside `Spofy` |
 | :--- | :--- | :--- | :--- |
-| **Run a bunch of cheats in 1 click** | Super Easy (1 min) | Notepad | `menyooStuff\scripts\` |
-| **Bind Stream Deck, F13–F24 & macro-pad hotkeys** | Super Easy (1 min) | Notepad | `menyooStuff\keybinds.ini` |
-| **Change colors, speedometer & hotkeys** | Super Easy (1 min) | In-Game Menu or Notepad | `menyooStuff\menyooConfig.ini` |
-| **Swap menu click / beep sounds** | Super Easy (2 min) | Any `.wav` sound file | `menyooStuff\Sounds\` |
-| **Use your own custom font** | Super Easy (1 min) | Any `.ttf` or `.otf` font | `menyooStuff\Fonts\` |
-| **Use a custom menu header banner** | Super Easy (1 min) | Any `.png` or `.jpg` image | `menyooStuff\Headers\` |
-| **Translate the menu to your language** | Easy (10 min) | Notepad | `menyooStuff\languages\` |
-| **Share saved cars, outfits & maps** | Super Easy (1 min) | Copy & Paste files | `menyooStuff\{Maps,Outfits,Vehicles}\` |
-| **Swap menu preview pictures** | Easy (2 min) | `.png` picture files | `menyooStuff\Previews\` |
-| **Build your own new menu tab/addon** | Beginner Friendly (10 min) | Free Rust installer | `menyooStuff\plugins\` |
+| **Run a bunch of cheats in 1 click** | Super Easy (1 min) | Notepad | `Spofy\scripts\` |
+| **Bind Stream Deck, F13–F24 & macro-pad hotkeys** | Super Easy (1 min) | Notepad | `Spofy\keybinds.ini` |
+| **Change colors, speedometer & hotkeys** | Super Easy (1 min) | In-Game Menu or Notepad | `Spofy\spofyConfig.ini` |
+| **Swap menu click / beep sounds** | Super Easy (2 min) | Any `.wav` sound file | `Spofy\Sounds\` |
+| **Use your own custom font** | Super Easy (1 min) | Any `.ttf` or `.otf` font | `Spofy\Fonts\` |
+| **Use a custom menu header banner** | Super Easy (1 min) | Any `.png` or `.jpg` image | `Spofy\Headers\` |
+| **Translate the menu to your language** | Easy (10 min) | Notepad | `Spofy\languages\` |
+| **Share saved cars, outfits & maps** | Super Easy (1 min) | Copy & Paste files | `Spofy\{Maps,Outfits,Vehicles}\` |
+| **Swap menu preview pictures** | Easy (2 min) | `.png` picture files | `Spofy\Previews\` |
+| **Build your own new menu tab/addon** | Beginner Friendly (10 min) | Free Rust installer | `Spofy\plugins\` |
 
 ---
 
 ## 2. One-Click Scripts in Notepad (No Coding!)
 
-Think of a `.ms` script like a **to-do list** for Menyoo. Instead of clicking 6 different toggles every time you launch your game, you write them down once in Notepad — and then Menyoo runs the whole list for you in a single click!
+Think of a `.ms` script like a **to-do list** for Spofy. Instead of clicking 6 different toggles every time you launch your game, you write them down once in Notepad — and then Spofy runs the whole list for you in a single click!
 
 ### How to Make Your First Script (30 Seconds)
 
-1. Open your game folder and double-click **`menyooStuff`**, then open the **`scripts`** folder.
+1. Open your game folder and double-click **`Spofy`**, then open the **`scripts`** folder.
 2. Right-click empty white space -> click **New -> Text Document**.
 3. Name it **`my_setup.ms`** (if Windows leaves `.txt` on the end, don't worry — `.txt` files work too!).
 4. Open the file in Notepad, copy-paste this block, and save (`Ctrl + S`):
 
 ```text
-# Lines starting with # are just notes for yourself (Menyoo ignores them)
+# Lines starting with # are just notes for yourself (Spofy ignores them)
 notify My Setup | Turning on God Mode & Sunset!
 god_mode on
 never_wanted on
@@ -61,11 +61,11 @@ notify My Setup | All done -- have fun!
 ```
 
 5. Go back into your game and press **`Ctrl + F7`** to refresh.
-6. Open Menyoo -> **`Scripts & Macros`** -> click **`my setup`**. Done!
+6. Open Spofy -> **`Scripts & Macros`** -> click **`my setup`**. Done!
 
 ### 3 Ready-Made Starter Scripts You Can Use Right Away
 
-We already made three fun starter scripts for you inside the **`examples/scripts/`** folder — just copy any of them into **`menyooStuff\scripts\`**:
+We already made three fun starter scripts for you inside the **`examples/scripts/`** folder — just copy any of them into **`Spofy\scripts\`**:
 
 - **[`examples/scripts/god_cruise.ms`](../examples/scripts/god_cruise.ms)** — Turns on God Mode, Never Wanted, clear sky, sunset (`18:30`), and normal game speed.
 - **[`examples/scripts/chaos_party.ms`](../examples/scripts/chaos_party.ms)** — Turns on Rainbomizer traffic & street NPCs at night (`21:00`) with two quick slow-motion bursts.
@@ -93,19 +93,19 @@ You can mix and match any of these commands — just put **one command per line*
 | `rainbomizer_peds on` / `off` | `rainbomizer_peds on` | Turns random street characters on or off. |
 | `repeat <count>` ... `end` | `repeat 3` ... `end` | Runs everything between `repeat` and `end` that many times. |
 
-> **Where do I get those `0x...` IDs?** You never have to guess them! Highlight any car, character, or outfit inside Menyoo, click **Copy Hash**, and then press **`Ctrl + V`** straight into Notepad.
+> **Where do I get those `0x...` IDs?** You never have to guess them! Highlight any car, character, or outfit inside Spofy, click **Copy Hash**, and then press **`Ctrl + V`** straight into Notepad.
 
 ---
 
 ## 3. Colors, Themes, Fonts, Speedometer & Hotkeys
 
-Think of **`menyooStuff\menyooConfig.ini`** like Menyoo's personal settings notebook. Every time you change something in **`Main Menu -> Settings`**, Menyoo writes it here automatically.
+Think of **`Spofy\spofyConfig.ini`** like Spofy's personal settings notebook. Every time you change something in **`Main Menu -> Settings`**, Spofy writes it here automatically.
 
 ### Set One-Key Shortcuts for Your Favorite Cheats (Right Inside the Game!)
 
 You don't even have to open Notepad to bind hotkeys:
 
-1. Open Menyoo -> **`Settings -> Custom Keybinds`**.
+1. Open Spofy -> **`Settings -> Custom Keybinds`**.
 2. Click any cheat you use a lot (`Ragdoll`, `No-Clip`, `God Mode`, `TP Waypoint`, `Repair Vehicle`, `Clean Player`, `Clear Wanted`, `Super Jump`, `Telekinesis`, or `Spawn Last Vehicle`).
 3. Press **any single key on your keyboard** (like `K`, `J`, `F9`, or `NUMPAD5`) to assign it — or press **`Esc`** to clear it.
 4. Close the menu and tap that key anytime!
@@ -114,7 +114,7 @@ You don't even have to open Notepad to bind hotkeys:
 
 Want multi-key shortcuts (`CTRL+SHIFT+...`), Stream Deck / macro-pad keys (`F13`–`F24`), or 1-tap triggers for your `.ms` scripts while the menu is closed?
 
-1. Open **`menyooStuff\`** and rename (or copy) **`keybinds.example.ini`** to **`keybinds.ini`**.
+1. Open **`Spofy\`** and rename (or copy) **`keybinds.example.ini`** to **`keybinds.ini`**.
 2. Add one binding per line (`KEY = action`, up to `64` binds, `;` or `#` for comments):
 
 ```ini
@@ -130,16 +130,16 @@ F20 = script:god_cruise.ms
 
 - **Keys:** Optional `CTRL+`, `ALT+`, `SHIFT+` modifiers + `F1..F24`, `NUMPAD0..9` (`NUMPAD_ADD`/`SUB`/`MUL`/`DIV`/`DEC`), `A..Z`, `0..9`, `INSERT`/`DELETE`/`HOME`/`END`/`PGUP`/`PGDN`/`PAUSE`/`SCROLL`/`SPACE`/`TAB`, or hex `VK_0xNN` (your menu open key `F7` and `Ctrl+F7` are always protected).
 - **12 Built-In Actions:** `god_mode`, `never_wanted`, `heal`, `repair_vehicle`, `clean_vehicle`, `flip_vehicle`, `tp_waypoint`, `noclip`, `clean_player`, `clear_wanted`, `toggle_siren`, `spawn_last_vehicle`.
-- **Run Any `.ms` Script:** Use `script:<filename.ms>` to trigger any script inside `menyooStuff\scripts\` in one tap!
-- **Zero Overhead When Unused:** If `keybinds.ini` is absent, polling costs `0.00 ms` (disabled automatically in zero-cheats Menyoo Online standalone mode). Press **`Ctrl + F7`** in-game anytime to hot-reload edits!
+- **Run Any `.ms` Script:** Use `script:<filename.ms>` to trigger any script inside `Spofy\scripts\` in one tap!
+- **Zero Overhead When Unused:** If `keybinds.ini` is absent, polling costs `0.00 ms` (disabled automatically in zero-cheats Spofy Online standalone mode). Press **`Ctrl + F7`** in-game anytime to hot-reload edits!
 
-### Editing `menyooConfig.ini` in Notepad (Optional)
+### Editing `spofyConfig.ini` in Notepad (Optional)
 
-If you ever want to peek inside or tweak settings by hand, open **`menyooStuff\menyooConfig.ini`** in Notepad. Lines starting with `;` are just helpful notes. Here are the most popular settings:
+If you ever want to peek inside or tweak settings by hand, open **`Spofy\spofyConfig.ini`** in Notepad. Lines starting with `;` are just helpful notes. Here are the most popular settings:
 
 ```ini
 [settings]
-open_key = F7                          ; Key to open/close Menyoo (F7, F8, F9, F10, or INSERT)
+open_key = F7                          ; Key to open/close Spofy (F7, F8, F9, F10, or INSERT)
 modern_ui = true                       ; true = Modern style, false = Classic style
 mouse_support = true                   ; Lets you click and scroll options with your mouse
 block_all_game_input_while_open = true ; Stops accidental punches/camera spins while menu is open
@@ -170,7 +170,7 @@ telekinesis = NONE
 spawn_last_veh = NONE
 
 [plugins]
-enabled = true                         ; Lets Menyoo load any .dll addons placed in menyooStuff\plugins\
+enabled = true                         ; Lets Spofy load any .dll addons placed in Spofy\plugins\
 ```
 
 Save the file and press **`Ctrl + F7`** in-game to load your changes!
@@ -178,12 +178,12 @@ Save the file and press **`Ctrl + F7`** in-game to load your changes!
 ### Custom Themes, Fonts & Header Banners
 
 - **Save & Share Themes:** Pick your favorite colors under **`Settings -> Themes`** or **`Settings -> Menu Colours`**, then click **`Save Current Theme As... (.ini)`**. Send that `.ini` file to friends so they can use your exact theme!
-- **Custom Fonts (`menyooStuff\Fonts\`):** Drop any `.ttf` or `.otf` font file into **`menyooStuff\Fonts\`**, open **`Settings -> Appearance -> Menu Fonts`**, and cycle **`Custom Font File`** Left/Right to preview and apply live.
-- **Custom Menu Header Banners (`menyooStuff\Headers\`):**
-  1. Drop any `.png`, `.jpg`, or `.jpeg` banner image into **`menyooStuff\Headers\`** (wide `~420×110` / `3.8:1` aspect ratio recommended; higher-res images like `840×220` or `1260×330` scale cleanly with aspect-fill cropping and rounded top corners).
+- **Custom Fonts (`Spofy\Fonts\`):** Drop any `.ttf` or `.otf` font file into **`Spofy\Fonts\`**, open **`Settings -> Appearance -> Menu Fonts`**, and cycle **`Custom Font File`** Left/Right to preview and apply live.
+- **Custom Menu Header Banners (`Spofy\Headers\`):**
+  1. Drop any `.png`, `.jpg`, or `.jpeg` banner image into **`Spofy\Headers\`** (wide `~420×110` / `3.8:1` aspect ratio recommended; higher-res images like `840×220` or `1260×330` scale cleanly with aspect-fill cropping and rounded top corners).
   2. In-game, open **`Settings -> Appearance -> Menu Header Banner`** and cycle **`Header Banner File`** Left/Right (or click **`Rescan Headers Folder`** after dropping in new files, or **`Reset to Default Header`** anytime).
-  3. You can also set `custom_header_path = my_banner.png` under `[display]` in `menyooStuff\menyooConfig.ini`, or apply one from a native plugin via SDK v6 (`ctx.set_custom_header_png`).
-  4. When a custom header banner is active, **`MENYOO DX12`** always remains visible in the menu footer bar so the base menu stays clearly credited.
+  3. You can also set `custom_header_path = my_banner.png` under `[display]` in `Spofy\spofyConfig.ini`, or apply one from a native plugin via SDK v6 (`ctx.set_custom_header_png`).
+  4. When a custom header banner is active, **`SPOFY`** always remains visible in the menu footer bar so the base menu stays clearly credited.
 
 ---
 
@@ -191,12 +191,12 @@ Save the file and press **`Ctrl + F7`** in-game to load your changes!
 
 Want retro clicks, sci-fi beeps, or your own favorite sound effects when scrolling the menu?
 
-1. Open **`menyooStuff\Sounds\`**.
+1. Open **`Spofy\Sounds\`**.
 2. Drop in any short `.wav` sound files and rename them to match the sound you want to replace:
 
 | Exact File Name | When You Hear It |
 | :--- | :--- |
-| `focus_in.wav` | Opening Menyoo |
+| `focus_in.wav` | Opening Spofy |
 | `nav_up_down.wav` | Moving up and down the menu |
 | `nav_left_right.wav` | Changing a slider or option left/right |
 | `select.wav` | Clicking / toggling an option |
@@ -206,19 +206,19 @@ Want retro clicks, sci-fi beeps, or your own favorite sound effects when scrolli
 
 3. Go back in-game and press **`Ctrl + F7`** (or open **`Settings -> Sound Settings -> Reload Custom WAVs`**). Click **`Test Frontend Cues`** to try them out right away!
 
-> **Sound Tip:** Standard `.wav` files work best when they are short (under half a second). You don't have to replace all 7 — any file you skip will just keep Menyoo's default sound.
+> **Sound Tip:** Standard `.wav` files work best when they are short (under half a second). You don't have to replace all 7 — any file you skip will just keep Spofy's default sound.
 
 ---
 
-## 5. Translate Menyoo Into Your Own Language
+## 5. Translate Spofy Into Your Own Language
 
-Menyoo already ships with **100% complete language packs** for **English (`en-US.json` Complete Master Template)**, **Spanish (`es-ES.json`)**, **French (`fr-FR.json`)**, **Portuguese (`pt-BR.json`)**, and **Turkish (`tr-TR.json`)**. You can add your own language in Notepad — no coding needed!
+Spofy already ships with **100% complete language packs** for **English (`en-US.json` Complete Master Template)**, **Spanish (`es-ES.json`)**, **French (`fr-FR.json`)**, **Portuguese (`pt-BR.json`)**, and **Turkish (`tr-TR.json`)**. You can add your own language in Notepad — no coding needed!
 
 ### Step-by-Step
 
-1. Open **`menyooStuff\languages\`**.
+1. Open **`Spofy\languages\`**.
 2. Make a copy of **`en-US.json`** (our complete English master template containing 100% of every menu label, title, prompt, and footer description!) and rename your copy to your language code — for example **`de-DE.json`** (German), **`it-IT.json`** (Italian), **`pl-PL.json`** (Polish), or **`ru-RU.json`** (Russian).
-   - *Note: Leave the original `en-US.json` file untouched in `menyooStuff\languages\` — Menyoo keeps the `0.00 ms` built-in English fast path automatically and will never show a duplicate "English" entry unless you edit `en-US.json` on purpose.*
+   - *Note: Leave the original `en-US.json` file untouched in `Spofy\languages\` — Spofy keeps the `0.00 ms` built-in English fast path automatically and will never show a duplicate "English" entry unless you edit `en-US.json` on purpose.*
 3. Open your new file in Notepad. Look at the top few lines:
 
 ```json
@@ -236,45 +236,45 @@ Menyoo already ships with **100% complete language packs** for **English (`en-US
 ```
 
 4. **Just follow 3 simple rules:**
-   - **Never edit the words on the LEFT side** (before the `:`) — Menyoo uses those exact English words to match each button.
+   - **Never edit the words on the LEFT side** (before the `:`) — Spofy uses those exact English words to match each button.
    - **Only change the words inside the `"quotes"` on the RIGHT side** to your language. Try to keep menu button names short (around 40 letters or less) so they fit neatly in the menu!
    - **Don't delete the commas `,`** at the end of lines (and leave NO comma on the very last line before `}`).
    - If you don't finish translating every line, that's totally fine — any line you skip simply shows up in English.
 5. Save the file in Notepad (**File -> Save As -> make sure Encoding is set to `UTF-8`**).
 6. In-game, go to **`Settings -> Menu Language -> Reload Language Packs`**, then switch **`Language`** to your new language!
-7. **Want everyone to enjoy your translation?** Share your `.json` file on our GitHub page ([`https://github.com/joeplenty/menyoo-dx12`](https://github.com/joeplenty/menyoo-dx12)) or Discord so we can include it in the next release!
+7. **Want everyone to enjoy your translation?** Share your `.json` file on our GitHub page ([`https://github.com/Makedonskiyy/Spofy`](https://github.com/Makedonskiyy/Spofy)) or Discord so we can include it in the next release!
 
 ---
 
 ## 6. Share Outfits, Cars, Maps, Pictures & Item IDs
 
-When you save something inside Menyoo, it drops a single clean file right into your **`menyooStuff`** folder — making it super easy to share with friends or install community creations!
+When you save something inside Spofy, it drops a single clean file right into your **`Spofy`** folder — making it super easy to share with friends or install community creations!
 
 | Folder | What Goes Inside | How to Use |
 | :--- | :--- | :--- |
-| `menyooStuff\Outfits\` | Saved outfits & body presets (`.json`) | Save via **`Wardrobe -> Save Current Outfit + Body...`** — drop a friend's `.json` here to wear it! |
-| `menyooStuff\Vehicles\` | Saved custom cars (`.json`) | Save via **`Vehicle Options -> Saved Vehicles -> Save Current Vehicle Build...`** — drop `.json` files here to spawn them! |
-| `menyooStuff\Maps\` | Custom object / stunt maps (`.json`) | Save via **`Object Spooner -> Save Current Stunt Map...`** — drop `.json` maps here to load them! |
-| `menyooStuff\Previews\` | Custom preview pictures (`.png`) | Drop 16:9 `.png` thumbnails into the subfolders below (details right under this table)! |
+| `Spofy\Outfits\` | Saved outfits & body presets (`.json`) | Save via **`Wardrobe -> Save Current Outfit + Body...`** — drop a friend's `.json` here to wear it! |
+| `Spofy\Vehicles\` | Saved custom cars (`.json`) | Save via **`Vehicle Options -> Saved Vehicles -> Save Current Vehicle Build...`** — drop `.json` files here to spawn them! |
+| `Spofy\Maps\` | Custom object / stunt maps (`.json`) | Save via **`Object Spooner -> Save Current Stunt Map...`** — drop `.json` maps here to load them! |
+| `Spofy\Previews\` | Custom preview pictures (`.png`) | Drop 16:9 `.png` thumbnails into the subfolders below (details right under this table)! |
 
 ### Custom Preview Pictures (Per-Weapon, Per-Vehicle, Ped & Prop PNGs)
 
-When **`Settings -> Visual Preview Cards`** is enabled, Menyoo displays a crisp floating preview card beside the menu whenever you highlight a weapon, vehicle, ped/skin, prop, or weather preset. You can swap in your own custom PNG pictures with zero coding:
+When **`Settings -> Visual Preview Cards`** is enabled, Spofy displays a crisp floating preview card beside the menu whenever you highlight a weapon, vehicle, ped/skin, prop, or weather preset. You can swap in your own custom PNG pictures with zero coding:
 
-1. Open **`menyooStuff\Previews\`** and pick the matching subfolder:
+1. Open **`Spofy\Previews\`** and pick the matching subfolder:
    - `weapons\` — weapons & loadouts
    - `vehicles\` — vehicles (tip: click **`Vehicle Spawner -> Snap Vehicle Thumbnail (PNG)`** in-game to capture your current car automatically!)
    - `peds\` — playable skins, NPCs & animals
    - `props\` — Object Spooner props
    - `weathers\` — weather presets
 2. Save your image as a standard **8-bit 16:9 `.png`** (**`320×180`** or **`640×360`** recommended).
-3. Menyoo checks **5 filenames in order** and uses the very first match it finds:
+3. Spofy checks **5 filenames in order** and uses the very first match it finds:
    1. **`<name_slug>.png`** — lowercase display name with spaces/symbols turned into `_` (for example `combat_rifle.png` or `sport_coupe.png`)
    2. **`<hash>.png`** — lowercase hex ID without `0x` (for example `1a2b3c4d.png`)
    3. **`0x<hash>.png`** — lowercase hex ID with `0x` (for example `0x1a2b3c4d.png`)
    4. **`<category>.png`** — category fallback image (for example `rifles.png`, `super.png`, or `animals.png`)
    5. **`default.png`** — folder-wide fallback picture if none of the above exist
-4. Switch back to your game and press **`Ctrl + F7`** — Menyoo hot-reloads your new preview pictures instantly!
+4. Switch back to your game and press **`Ctrl + F7`** — Spofy hot-reloads your new preview pictures instantly!
 
 ### Copying & Using Item IDs (Hashes)
 
@@ -287,7 +287,7 @@ Every character, vehicle, prop, and clothing piece has a unique ID code starting
 
 ## 7. Make Your Own Plugin Addon (Beginner Walkthrough)
 
-Want to go even further and add **your own custom submenu, buttons, toggles, sliders, or on-screen HUD text** to Menyoo?
+Want to go even further and add **your own custom submenu, buttons, toggles, sliders, or on-screen HUD text** to Spofy?
 
 You can make a real addon `.dll` file using our free starter template — even if it's your very first time building a program! Just follow the 5 steps below one by one.
 
@@ -306,14 +306,14 @@ If you see a version number pop up, you're all set!
 
 ### Step 2 — Download the Starter Template
 
-In PowerShell, type these two lines (one at a time) to download the public Menyoo addon starter kit:
+In PowerShell, type these two lines (one at a time) to download the public Spofy addon starter kit:
 
 ```powershell
-git clone https://github.com/joeplenty/menyoo-dx12.git
-cd menyoo-dx12
+git clone https://github.com/Makedonskiyy/Spofy.git
+cd Spofy
 ```
 
-*(Don't have `git`? No problem! Go to [`https://github.com/joeplenty/menyoo-dx12`](https://github.com/joeplenty/menyoo-dx12), click the green **Code** button -> **Download ZIP**, unzip it anywhere, right-click inside that folder, and click **Open in Terminal / PowerShell**.)*
+*(Don't have `git`? No problem! Go to [`https://github.com/Makedonskiyy/Spofy`](https://github.com/Makedonskiyy/Spofy), click the green **Code** button -> **Download ZIP**, unzip it anywhere, right-click inside that folder, and click **Open in Terminal / PowerShell**.)*
 
 ### Step 3 — Test-Build the Example Addon First
 
@@ -323,7 +323,7 @@ Before changing anything, let's prove your PC can build the ready-made example p
 cargo build --release -p hello-plugin
 ```
 
-Wait a few seconds — when it says **`Finished`**, look inside **`target\release\`** and you will see **`hello_plugin.dll`**! That's a real working Menyoo addon!
+Wait a few seconds — when it says **`Finished`**, look inside **`target\release\`** and you will see **`hello_plugin.dll`**! That's a real working Spofy addon!
 
 ### Step 4 — Edit the Starter Addon to Make It Yours!
 
@@ -333,19 +333,19 @@ Don't worry if it looks unfamiliar at first — **just copy-paste this clean sta
 
 ```rust
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use menyoo_plugin_sdk::{PluginContext, define_menyoo_plugin};
+use spofy_plugin_sdk::{PluginContext, define_menyoo_plugin};
 
 // Remember whether our custom on-screen box is ON or OFF, and what speed we picked
 static SHOW_HUD: AtomicBool = AtomicBool::new(false);
 static MY_SPEED: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 
-// This runs once when Menyoo loads your addon
+// This runs once when Spofy loads your addon
 fn on_init(ctx: PluginContext) -> Result<(), String> {
     ctx.log_info("My First Addon is starting!");
 
     // 1. Create your own menu inside `Main Menu -> Plugins`
     let menu = ctx
-        .register_submenu("My First Addon", "My own custom Menyoo menu!")
+        .register_submenu("My First Addon", "My own custom Spofy menu!")
         .ok_or_else(|| "Could not create menu".to_owned())?;
 
     // 2. Add a clickable button that pops up a notification with your location
@@ -425,7 +425,7 @@ define_menyoo_plugin! {
     name: "My First Addon",
     version: "1.0.0",
     author: "YourName",
-    description: "My first custom Menyoo DX12 addon.",
+    description: "My first custom Spofy addon.",
     init: on_init,
     tick: Some(on_tick),
     shutdown: Some(on_shutdown),
@@ -438,18 +438,18 @@ define_menyoo_plugin! {
    ```powershell
    cargo build --release -p hello-plugin
    ```
-2. Copy **`target\release\hello_plugin.dll`** into your game folder's **`menyooStuff\plugins\`** folder (you can rename it to anything you want, like **`my_first_addon.dll`**).
-3. Switch back to your game, open Menyoo, and go to **`Main Menu -> Plugins -> Reload Plugins`**.
+2. Copy **`target\release\hello_plugin.dll`** into your game folder's **`Spofy\plugins\`** folder (you can rename it to anything you want, like **`my_first_addon.dll`**).
+3. Switch back to your game, open Spofy, and go to **`Main Menu -> Plugins -> Reload Plugins`**.
 4. Your brand-new **`My First Addon`** menu appears instantly — no game restart needed!
 
-> **Already know C or C++?** There is also a tiny 25-line C example inside **`menyooStuff\plugins\README.txt`** that you can compile with Visual Studio (`cl`) or MinGW (`gcc`).
+> **Already know C or C++?** There is also a tiny 25-line C example inside **`Spofy\plugins\README.txt`** that you can compile with Visual Studio (`cl`) or MinGW (`gcc`).
 
 ### Quick Troubleshooting (If Something Doesn't Work)
 
 - **My addon isn't showing up under `Main Menu -> Plugins`:**
-  - Open **`menyooStuff\plugins.log`** in Notepad — Menyoo writes a clear message explaining what loaded or if something went wrong.
-  - Double-check that **`[plugins]`** has **`enabled = true`** in `menyooStuff\menyooConfig.ini` (it is on by default).
+  - Open **`Spofy\plugins.log`** in Notepad — Spofy writes a clear message explaining what loaded or if something went wrong.
+  - Double-check that **`[plugins]`** has **`enabled = true`** in `Spofy\spofyConfig.ini` (it is on by default).
   - If you downloaded a `.dll` from the internet, right-click the file -> **Properties** -> check **Unblock** -> OK.
 - **Windows says "File in use" when I try to copy my updated `.dll`:**
   - Go to **`Main Menu -> Plugins -> Unload All Plugins`** inside the game first! That lets you overwrite the `.dll`, then click **`Reload Plugins`** to test your new version right away.
-- **Safety Reminder:** Only drop `.dll` plugins into `menyooStuff\plugins\` if you built them yourself or downloaded them from someone you trust.
+- **Safety Reminder:** Only drop `.dll` plugins into `Spofy\plugins\` if you built them yourself or downloaded them from someone you trust.

@@ -1,4 +1,4 @@
-//! Complete Menyoo DX12 — Universal DirectX 12 Overlay menu tree, submenu stack,
+//! Complete Spofy — Universal DirectX 12 Overlay menu tree, submenu stack,
 //! rainbow fader, bottom-left feed notifications, and live Host runtime bridge.
 //!
 //! Menu layout, navigation rules (`MENU_MAXOP = 14`, `MENU_SCROLLOP = 8`,
@@ -128,7 +128,7 @@ fn open_url_shell_execute(url: &str) -> bool {
 
         let owned = url.to_owned();
         std::thread::Builder::new()
-            .name("menyoo-open-url".into())
+            .name("spofy-open-url".into())
             .spawn(move || {
                 let to_wide = |s: &str| -> Vec<u16> {
                     OsStr::new(s)
@@ -214,14 +214,14 @@ pub(crate) fn format_rva_trainer_map_tag(
             let lbl = if chained { "Chained" } else { "Hook Active" };
             (
                 format!("Embedded v{schema_version} ({lbl})"),
-                "Built-in RVA map active (optional menyooStuff/rvas.json overrides supported)"
+                "Built-in RVA map active (optional Spofy/rvas.json overrides supported)"
                     .to_owned(),
             )
         } else if has_embedded && source_label.starts_with("<embedded> + ") {
             let lbl = if chained { "Chained" } else { "Active" };
             (
                 format!("Embedded+Disk v{schema_version} ({lbl})"),
-                "Built-in RVA map active with menyooStuff/rvas.json overrides applied".to_owned(),
+                "Built-in RVA map active with Spofy/rvas.json overrides applied".to_owned(),
             )
         } else {
             let fname = if source_label.is_empty() {
@@ -232,7 +232,7 @@ pub(crate) fn format_rva_trainer_map_tag(
             let lbl = if chained { "Chained" } else { "Active" };
             (
                 format!("{fname} v{schema_version} ({lbl})"),
-                "External RVA map active from menyooStuff/rvas.json (Ctrl+F7 to hot-reload)"
+                "External RVA map active from Spofy/rvas.json (Ctrl+F7 to hot-reload)"
                     .to_owned(),
             )
         }
@@ -240,7 +240,7 @@ pub(crate) fn format_rva_trainer_map_tag(
         if attach_status.starts_with("PE Found") {
             (
                 format!("Embedded v{schema_version} (Hook Blocked)"),
-                truncate_menu_label(&format!("{attach_status} — check menyoo_proxy.log"), 90),
+                truncate_menu_label(&format!("{attach_status} — check spofy_proxy.log"), 90),
             )
         } else {
             (
@@ -258,7 +258,7 @@ pub(crate) fn format_rva_trainer_map_tag(
             };
             (
                 format!("{fname} (Hook Blocked)"),
-                truncate_menu_label(&format!("{attach_status} — check menyoo_proxy.log"), 90),
+                truncate_menu_label(&format!("{attach_status} — check spofy_proxy.log"), 90),
             )
         } else {
             let fname = if source_label.is_empty() {
@@ -275,7 +275,7 @@ pub(crate) fn format_rva_trainer_map_tag(
     } else {
         (
             "None (Universal Mode)".to_owned(),
-            "No RVA map loaded — drop menyooStuff/rvas.json next to your .exe to unlock Trainer"
+            "No RVA map loaded — drop Spofy/rvas.json next to your .exe to unlock Trainer"
                 .to_owned(),
         )
     }
@@ -606,7 +606,7 @@ fn is_aquatic_animal_name(name: &str, model_name: &str) -> bool {
 /// Global live controls read on hot paths by `ambient.rs`, `host.rs`, `perfmon.rs`,
 /// `gameinput.rs`, and `pc_kbm.rs` with zero lock contention.
 pub struct LiveBridge {
-    /// True while Menyoo is open (tells `gameinput.rs` to suppress menu keys/buttons).
+    /// True while Spofy is open (tells `gameinput.rs` to suppress menu keys/buttons).
     pub menu_open: AtomicBool,
     /// Active open/close virtual key (`VK_F8` = 0x77 by default).
     pub open_vk: AtomicU32,
@@ -652,7 +652,7 @@ pub struct LiveBridge {
     pub pad_rt_u8: AtomicU32,
     pub pad_lx_bits: AtomicU32,
     pub pad_ly_bits: AtomicU32,
-    /// Pending frame capture request from Menyoo.
+    /// Pending frame capture request from Spofy.
     pub capture_requested: AtomicBool,
     /// Lock-free visibility bit (`0.00 ms` bypass in `host.rs` when false!).
     pub overlay_active: AtomicBool,
@@ -677,7 +677,7 @@ pub struct LiveBridge {
     pub fc_down_vk: AtomicU32,
     pub fc_turbo_vk: AtomicU32,
     pub fc_toggle_vk: AtomicU32,
-    /// `v4.2.7` Classic Menyoo `F9` Cinematic Free Cam slow-speed key (`0x11` = Ctrl), `Q/E` Up/Down mode, and hotkey (`0x78` = F9).
+    /// `v4.2.7` Classic Spofy `F9` Cinematic Free Cam slow-speed key (`0x11` = Ctrl), `Q/E` Up/Down mode, and hotkey (`0x78` = F9).
     pub fc_slow_vk: AtomicU8,
     pub detached_cam_qe_ud: AtomicBool,
     pub detached_cam_hotkey_vk: AtomicU8,
@@ -689,9 +689,9 @@ pub struct LiveBridge {
     pub awaiting_rebind: AtomicBool,
     /// True while an in-menu keyboard text prompt (Search / Hash / Coords / Name) is open.
     pub text_prompt_active: AtomicBool,
-    /// Mirrors `menyooConfig.ini` `[settings] proxy_log_enabled` lock-free for `dxgi.dll`.
+    /// Mirrors `spofyConfig.ini` `[settings] proxy_log_enabled` lock-free for `dxgi.dll`.
     pub proxy_log_enabled: AtomicBool,
-    /// Mirrors `menyooConfig.ini` `[hud] display_telemetry` lock-free for OS VRAM/RAM query gating.
+    /// Mirrors `spofyConfig.ini` `[hud] display_telemetry` lock-free for OS VRAM/RAM query gating.
     pub display_telemetry: AtomicBool,
     /// Cinema FreeCam Roll input (`-1` = roll left Q/LB/L1, `0` = neutral, `+1` = roll right E/RB/R1).
     pub freecam_roll_input: AtomicI8,
@@ -894,7 +894,7 @@ fn enqueue_catalog_scan(kind: CatalogScanKind, base: u64, rvas: &RvaTable, silen
     }
     if !CATALOG_WORKER_RUNNING.swap(true, Ordering::AcqRel) {
         let _ = std::thread::Builder::new()
-            .name("menyoo-dx12-catalog-worker".into())
+            .name("spofy-trainer-catalog-worker".into())
             .spawn(catalog_worker_loop);
     }
     queued
@@ -1084,7 +1084,7 @@ pub enum SubmenuId {
     CoopParty,
     VipNightlifeHub,
     WalkStyles,
-    // v3.5.0 Wave 4: Classic Menyoo Clean Menu Organizational Hubs & Child Submenus
+    // v3.5.0 Wave 4: Classic Spofy Clean Menu Organizational Hubs & Child Submenus
     WorldOptions,
     WorldPopulation,
     WorldChaos,
@@ -1114,7 +1114,7 @@ pub enum SubmenuId {
 }
 
 impl SubmenuId {
-    /// Stable serialization key for persistent `menyooStuff/MenuFavourites.tsv`.
+    /// Stable serialization key for persistent `Spofy/MenuFavourites.tsv`.
     pub const fn stable_key(self) -> Option<&'static str> {
         match self {
             Self::Players => Some("players"),
@@ -1362,7 +1362,7 @@ impl SubmenuId {
     }
 }
 
-/// Persistent pinned menu option entry stored in `menyooStuff/MenuFavourites.tsv`.
+/// Persistent pinned menu option entry stored in `Spofy/MenuFavourites.tsv`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuFavourite {
     pub sub_key: String,
@@ -1381,7 +1381,7 @@ pub(crate) fn migrate_legacy_favourite<'a>(
     match (sub_key, label) {
         // MainMenu -> SettingsAbout / punchy Option 2 labels
         ("main_menu", "Join Discord") => ("settings_about", "Join Discord"),
-        ("main_menu" | "settings_about", "Menyoo Version") | ("main_menu", "Spofy Version") => ("settings_about", "Spofy Version"),
+        ("main_menu" | "settings_about", "Spofy Version" | "Menyoo Version") => ("settings_about", "Spofy Version"),
         ("main_menu", "Misc Options") => ("main_menu", "World"),
         ("main_menu", "Teleport & Waypoints") => ("main_menu", "Teleport"),
         ("main_menu", "World & Weather") => ("main_menu", "World"),
@@ -1640,7 +1640,7 @@ impl FontTarget {
 pub enum ItemRight {
     None,
     SubmenuArrow,
-    /// Menyoo's iconic circular green/red `rankglobe_21x21_colour` ON/OFF dot!
+    /// Spofy's iconic circular green/red `rankglobe_21x21_colour` ON/OFF dot!
     ToggleGlobe(bool),
     /// Checkmark / blank box (`TICKOL::TICK` / `TICKOL::BOXTICK`).
     Tick(bool),
@@ -2065,7 +2065,7 @@ pub enum Action {
     CleanActiveWeapon,
     ToggleFastReloadFlag,
     CycleWeaponAmmoType,
-    // Schema v9.0 Full Menyoo Remake: Armed Defenders/Attackers, Gang Wars, Vehicle Wheel/Stunts, World Chaos & Spooner DB
+    // Schema v9.0 Full Spofy Remake: Armed Defenders/Attackers, Gang Wars, Vehicle Wheel/Stunts, World Chaos & Spooner DB
     CyclePedSpawnRole,
     CyclePedWeapon,
     TogglePedSpawnInvincible,
@@ -2719,7 +2719,7 @@ pub enum Action {
     PinCurrentLiveKarma,
     ToggleFavReorderMode,
     MoveFavouriteRow(usize),
-    // v3.4.4 Wave 2: Saved Weapon Loadouts (`menyooStuff/Loadouts/*.json`) & Direct RPG Attributes
+    // v3.4.4 Wave 2: Saved Weapon Loadouts (`Spofy/Loadouts/*.json`) & Direct RPG Attributes
     EquipSavedJsonLoadout(usize),
     DeleteSavedWeaponLoadout(usize),
     ToggleSavedLoadoutDeleteMode,
@@ -3152,7 +3152,11 @@ impl MenuItem {
     }
 }
 
-/// Bottom-left Sandbox feed notification toast (`Game::Print::PrintBottomLeft`).
+pub(crate) const VISIBLE_NOTICES: usize = 5;
+const MAX_NOTICES: usize = 16;
+const NOTICE_ENTER: Duration = Duration::from_millis(210);
+const NOTICE_EXIT: Duration = Duration::from_millis(240);
+
 #[derive(Clone, Debug)]
 pub struct FeedToast {
     pub sender: String,
@@ -3163,15 +3167,58 @@ pub struct FeedToast {
 }
 
 impl FeedToast {
+    pub(crate) fn join_error(&self) -> bool {
+        [&self.sender, &self.subtitle].iter().any(|s| {
+            s.contains("Join Failed") || s.contains("Join Room Failed")
+                || s.contains("Join Lobby Failed") || s.contains("Connection Error")
+                || s.contains("Connection Failed")
+        })
+    }
+
+    fn age(&self, now: Instant) -> Duration {
+        now.saturating_duration_since(self.created_at)
+    }
+
     pub fn alpha(&self, now: Instant) -> f32 {
-        let elapsed = now.saturating_duration_since(self.created_at).as_secs_f32();
-        let total = self.duration.as_secs_f32();
-        if elapsed >= total {
-            return 0.0;
+        let age = self.age(now);
+        let fade_in = age.as_secs_f32() / NOTICE_ENTER.as_secs_f32();
+        let fade_out = self.duration.saturating_sub(age).as_secs_f32() / NOTICE_EXIT.as_secs_f32();
+        let t = fade_in.min(fade_out).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    }
+
+    pub(crate) fn remaining_height(&self, now: Instant) -> f32 {
+        if self.age(now) < NOTICE_ENTER { 1. } else { self.alpha(now) }
+    }
+}
+
+impl MenyooState {
+    // The first five slots are live. Time in the bounded FIFO does not count
+    // against a message's display duration.
+    pub(crate) fn advance_notices(&mut self, now: Instant) {
+        let count = self.toasts.len().min(VISIBLE_NOTICES);
+        if count == 0 { return; }
+        let mut removed = 0;
+        for i in (0..count).rev() {
+            let item = &self.toasts[i];
+            let age = item.age(now);
+            if age >= item.duration {
+                self.toasts.remove(i);
+                removed += 1;
+                self.dirty = true;
+            } else if age < NOTICE_ENTER || item.duration - age <= NOTICE_EXIT {
+                self.dirty = true;
+            }
         }
-        let fade_in = (0.85 + elapsed / 0.08).min(1.0);
-        let fade_out = ((total - elapsed) / 0.45).min(1.0);
-        fade_in.min(fade_out).clamp(0.0, 1.0)
+        for item in self.toasts.iter_mut().take(VISIBLE_NOTICES).skip(count - removed) {
+            item.created_at = now;
+        }
+        if self.toasts.len() > VISIBLE_NOTICES {
+            let oldest = &mut self.toasts[0];
+            // Avoid hiding a whole burst at once. Allow a short reading interval.
+            let dwell = Duration::from_millis(950);
+            oldest.duration = oldest.duration.min(oldest.age(now).max(dwell) + NOTICE_EXIT);
+        }
     }
 }
 
@@ -3824,7 +3871,7 @@ pub struct SavedCoord {
     pub coords: [f32; 3],
 }
 
-/// Complete Menyoo menu runtime state.
+/// Complete Spofy menu runtime state.
 pub struct MenyooState {
     pub stuff_dir: PathBuf,
     pub cfg: MenyooConfig,
@@ -3842,6 +3889,7 @@ pub struct MenyooState {
     /// Rainbow fader phase (0..360 deg).
     pub rainbow_hue: f32,
     pub last_rainbow_tick: Instant,
+    last_caret_phase: u64,
     /// Throttled glare animation (`<= 6 Hz`) and HUD widget (`4..8 Hz`) redraw timers.
     pub last_glare_tick: Instant,
     pub last_hud_tick: Instant,
@@ -3872,7 +3920,7 @@ pub struct MenyooState {
     pub rapid_fire: bool,
     pub rapid_fire_hz: u32,
 
-    // Classic Menyoo trainer toggles (persisted & bridge-ready for Engine scrNative)
+    // Classic Spofy trainer toggles (persisted & bridge-ready for Engine scrNative)
     pub player_invincible: bool,
     pub player_invisible: bool,
     pub player_no_ragdoll: bool,
@@ -4391,7 +4439,7 @@ pub struct MenyooState {
     pub timed_randomizer_show_bar: bool,
     pub random_wep_on_shot: bool,
     last_rand_hud_redraw: Option<Instant>,
-    // v3.2.4 PR #15: Persistent Menu Favourites (`menyooStuff/MenuFavourites.tsv`)
+    // v3.2.4 PR #15: Persistent Menu Favourites (`Spofy/MenuFavourites.tsv`)
     pub menu_favourites: Vec<MenuFavourite>,
     pub last_browsed_option: Option<(SubmenuId, String)>,
     /// v3.3.8 (`#47`): Index inside `menu_favourites` currently grabbed for live Up/Down reordering.
@@ -4436,7 +4484,7 @@ pub struct MenyooState {
     pub spooner_target_veh_secondary: u8,
     /// Currently previewed `(kind, hash64)` in Classic Spooner crosshair preview.
     last_spooner_preview: (u8, u64),
-    // v3.4.4 Wave 2: Named JSON Weapon Loadouts (`menyooStuff/Loadouts/*.json`) & RPG Attribute Ranks
+    // v3.4.4 Wave 2: Named JSON Weapon Loadouts (`Spofy/Loadouts/*.json`) & RPG Attribute Ranks
     pub saved_weapon_loadouts: Vec<String>,
     pub saved_loadout_delete_mode: bool,
     pub seen_saved_loadout_write_seq: u64,
@@ -4509,7 +4557,7 @@ impl MenyooState {
         sound::set_volume(cfg.sound_volume);
         sound::load_bank(&stuff_dir.join("Sounds"), cfg.classic_cues);
 
-        // Seed lighting sliders from launch env vars so Menyoo starts matching Run12!
+        // Seed lighting sliders from launch env vars so Spofy starts matching Run12!
         let ambient_level = std::env::var("MENYOO_DX12_AMBIENT")
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
@@ -4597,6 +4645,7 @@ impl MenyooState {
             using_controller: false,
             rainbow_hue: 180.0,
             last_rainbow_tick: Instant::now(),
+            last_caret_phase: 0,
             last_glare_tick: Instant::now(),
             last_hud_tick: Instant::now(),
             start_time: Instant::now(),
@@ -4796,7 +4845,7 @@ impl MenyooState {
             veh_radio_muted: false,
             veh_tint_param: 0.0,
             veh_alpha: 255,
-            veh_plate_text: "MENYOO".into(),
+            veh_plate_text: "SPOFY".into(),
             explosion_tag_idx: 0,
             wep_triggerbot: false,
             wep_tranq_rounds: false,
@@ -5458,7 +5507,7 @@ impl MenyooState {
         }
     }
 
-    /// Hot-reloads `menyooConfig.ini`, `rvas.json`, `Favourites.ini`, and `Sounds/*.wav`
+    /// Hot-reloads `spofyConfig.ini`, `rvas.json`, `Favourites.ini`, and `Sounds/*.wav`
     /// without restarting the game (`Ctrl+F7`).
     pub fn hot_reload_all(&mut self) {
         self.cfg = MenyooConfig::load(&self.stuff_dir);
@@ -5572,7 +5621,7 @@ impl MenyooState {
         let (np, nv, nw, no) = crate::names::stats();
         let names_tot = np + nv + nw + no;
         self.push_toast(
-            "Menyoo Hot-Reload",
+            "Spofy Hot-Reload",
             "Ctrl+F7 Live Reload",
             &format!("Reloaded INI, Favourites, {n} RVAs & {names_tot} Names."),
             Duration::from_secs(4),
@@ -6757,42 +6806,42 @@ impl MenyooState {
             ),
             TextPromptKind::SaveCustomTheme => (
                 "Save Custom Theme (.ini)",
-                "Saved to menyooStuff/Themes/<name>.ini",
+                "Saved to Spofy/Themes/<name>.ini",
                 "My Neon Theme".into(),
             ),
             TextPromptKind::CustomFontPath => (
                 "Custom Font File (.ttf / .otf)",
-                "Filename in menyooStuff/Fonts/ or full path (blank = default)",
+                "Filename in Spofy/Fonts/ or full path (blank = default)",
                 self.cfg.custom_font_path.clone(),
             ),
             TextPromptKind::CustomHeaderPath => (
                 "Custom Header Banner (.png / .jpg)",
-                "Filename in menyooStuff/Headers/ or full path (blank = default)",
+                "Filename in Spofy/Headers/ or full path (blank = default)",
                 self.cfg.custom_header_path.clone(),
             ),
             TextPromptKind::SaveCustomVehicle => (
                 "Save Custom Vehicle Preset (.json)",
-                "Saved to menyooStuff/Vehicles/<name>.json",
+                "Saved to Spofy/Vehicles/<name>.json",
                 format!("Vice Ride #{}", self.saved_vehicles.len() + 1),
             ),
             TextPromptKind::SaveSpoonerScene => (
                 "Save Object Spooner Scene (.json)",
-                "Saved to menyooStuff/Spooner/<name>.json",
+                "Saved to Spofy/Spooner/<name>.json",
                 format!("Metro Map #{}", self.spooner_scenes.len() + 1),
             ),
             TextPromptKind::SaveSpoonerMapName => (
                 "Save Stunt / Spooner Map (.json)",
-                "Saved to menyooStuff/Maps/<name>.json (transforms + attachments)",
+                "Saved to Spofy/Maps/<name>.json (transforms + attachments)",
                 format!("Stunt Map #{}", self.spooner_maps.len() + 1),
             ),
             TextPromptKind::SaveOutfit => (
                 "Save Wardrobe Outfit (.json)",
-                "Saved to menyooStuff/Outfits/<name>.json",
+                "Saved to Spofy/Outfits/<name>.json",
                 format!("Vice Outfit #{}", self.saved_outfits.len() + 1),
             ),
             TextPromptKind::SaveWeaponLoadout => (
                 "Save Weapon Loadout (.json)",
-                "Saved to menyooStuff/Loadouts/<name>.json",
+                "Saved to Spofy/Loadouts/<name>.json",
                 format!("Loadout #{}", self.saved_weapon_loadouts.len() + 1),
             ),
             TextPromptKind::AppearanceOutfitHash => (
@@ -6855,7 +6904,7 @@ impl MenyooState {
             ),
             TextPromptKind::SavePartPreset => (
                 "Save Wardrobe Parts Preset (.json)",
-                "Saves copied/inspected clothing parts to menyooStuff/saved_outfits.json",
+                "Saves copied/inspected clothing parts to Spofy/saved_outfits.json",
                 format!("Part Set #{}", self.saved_part_presets.len() + 1),
             ),
             TextPromptKind::LiveStatSearch => (
@@ -6880,7 +6929,7 @@ impl MenyooState {
             ),
             TextPromptKind::SaveBookmarkName => (
                 "Save Custom Teleport Bookmark",
-                "Saves current XYZ & heading into menyooStuff/teleports.json",
+                "Saves current XYZ & heading into Spofy/teleports.json",
                 format!("Spot #{}", self.teleport_bookmarks.len() + 1),
             ),
             TextPromptKind::GlobalMenuSearch => (
@@ -7128,10 +7177,10 @@ impl MenyooState {
                 if let [x, y, z] = nums[..] && x.is_finite() && y.is_finite() && z.is_finite() {
                     self.custom_coords = [x, y, z];
                     sound::play(MenuSound::Select);
-                    self.push_toast("Menyoo Teleport", "Coordinates Set", &format!("{x:.1}, {y:.1}, {z:.1}"), Duration::from_secs(3), false);
+                    self.push_toast("Spofy Teleport", "Coordinates Set", &format!("{x:.1}, {y:.1}, {z:.1}"), Duration::from_secs(3), false);
                 } else {
                     sound::play(MenuSound::Error);
-                    self.push_toast("Menyoo Teleport", "Parse Error", "Enter 3 numbers: X, Y, Z", Duration::from_secs(3), false);
+                    self.push_toast("Spofy Teleport", "Parse Error", "Enter 3 numbers: X, Y, Z", Duration::from_secs(3), false);
                 }
             }
             TextPromptKind::FavouriteName => {
@@ -7150,7 +7199,7 @@ impl MenyooState {
                     Ok(()) => {
                         self.custom_themes = trainer::list_custom_themes(&self.stuff_dir);
                         sound::play(MenuSound::Select);
-                        self.push_toast("Menyoo Themes", "Saved Custom Theme", val, Duration::from_secs(4), true);
+                        self.push_toast("Spofy Themes", "Saved Custom Theme", val, Duration::from_secs(4), true);
                     }
                     Err(_) => sound::play(MenuSound::Error),
                 }
@@ -7188,7 +7237,7 @@ impl MenyooState {
                     self.push_toast(
                         "Menu Fonts",
                         "Font Not Found",
-                        "Using built-in fallback — verify .ttf/.otf path in menyooStuff/Fonts/.",
+                        "Using built-in fallback — verify .ttf/.otf path in Spofy/Fonts/.",
                         Duration::from_secs(5),
                         true,
                     );
@@ -7227,7 +7276,7 @@ impl MenyooState {
                     self.push_toast(
                         "Menu Header Banner",
                         "Banner Not Found",
-                        "Using default header — verify .png/.jpg path in menyooStuff/Headers/.",
+                        "Using default header — verify .png/.jpg path in Spofy/Headers/.",
                         Duration::from_secs(5),
                         true,
                     );
@@ -7280,7 +7329,7 @@ impl MenyooState {
                     bulletproof_tires: self.veh_bulletproof_tires,
                     drift_mode: self.veh_drift_mode,
                     power_mult: self.veh_power_mult,
-                    plate_text: if self.veh_plate_text == "MENYOO" {
+                    plate_text: if self.veh_plate_text == "SPOFY" {
                         String::new()
                     } else {
                         self.veh_plate_text.clone()
@@ -7332,7 +7381,7 @@ impl MenyooState {
                         self.push_toast(
                             "Apex Customs",
                             "Saved Shareable JSON",
-                            &format!("Saved menyooStuff\\Vehicles\\{val}.json — copy & share with friends!"),
+                            &format!("Saved Spofy\\Vehicles\\{val}.json — copy & share with friends!"),
                             Duration::from_secs(5),
                             true,
                         );
@@ -7351,7 +7400,7 @@ impl MenyooState {
                         self.push_toast(
                             "Object Spooner",
                             "Scene Saved",
-                            &format!("Saved \"{val}\" ({count} entities, {mcount} markers) to menyooStuff/Spooner/"),
+                            &format!("Saved \"{val}\" ({count} entities, {mcount} markers) to Spofy/Spooner/"),
                             Duration::from_secs(4),
                             true,
                         );
@@ -7370,7 +7419,7 @@ impl MenyooState {
                         self.push_toast(
                             "Stunt Maps",
                             "Map Saved",
-                            &format!("Saved \"{val}\" ({count} entities, {mcount} markers) to menyooStuff/Maps/!"),
+                            &format!("Saved \"{val}\" ({count} entities, {mcount} markers) to Spofy/Maps/!"),
                             Duration::from_secs(4),
                             true,
                         );
@@ -7447,7 +7496,7 @@ impl MenyooState {
                             "Wardrobe",
                             "Outfit Saved",
                             &format!(
-                                "Saved \"{val}\" ({item_cnt} parts, {morph_cnt} morphs) to menyooStuff/Outfits/!"
+                                "Saved \"{val}\" ({item_cnt} parts, {morph_cnt} morphs) to Spofy/Outfits/!"
                             ),
                             Duration::from_secs(4),
                             true,
@@ -7700,7 +7749,7 @@ impl MenyooState {
                             self.push_toast(
                                 "Part Saver",
                                 "Preset Saved",
-                                &format!("Saved '{val}' ({part_cnt} parts) to menyooStuff/saved_outfits.json!"),
+                                &format!("Saved '{val}' ({part_cnt} parts) to Spofy/saved_outfits.json!"),
                                 Duration::from_secs(3),
                                 true,
                             );
@@ -8137,23 +8186,7 @@ impl MenyooState {
     /// Glass Search Button inside BOTH Modern Revamp and Classic (including Shop Banner) headers,
     /// derived 1:1 from shared `render::menu_panel_metrics_ex` so it scales with `cfg.menu_scale`!
     pub fn header_search_button_rect_for(&self, visible_rows: usize) -> (i32, i32, i32, i32) {
-        let has_shop_banner = !self.cfg.modern_ui
-            && self.cfg.category_banners
-            && !self.cfg.rainbow_mode
-            && matches!(
-                self.current_sub,
-                SubmenuId::WeaponOptions
-                    | SubmenuId::WeaponAttachments
-                    | SubmenuId::WeaponFunMods
-                    | SubmenuId::VehicleCustoms
-                    | SubmenuId::VehicleLscMods
-                    | SubmenuId::VehicleExtras
-                    | SubmenuId::VehicleDoors
-                    | SubmenuId::SavedVehicles
-                    | SubmenuId::VehicleTechSystems
-                    | SubmenuId::VehicleSpawner
-            );
-        crate::render::menu_panel_metrics_ex(&self.cfg, visible_rows, has_shop_banner)
+        crate::render::menu_panel_metrics_ex(&self.cfg, visible_rows, false)
             .search_button_rect()
     }
 
@@ -8198,7 +8231,7 @@ impl MenyooState {
         }
     }
 
-    /// Runs an on-demand case-insensitive search across all Menyoo submenus (`0 ms` idle cost —
+    /// Runs an on-demand case-insensitive search across all Spofy submenus (`0 ms` idle cost —
     /// executes strictly when the user submits a Global Menu Search query!).
     pub fn run_global_menu_search(&mut self, query_raw: &str) {
         let q = query_raw.trim();
@@ -8467,7 +8500,7 @@ impl MenyooState {
         );
     }
 
-    /// Quick hotkeys usable even while Menyoo is closed (`Alt+H/B/V/T`).
+    /// Quick hotkeys usable even while Spofy is closed (`Alt+H/B/V/T`).
     pub fn run_quick_hotkey(&mut self, code: u8) {
         if !self.cfg.quick_hotkeys {
             return;
@@ -8508,7 +8541,7 @@ impl MenyooState {
         self.dirty = true;
     }
 
-    /// Handles classic Menyoo Mouse Support (`Menu::bit_mouse`) in `1920x1080` canvas coords.
+    /// Handles classic Spofy Mouse Support (`Menu::bit_mouse`) in `1920x1080` canvas coords.
     /// Returns `true` when PlayStation (PS5 DualSense / PS4) prompt badges should be rendered
     /// (respecting `Settings -> Controller Prompts` override and auto-detected `BRIDGE.pad_kind`).
     pub fn use_playstation_glyphs(&self) -> bool {
@@ -8730,7 +8763,7 @@ impl MenyooState {
         };
     }
 
-    /// Re-pushes all persisted `menyooConfig.ini` toggles into `hook.rs` AFTER the hook is live
+    /// Re-pushes all persisted `spofyConfig.ini` toggles into `hook.rs` AFTER the hook is live
     /// and the local player ped has spawned (fixes settings dropped before `hook::is_installed()`!).
     pub fn apply_boot_persisted_config(&mut self) {
         self.player_no_hit_reactions = self.cfg.no_hit_reactions;
@@ -9341,25 +9374,7 @@ impl MenyooState {
         if total == 0 {
             return;
         }
-        let has_shop_banner = !self.cfg.modern_ui
-            && self.cfg.category_banners
-            && !self.cfg.rainbow_mode
-            && matches!(
-                self.current_sub,
-                SubmenuId::WeaponOptions
-                    | SubmenuId::WeaponAttachments
-                    | SubmenuId::WeaponFunMods
-                    | SubmenuId::WeaponLoadouts
-                    | SubmenuId::SavedWeaponLoadouts
-                    | SubmenuId::VehicleCustoms
-                    | SubmenuId::VehicleLscMods
-                    | SubmenuId::VehicleExtras
-                    | SubmenuId::VehicleDoors
-                    | SubmenuId::SavedVehicles
-                    | SubmenuId::VehicleTechSystems
-                    | SubmenuId::VehicleSpawner
-            );
-        let m = crate::render::menu_panel_metrics_ex(&self.cfg, vis_rows, has_shop_banner);
+        let m = crate::render::menu_panel_metrics_ex(&self.cfg, vis_rows, false);
         let menu_w = m.menu_w;
         let menu_x = m.menu_x;
         let row_h = m.row_h;
@@ -9392,7 +9407,7 @@ impl MenyooState {
         }
         if left_click {
             if matches!(items[idx].right, ItemRight::Slider { adjustable: true, .. }) {
-                let dir = if cx < menu_x + menu_w - 75 { -1 } else { 1 };
+                let dir = if cx < menu_x + menu_w - 14 - m.slider_width() / 2 { -1 } else { 1 };
                 self.nav_left_right(dir, false);
             } else {
                 self.nav_select(false);
@@ -9411,19 +9426,38 @@ impl MenyooState {
         if !self.cfg.show_notifications {
             return;
         }
-        if self.toasts.len() >= 3 {
-            self.toasts.remove(0);
+        if self.toasts.iter().any(|t| t.sender == sender && t.subtitle == subtitle && t.body == body) {
+            return;
         }
+        if self.toasts.len() == MAX_NOTICES {
+            self.toasts.remove(VISIBLE_NOTICES);
+        }
+        let now = Instant::now();
         self.toasts.push(FeedToast {
-            sender: match sender.strip_prefix("Menyoo") {
-                Some(suffix) if suffix.is_empty() || suffix.starts_with(' ') => format!("Spofy{suffix}"),
-                _ => sender.to_owned(),
-            },
+            sender: sender.to_owned(),
             subtitle: subtitle.to_owned(),
             body: body.to_owned(),
-            created_at: Instant::now(),
-            duration,
+            created_at: now,
+            duration: duration.max(Duration::from_millis(950) + NOTICE_EXIT),
         });
+        if self.toasts.last().is_some_and(FeedToast::join_error) {
+            // Keep endpoints, names, invite codes and passwords out of diagnostics.
+            let reason = body.to_ascii_lowercase();
+            crate::diagnostics::event(if reason.contains("timeout") || reason.contains("timed out") {
+                "online.join_failed.timeout"
+            } else if reason.contains("password") || reason.contains("denied") {
+                "online.join_failed.access"
+            } else if reason.contains("full") {
+                "online.join_failed.full"
+            } else if reason.contains("not found") || reason.contains("expired") {
+                "online.join_failed.missing"
+            } else if reason.contains("relay") || reason.contains("resolve") {
+                "online.join_failed.route"
+            } else {
+                "online.join_failed"
+            });
+        }
+        self.advance_notices(now);
         if play_chime {
             sound::play(MenuSound::TextArrive);
         }
@@ -9698,7 +9732,7 @@ impl MenyooState {
                 "Apex Customs",
                 "Saved Shareable JSON",
                 &format!(
-                    "Saved \"{label}\" ({mods} live mods) to menyooStuff\\Vehicles\\!"
+                    "Saved \"{label}\" ({mods} live mods) to Spofy\\Vehicles\\!"
                 ),
                 Duration::from_secs(5),
                 true,
@@ -9721,7 +9755,7 @@ impl MenyooState {
                 "Wardrobe",
                 "Full Outfit Saved",
                 &format!(
-                    "Saved \"{label}\" ({parts} full MetaPed slots + body) to menyooStuff/Outfits/!"
+                    "Saved \"{label}\" ({parts} full MetaPed slots + body) to Spofy/Outfits/!"
                 ),
                 Duration::from_secs(4),
                 true,
@@ -9743,7 +9777,7 @@ impl MenyooState {
             self.push_toast(
                 "Weapon Loadouts",
                 "Loadout Saved",
-                &format!("Saved \"{label}\" ({cnt} weapons) to menyooStuff/Loadouts/!"),
+                &format!("Saved \"{label}\" ({cnt} weapons) to Spofy/Loadouts/!"),
                 Duration::from_secs(4),
                 true,
             );
@@ -9834,11 +9868,7 @@ impl MenyooState {
             );
             self.dirty = true;
         }
-        let before = self.toasts.len();
-        self.toasts.retain(|t| t.alpha(now) > 0.005);
-        if self.toasts.len() != before || !self.toasts.is_empty() {
-            self.dirty = true;
-        }
+        self.advance_notices(now);
 
         // Silent Startup Preset Pass 2 (post-save-load settle +4s) & lock-free ped-swap re-apply (`0.000 ms` idle!).
         if let Some(settle_at) = self.startup_preset_settle_at
@@ -10051,7 +10081,14 @@ impl MenyooState {
             self.push_live_clock_time(h, m, s);
         }
 
-        if self.spooner_mode || self.text_prompt.is_some() {
+        if self.text_prompt.is_some() {
+            let phase = (now.saturating_duration_since(self.start_time).as_millis() / 500) as u64;
+            if phase != self.last_caret_phase {
+                self.last_caret_phase = phase;
+                self.dirty = true;
+            }
+        }
+        if self.spooner_mode {
             self.dirty = true;
         }
 
@@ -10059,7 +10096,7 @@ impl MenyooState {
             .overlay_active
             .store(self.has_visible_hud(), Ordering::Release);
 
-        // Authentic Menyoo 20 ms Rainbow Fader (`TickRainbowFader` in Routine.cpp).
+        // Authentic Spofy 20 ms Rainbow Fader (`TickRainbowFader` in Routine.cpp).
         if self.cfg.rainbow_mode
             && self.is_open
             && now.duration_since(self.last_rainbow_tick) >= Duration::from_millis(20)
@@ -10073,16 +10110,6 @@ impl MenyooState {
             self.dirty = true;
         }
 
-        // Glare sweep animation while open + globe enabled (Classic UI only — Modern UI does not
-        // draw the Classic glare sweep, eliminating 6 Hz idle re-rasters & GPU uploads while open!).
-        if self.is_open
-            && self.cfg.titlebox_globe
-            && !self.cfg.modern_ui
-            && now.duration_since(self.last_glare_tick) >= Duration::from_millis(166)
-        {
-            self.last_glare_tick = now;
-            self.dirty = true;
-        }
         // Header Search Button hover, click-ripple & welcome glint animations (0 extra redraws once settled!).
         if self.is_open && !self.online_open() {
             let dt_s = self
@@ -10275,17 +10302,7 @@ impl MenyooState {
         self.search_btn_glint_at = Some(now);
         self.last_ui_anim_tick = Some(now);
         sound::play(MenuSound::FocusIn);
-        if !self.first_open_done {
-            self.first_open_done = true;
-            // Exact MAFINS Routine.cpp line 94 homage with a cheeky Sandbox Engine PC joke!
-            self.push_toast(
-                "",
-                "",
-                "Spofy Overlay — Pure-Rust DirectX 12 Mod Menu",
-                Duration::from_secs(7),
-                true,
-            );
-        }
+        self.first_open_done = true;
         self.sync_bridge();
         self.dirty = true;
     }
@@ -11142,7 +11159,7 @@ impl MenyooState {
         }
     }
 
-    /// Toggles pinning `(sub, label)` in persistent `menyooStuff/MenuFavourites.tsv`.
+    /// Toggles pinning `(sub, label)` in persistent `Spofy/MenuFavourites.tsv`.
     /// Returns `Some(true)` if pinned, `Some(false)` if unpinned, or `None` if not pinnable.
     pub fn toggle_favourite_entry(&mut self, sub: SubmenuId, label: &str) -> Option<bool> {
         let sk = sub.stable_key()?;
@@ -11586,7 +11603,7 @@ impl MenyooState {
     }
 
     /// Completes an interactive "Press Any Key" FreeCam (`0..=7`) or Custom Keybind (`10..=19`)
-    /// rebind and persists it cleanly to `menyooConfig.ini`.
+    /// rebind and persists it cleanly to `spofyConfig.ini`.
     pub fn finish_rebind(&mut self, vk: u8) {
         let Some(slot) = self.pending_rebind.take() else {
             return;
@@ -11787,7 +11804,7 @@ impl MenyooState {
 
     /// Resolves a named safe zero-arg menu action identifier (shorthand alias, `Action` variant
     /// name like `WipeAllCrimeHeat` / `VehicleRepair`, or canonical English menu label fallback)
-    /// for `menyooStuff/keybinds.ini` (`GH #121`).
+    /// for `Spofy/keybinds.ini` (`GH #121`).
     pub fn resolve_keybind_menu_action(&self, name: &str) -> Option<Action> {
         #[cfg(feature = "coop-standalone")]
         {
@@ -11948,7 +11965,7 @@ impl MenyooState {
         }
     }
 
-    /// Resolves any safe zero-arg menu item by its **canonical English label** across Menyoo's
+    /// Resolves any safe zero-arg menu item by its **canonical English label** across Spofy's
     /// submenus (language-independent and safe while the menu is closed; `GH #121`).
     pub fn resolve_keybind_menu_label(&self, target_label: &str) -> Option<Action> {
         let needle = target_label.trim();
@@ -12151,7 +12168,7 @@ impl MenyooState {
     }
 
     /// Global Waypoint quick hotkey (`F6` = instant warp to active waypoint; `Shift+F6` = open
-    /// Menyoo directly into `Waypoint Manager & GPS`). Works even while the menu is closed!
+    /// Spofy directly into `Waypoint Manager & GPS`). Works even while the menu is closed!
     pub fn trigger_waypoint_hotkey(&mut self, open_manager: bool) {
         if !self.waypoint_hotkey_f6 {
             return;
@@ -12436,7 +12453,7 @@ impl MenyooState {
                 if hook::enqueue(MainThreadCmd::ReplenishAndRepair) {
                     self.push_toast("", "", "Chugged a Sprunk & topped off your gear. Health & car restored!", Duration::from_secs(4), true);
                 } else {
-                    self.push_toast("Menyoo", "Hook Off", "Enable Main-Thread Cheat Hook in RVA Inspector first.", Duration::from_secs(4), false);
+                    self.push_toast("Spofy", "Hook Off", "Enable Main-Thread Cheat Hook in RVA Inspector first.", Duration::from_secs(4), false);
                 }
             }
             Action::TogglePlayerInvincible => {
@@ -13033,7 +13050,7 @@ impl MenyooState {
                 self.auto_sprint = !self.auto_sprint;
                 self.sync_bridge();
                 self.push_toast(
-                    "Menyoo Controls",
+                    "Spofy Controls",
                     "LIVE Input Assist",
                     if self.auto_sprint { "Auto-Sprint ON" } else { "Auto-Sprint OFF" },
                     Duration::from_secs(3),
@@ -13046,7 +13063,7 @@ impl MenyooState {
             }
             Action::TestRumble => {
                 BRIDGE.test_rumble_ticks.store(32, Ordering::Release);
-                self.push_toast("Menyoo Controls", "Haptics", "Sent rumble pulse to Slot 0 pad.", Duration::from_secs(2), false);
+                self.push_toast("Spofy Controls", "Haptics", "Sent rumble pulse to Slot 0 pad.", Duration::from_secs(2), false);
             }
 
             // --- Vehicle ---
@@ -13140,7 +13157,7 @@ impl MenyooState {
             }
             Action::WarpIntoLastVehicle => {
                 if hook::enqueue(MainThreadCmd::WarpIntoLastSpawnedVehicle) {
-                    self.push_toast("Menyoo Vehicle", "Driver Seat", "Warped into last spawned vehicle!", Duration::from_secs(3), true);
+                    self.push_toast("Spofy Vehicle", "Driver Seat", "Warped into last spawned vehicle!", Duration::from_secs(3), true);
                 }
             }
             Action::ClearVehicleSearch => {
@@ -13154,24 +13171,24 @@ impl MenyooState {
                 self.veh_dirt_level = 0.0;
                 let _ = hook::enqueue(MainThreadCmd::SetVehicleDirtLevel(0.0));
                 if hook::enqueue(MainThreadCmd::VehicleRepairSilent) {
-                    self.push_toast("Menyoo Vehicle", "LIVE Repair", "Repaired & washed vehicle on main thread!", Duration::from_secs(3), true);
+                    self.push_toast("Spofy Vehicle", "LIVE Repair", "Repaired & washed vehicle on main thread!", Duration::from_secs(3), true);
                 } else {
-                    self.push_toast("Menyoo Vehicle", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
+                    self.push_toast("Spofy Vehicle", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
                 }
             }
             Action::FlipVehicleUpright => {
                 if hook::enqueue(MainThreadCmd::FlipVehicleUpright) {
-                    self.push_toast("Menyoo Vehicle", "Flip Upright", "Leveled vehicle upright onto road!", Duration::from_secs(3), true);
+                    self.push_toast("Spofy Vehicle", "Flip Upright", "Leveled vehicle upright onto road!", Duration::from_secs(3), true);
                 }
             }
             Action::DeleteCurrentVehicle => {
                 if hook::enqueue(MainThreadCmd::DeleteCurrentVehicle) {
-                    self.push_toast("Menyoo Vehicle", "Deleted", "Removed vehicle via DestroyEntity!", Duration::from_secs(3), true);
+                    self.push_toast("Spofy Vehicle", "Deleted", "Removed vehicle via DestroyEntity!", Duration::from_secs(3), true);
                 }
             }
             Action::ToggleVehicleEngine => {
                 if hook::enqueue(MainThreadCmd::ToggleVehicleEngine) {
-                    self.push_toast("Menyoo Vehicle", "Engine", "Toggled vehicle engine state!", Duration::from_secs(3), false);
+                    self.push_toast("Spofy Vehicle", "Engine", "Toggled vehicle engine state!", Duration::from_secs(3), false);
                 }
             }
             Action::VehicleDoorsAll(mode) => {
@@ -13190,7 +13207,7 @@ impl MenyooState {
                 self.veh_weapons = !self.veh_weapons;
                 self.sync_hook_loops();
                 self.push_toast(
-                    "Menyoo Vehicle",
+                    "Spofy Vehicle",
                     "Vehicle Weapons",
                     if self.veh_weapons { "Vehicle Rockets ON — Press LMB / E / L3 while driving!" } else { "Vehicle Weapons OFF." },
                     Duration::from_secs(3),
@@ -13219,7 +13236,7 @@ impl MenyooState {
                 if let Some((name, rgb)) = PRESET_COLOURS.get(idx) {
                     self.veh_sec_rgb = *rgb;
                     let _ = hook::enqueue(MainThreadCmd::SetVehicleSecondaryRgb(*rgb));
-                    self.push_toast("Menyoo Customs", "Secondary Paint", &format!("Applied 2nd color: {name}"), Duration::from_secs(3), true);
+                    self.push_toast("Spofy Customs", "Secondary Paint", &format!("Applied 2nd color: {name}"), Duration::from_secs(3), true);
                 }
             }
             Action::ToggleVehNeon => {
@@ -13476,14 +13493,14 @@ impl MenyooState {
                     self.veh_custom_rgb = *rgb;
                     self.sync_hook_loops();
                     let _ = hook::enqueue(MainThreadCmd::SetVehicleCustomRgb(*rgb));
-                    self.push_toast("Menyoo Customs", "LIVE Paint", &format!("Painted vehicle: {name}"), Duration::from_secs(3), true);
+                    self.push_toast("Spofy Customs", "LIVE Paint", &format!("Painted vehicle: {name}"), Duration::from_secs(3), true);
                 }
             }
             Action::ToggleAutoDrive => {
                 self.auto_drive = !self.auto_drive;
                 self.sync_bridge();
                 self.push_toast(
-                    "Menyoo Vehicle",
+                    "Spofy Vehicle",
                     "LIVE Cruise Control",
                     if self.auto_drive { "Auto-Drive RT Cruise ON" } else { "Auto-Drive RT Cruise OFF" },
                     Duration::from_secs(3),
@@ -13511,16 +13528,16 @@ impl MenyooState {
                                 self.push_toast("", "", "Teleported +5.0m forward along facing heading.", Duration::from_secs(3), false);
                             }
                         }
-                        Err(e) => self.push_toast("Menyoo Teleport", "Status", e, Duration::from_secs(3), false),
+                        Err(e) => self.push_toast("Spofy Teleport", "Status", e, Duration::from_secs(3), false),
                     }
                 } else {
-                    self.push_toast("Menyoo Teleport", "Preview", "Waiting for live player ped pointer.", Duration::from_secs(3), false);
+                    self.push_toast("Spofy Teleport", "Preview", "Waiting for live player ped pointer.", Duration::from_secs(3), false);
                 }
             }
             Action::TeleportWaypoint => {
                 let base = BRIDGE.title_image_base.load(Ordering::Relaxed);
                 if base == 0 {
-                    self.push_toast("Menyoo Teleport", "Preview Mode", "Launch game & drop a map waypoint to warp live.", Duration::from_secs(3), false);
+                    self.push_toast("Spofy Teleport", "Preview Mode", "Launch game & drop a map waypoint to warp live.", Duration::from_secs(3), false);
                 } else if let Some((wp, is_map)) = trainer::read_active_waypoint(base, &self.rvas) {
                     let fallback_z = self
                         .world
@@ -13543,7 +13560,7 @@ impl MenyooState {
                             } else {
                                 let src = if is_map { "Map Waypoint" } else { "GPS Objective" };
                                 self.push_toast(
-                                    "Menyoo Teleport",
+                                    "Spofy Teleport",
                                     src,
                                     &format!("Warped safely to {:.0}, {:.0}, {:.0}!", target[0], target[1], target[2]),
                                     Duration::from_secs(4),
@@ -13551,12 +13568,12 @@ impl MenyooState {
                                 );
                             }
                         }
-                        Err(e) => self.push_toast("Menyoo Teleport", "Waypoint", e, Duration::from_secs(3), false),
+                        Err(e) => self.push_toast("Spofy Teleport", "Waypoint", e, Duration::from_secs(3), false),
                     }
                 } else {
                     sound::play(MenuSound::Error);
                     self.push_toast(
-                        "Menyoo Waypoints",
+                        "Spofy Waypoints",
                         "No Active Waypoint / Pin",
                         "Place a GPS Waypoint or Map Pin on Pause Map (Esc/Start), OR press Shift+F6!",
                         Duration::from_secs(5),
@@ -13566,9 +13583,9 @@ impl MenyooState {
             }
             Action::TeleportNearestVehicle => {
                 if hook::enqueue(MainThreadCmd::TeleportIntoNearestVehicle) {
-                    self.push_toast("Menyoo Teleport", "Nearest Vehicle", "Warped into closest vehicle's driver seat!", Duration::from_secs(3), true);
+                    self.push_toast("Spofy Teleport", "Nearest Vehicle", "Warped into closest vehicle's driver seat!", Duration::from_secs(3), true);
                 } else {
-                    self.push_toast("Menyoo Teleport", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
+                    self.push_toast("Spofy Teleport", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
                 }
             }
             Action::TeleportPreset(idx) => {
@@ -13581,8 +13598,8 @@ impl MenyooState {
                         trainer::direct_teleport(base, &self.rvas, *c)
                     };
                     match res {
-                        Ok(()) => self.push_toast("Menyoo Teleport", "LIVE Warp", &format!("Warped -> {name}"), Duration::from_secs(3), true),
-                        Err(e) => self.push_toast("Menyoo Teleport", name, e, Duration::from_secs(3), false),
+                        Ok(()) => self.push_toast("Spofy Teleport", "LIVE Warp", &format!("Warped -> {name}"), Duration::from_secs(3), true),
+                        Err(e) => self.push_toast("Spofy Teleport", name, e, Duration::from_secs(3), false),
                     }
                 }
             }
@@ -13593,7 +13610,7 @@ impl MenyooState {
                 if let Some(pos) = self.world.player_xyz {
                     self.custom_coords = pos;
                     self.push_toast(
-                        "Menyoo Teleport",
+                        "Spofy Teleport",
                         "Live Coordinates",
                         &format!("Grabbed {:.1}, {:.1}, {:.1}", pos[0], pos[1], pos[2]),
                         Duration::from_secs(3),
@@ -13601,7 +13618,7 @@ impl MenyooState {
                     );
                 } else {
                     sound::play(MenuSound::Error);
-                    self.push_toast("Menyoo Teleport", "Live Coordinates", "No live player ped pointer yet.", Duration::from_secs(3), false);
+                    self.push_toast("Spofy Teleport", "Live Coordinates", "No live player ped pointer yet.", Duration::from_secs(3), false);
                 }
             }
             Action::ApplyCustomCoords => {
@@ -13613,7 +13630,7 @@ impl MenyooState {
                 };
                 match res {
                     Ok(()) => self.push_toast(
-                        "Menyoo Teleport",
+                        "Spofy Teleport",
                         "LIVE Direct Teleport",
                         &format!(
                             "Warped to {:.1}, {:.1}, {:.1}",
@@ -13622,7 +13639,7 @@ impl MenyooState {
                         Duration::from_secs(3),
                         true,
                     ),
-                    Err(e) => self.push_toast("Menyoo Teleport", "Status", e, Duration::from_secs(3), false),
+                    Err(e) => self.push_toast("Spofy Teleport", "Status", e, Duration::from_secs(3), false),
                 }
             }
             Action::SaveFavouriteCoord => {
@@ -13632,7 +13649,7 @@ impl MenyooState {
                     coords: self.custom_coords,
                 });
                 let _ = trainer::save_favourites(&self.stuff_dir, &self.favourite_coords);
-                self.push_toast("Menyoo Teleport", "Favourites.ini", "Saved spot to menyooStuff/Favourites.ini.", Duration::from_secs(3), true);
+                self.push_toast("Spofy Teleport", "Favourites.ini", "Saved spot to Spofy/Favourites.ini.", Duration::from_secs(3), true);
             }
             Action::ApplyFavouriteCoord(idx) => {
                 if let Some(fav) = self.favourite_coords.get(idx).cloned() {
@@ -13644,8 +13661,8 @@ impl MenyooState {
                         trainer::direct_teleport(base, &self.rvas, fav.coords)
                     };
                     match res {
-                        Ok(()) => self.push_toast("Menyoo Teleport", "LIVE Warp", &format!("Warped -> {}", fav.name), Duration::from_secs(3), true),
-                        Err(e) => self.push_toast("Menyoo Teleport", &fav.name, e, Duration::from_secs(3), false),
+                        Ok(()) => self.push_toast("Spofy Teleport", "LIVE Warp", &format!("Warped -> {}", fav.name), Duration::from_secs(3), true),
+                        Err(e) => self.push_toast("Spofy Teleport", &fav.name, e, Duration::from_secs(3), false),
                     }
                 }
             }
@@ -13896,7 +13913,7 @@ impl MenyooState {
                 self.rapid_fire = !self.rapid_fire;
                 self.sync_bridge();
                 self.push_toast(
-                    "Menyoo Weapons",
+                    "Spofy Weapons",
                     "LIVE Rapid-Fire",
                     if self.rapid_fire { "Trigger Rapid-Fire ON" } else { "Trigger Rapid-Fire OFF" },
                     Duration::from_secs(3),
@@ -13925,7 +13942,7 @@ impl MenyooState {
                     self.active_lighting_preset = Some(idx);
                     BRIDGE.ambient_override.store(true, Ordering::Release);
                     self.sync_bridge();
-                    self.push_toast("Menyoo Lighting", "LIVE Applied", p.name, Duration::from_secs(3), false);
+                    self.push_toast("Spofy Lighting", "LIVE Applied", p.name, Duration::from_secs(3), false);
                 }
             }
             Action::AdjustAmbientLevel => {
@@ -13959,7 +13976,7 @@ impl MenyooState {
                     self.active_lighting_preset = None;
                     BRIDGE.ambient_override.store(true, Ordering::Release);
                     self.sync_bridge();
-                    self.push_toast("Menyoo Lighting", "Sky Tint", name, Duration::from_secs(2), false);
+                    self.push_toast("Spofy Lighting", "Sky Tint", name, Duration::from_secs(2), false);
                 }
             }
             Action::AdjustSsaoStrength => {
@@ -13984,7 +14001,7 @@ impl MenyooState {
                 BRIDGE.ambient_override.store(true, Ordering::Release);
                 self.sync_bridge();
                 self.push_toast(
-                    "Menyoo World",
+                    "Spofy World",
                     "EMP Blackout",
                     if self.emp_blackout { "Indirect GI Blackout ON" } else { "Indirect GI Restored" },
                     Duration::from_secs(3),
@@ -14007,7 +14024,7 @@ impl MenyooState {
                         interp: 0.0,
                         lock: self.engine_weather_locked,
                     }) {
-                        self.push_toast("Menyoo Weather", "LIVE Weather", &format!("Set weather: {}", w.name), Duration::from_secs(3), true);
+                        self.push_toast("Spofy Weather", "LIVE Weather", &format!("Set weather: {}", w.name), Duration::from_secs(3), true);
                     } else {
                         let base = BRIDGE.title_image_base.load(Ordering::Relaxed);
                         let _ = trainer::direct_set_weather(base, &self.rvas, w.id, self.engine_weather_locked);
@@ -14101,7 +14118,7 @@ impl MenyooState {
                 if hook::enqueue(MainThreadCmd::CycleWeather) {
                     self.push_toast("Weather", "Next Weather", "Cycled to the next weather condition.", Duration::from_secs(3), true);
                 } else {
-                    self.push_toast("Menyoo Weather", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
+                    self.push_toast("Spofy Weather", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
                 }
             }
 
@@ -14164,7 +14181,7 @@ impl MenyooState {
                 self.bullet_time_on_aim = !self.bullet_time_on_aim;
                 self.sync_bridge();
                 self.push_toast(
-                    "Menyoo Time",
+                    "Spofy Time",
                     "LIVE Bullet Time",
                     if self.bullet_time_on_aim {
                         "Bullet Time on Aim (LT / RMB) ON"
@@ -14185,7 +14202,7 @@ impl MenyooState {
                 self.timescale = 1.0;
                 self.bullet_time_on_aim = false;
                 self.sync_bridge();
-                self.push_toast("Menyoo Time", "LIVE Game Speed", "Restored 1.00x real-time speed.", Duration::from_secs(3), false);
+                self.push_toast("Spofy Time", "LIVE Game Speed", "Restored 1.00x real-time speed.", Duration::from_secs(3), false);
             }
 
             // --- Object Spooner (Schema v5 LIVE!) ---
@@ -14470,9 +14487,9 @@ impl MenyooState {
             Action::TriggerExplosionAhead => {
                 let (tag, name) = EXPLOSION_TAGS[self.explosion_tag_idx % EXPLOSION_TAGS.len()];
                 if hook::enqueue(MainThreadCmd::SpawnExplosionAhead { tag }) {
-                    self.push_toast("Menyoo World", "BOOM!", &format!("Detonated {name} 16m ahead via AddExplosion!"), Duration::from_secs(3), true);
+                    self.push_toast("Spofy World", "BOOM!", &format!("Detonated {name} 16m ahead via AddExplosion!"), Duration::from_secs(3), true);
                 } else {
-                    self.push_toast("Menyoo World", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
+                    self.push_toast("Spofy World", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
                 }
             }
 
@@ -14811,7 +14828,7 @@ impl MenyooState {
                     "Persistent Options",
                     if now_on { "Pinned for Startup" } else { "Unpinned" },
                     &format!(
-                        "{label} {} saved under [Persistent] in menyooConfig.ini.",
+                        "{label} {} saved under [Persistent] in spofyConfig.ini.",
                         if now_on { "pinned & enabled —" } else { "unpinned —" }
                     ),
                     Duration::from_secs(3),
@@ -14824,7 +14841,7 @@ impl MenyooState {
                 self.push_toast(
                     "Persistent Options",
                     "All Pins Cleared",
-                    "Cleared all [Persistent] startup pins in menyooConfig.ini.",
+                    "Cleared all [Persistent] startup pins in spofyConfig.ini.",
                     Duration::from_secs(3),
                     false,
                 );
@@ -15415,9 +15432,9 @@ impl MenyooState {
                     self.clamp_selection(true);
                 }
                 let body = if err == 0 {
-                    format!("Loaded {ok} native plugin(s) from menyooStuff/plugins/!")
+                    format!("Loaded {ok} native plugin(s) from Spofy/plugins/!")
                 } else {
-                    format!("Loaded {ok} plugin(s) with {err} error(s) — check menyooStuff/plugins.log.")
+                    format!("Loaded {ok} plugin(s) with {err} error(s) — check Spofy/plugins.log.")
                 };
                 self.push_toast(
                     "Plugins",
@@ -15524,7 +15541,7 @@ impl MenyooState {
                     "Startup Preset",
                     if removed { "Preset Cleared" } else { "Nothing Saved" },
                     if removed {
-                        "Deleted menyooStuff/startup_preset.ini cleanly."
+                        "Deleted Spofy/startup_preset.ini cleanly."
                     } else {
                         "No startup_preset.ini was present."
                     },
@@ -15655,7 +15672,7 @@ impl MenyooState {
                     self.push_toast(
                         "Inventory",
                         "Catalog Empty",
-                        "Ensure menyooStuff/names.json (Schema v5) is loaded (Ctrl+F7).",
+                        "Ensure Spofy/names.json (Schema v5) is loaded (Ctrl+F7).",
                         Duration::from_secs(3),
                         false,
                     );
@@ -15926,7 +15943,7 @@ impl MenyooState {
                 self.push_toast(
                     "Screenshot",
                     "Saved PNG",
-                    &format!("Captured menyooStuff/Screenshots/{name}"),
+                    &format!("Captured Spofy/Screenshots/{name}"),
                     Duration::from_secs(4),
                     true,
                 );
@@ -15956,7 +15973,7 @@ impl MenyooState {
                 let base = BRIDGE.title_image_base.load(Ordering::Relaxed);
                 match trainer::detach_last_spawned_vehicle(base, &self.rvas) {
                     Ok(()) => self.push_toast("", "", "Detached previous spawned vehicle handle (next spawn won't despawn it).", Duration::from_secs(4), true),
-                    Err(e) => self.push_toast("Menyoo", "Status", e, Duration::from_secs(3), false),
+                    Err(e) => self.push_toast("Spofy", "Status", e, Duration::from_secs(3), false),
                 }
             }
             Action::ScanCycleType => {
@@ -16289,7 +16306,7 @@ impl MenyooState {
                 }
             }
 
-            // --- Schema v9.0 Full Menyoo Remake Handlers ---
+            // --- Schema v9.0 Full Spofy Remake Handlers ---
             Action::CyclePedSpawnRole => {
                 self.ped_spawn_role = ((self.ped_spawn_role as i32 + step_dir).rem_euclid(PED_SPAWN_ROLES.len() as i32)) as u8;
             }
@@ -16882,7 +16899,7 @@ impl MenyooState {
             Action::TeleportNearestPoiBlip => {
                 if hook::enqueue(MainThreadCmd::TeleportToNearestPoiBlip) {
                     self.push_toast(
-                        "Menyoo Teleport",
+                        "Spofy Teleport",
                         "Nearest Map POI",
                         "Warping safely to nearest live Map POI / Venue blip!",
                         Duration::from_secs(3),
@@ -17527,7 +17544,7 @@ impl MenyooState {
                         Ok(_) => self.push_toast(
                             "Engine Stats",
                             "TSV Dump Saved",
-                            &format!("Wrote {} live stats to menyooStuff/live_stats_dump.tsv!", stats.len()),
+                            &format!("Wrote {} live stats to Spofy/live_stats_dump.tsv!", stats.len()),
                             Duration::from_secs(4),
                             true,
                         ),
@@ -18124,7 +18141,7 @@ impl MenyooState {
                     self.push_toast(
                         "Mission Launcher",
                         "Catalog Empty",
-                        "Load Schema v3 names.json in menyooStuff/ and press Ctrl+F7.",
+                        "Load Schema v3 names.json in Spofy/ and press Ctrl+F7.",
                         Duration::from_secs(4),
                         false,
                     );
@@ -18173,7 +18190,7 @@ impl MenyooState {
                     self.push_toast(
                         "Mission Launcher",
                         "Script Store Dump",
-                        "Queued 1 ms read-only dump to menyooStuff/script_store_dump.txt!",
+                        "Queued 1 ms read-only dump to Spofy/script_store_dump.txt!",
                         Duration::from_secs(3),
                         true,
                     );
@@ -19519,7 +19536,7 @@ impl MenyooState {
                         self.push_toast(
                             "Wardrobe",
                             "Deleted Outfit",
-                            &format!("Removed \"{name}\" from menyooStuff/Outfits/."),
+                            &format!("Removed \"{name}\" from Spofy/Outfits/."),
                             Duration::from_secs(3),
                             false,
                         );
@@ -19540,7 +19557,7 @@ impl MenyooState {
                         self.push_toast(
                             "Apex Customs",
                             "Deleted Ride",
-                            &format!("Removed \"{name}\" from menyooStuff/Vehicles/."),
+                            &format!("Removed \"{name}\" from Spofy/Vehicles/."),
                             Duration::from_secs(3),
                             false,
                         );
@@ -20164,7 +20181,7 @@ impl MenyooState {
                     self.push_toast(
                         "Stunt Maps",
                         "Deleted",
-                        &format!("Removed \"{name}\" from menyooStuff/Maps/."),
+                        &format!("Removed \"{name}\" from Spofy/Maps/."),
                         Duration::from_secs(3),
                         false,
                     );
@@ -20213,7 +20230,7 @@ impl MenyooState {
                 self.push_toast(
                     "Scripts & Macros",
                     "Reloaded",
-                    &format!("Found {n} script(s) in menyooStuff/scripts/."),
+                    &format!("Found {n} script(s) in Spofy/scripts/."),
                     Duration::from_secs(3),
                     n > 0,
                 );
@@ -20250,7 +20267,7 @@ impl MenyooState {
                 self.push_toast(
                     "Menu Language",
                     "Reloaded",
-                    &format!("Loaded {n} external language pack(s) from menyooStuff/languages/."),
+                    &format!("Loaded {n} external language pack(s) from Spofy/languages/."),
                     Duration::from_secs(3),
                     true,
                 );
@@ -20839,13 +20856,13 @@ impl MenyooState {
             Action::ApplyTheme(idx) => {
                 if let Some(theme) = THEMES.get(idx) {
                     self.cfg.apply_theme(theme);
-                    self.push_toast("Menyoo Themes", "Theme Applied", theme.name, Duration::from_secs(3), false);
+                    self.push_toast("Spofy Themes", "Theme Applied", theme.name, Duration::from_secs(3), false);
                 }
             }
             Action::ApplyCustomTheme(idx) => {
                 if let Some(name) = self.custom_themes.get(idx).cloned() {
                     if trainer::load_custom_theme(&self.stuff_dir, &name, &mut self.cfg) {
-                        self.push_toast("Menyoo Themes", "Custom Theme Loaded", &name, Duration::from_secs(3), true);
+                        self.push_toast("Spofy Themes", "Custom Theme Loaded", &name, Duration::from_secs(3), true);
                     } else {
                         sound::play(MenuSound::Error);
                     }
@@ -20906,7 +20923,7 @@ impl MenyooState {
                         self.push_toast(
                             "Menu Fonts",
                             "No Fonts Found",
-                            "Drop .ttf or .otf files into menyooStuff/Fonts/ or enter a full path.",
+                            "Drop .ttf or .otf files into Spofy/Fonts/ or enter a full path.",
                             Duration::from_secs(4),
                             false,
                         );
@@ -20958,11 +20975,11 @@ impl MenyooState {
                 crate::render::bump_custom_font_reload();
                 let count = self.custom_fonts.len();
                 let body = if count == 0 {
-                    "0 fonts in menyooStuff/Fonts/ — drop .ttf or .otf files there.".to_owned()
+                    "0 fonts in Spofy/Fonts/ — drop .ttf or .otf files there.".to_owned()
                 } else if count == 1 {
                     format!("Found 1 custom font: {}", self.custom_fonts[0])
                 } else {
-                    format!("Found {count} custom fonts in menyooStuff/Fonts/.")
+                    format!("Found {count} custom fonts in Spofy/Fonts/.")
                 };
                 self.push_toast(
                     "Menu Fonts",
@@ -21008,7 +21025,7 @@ impl MenyooState {
                         self.push_toast(
                             "Menu Header Banner",
                             "No Headers Found",
-                            "Drop .png or .jpg files into menyooStuff/Headers/ or enter a full path.",
+                            "Drop .png or .jpg files into Spofy/Headers/ or enter a full path.",
                             Duration::from_secs(4),
                             false,
                         );
@@ -21060,11 +21077,11 @@ impl MenyooState {
                 crate::render::invalidate_custom_header_cache();
                 let count = self.custom_headers.len();
                 let body = if count == 0 {
-                    "0 banners in menyooStuff/Headers/ — drop .png or .jpg files there.".to_owned()
+                    "0 banners in Spofy/Headers/ — drop .png or .jpg files there.".to_owned()
                 } else if count == 1 {
                     format!("Found 1 custom header banner: {}", self.custom_headers[0])
                 } else {
-                    format!("Found {count} custom header banners in menyooStuff/Headers/.")
+                    format!("Found {count} custom header banners in Spofy/Headers/.")
                 };
                 self.push_toast(
                     "Menu Header Banner",
@@ -21100,17 +21117,6 @@ impl MenyooState {
             }
             Action::ToggleModernUi => {
                 self.cfg.modern_ui = !self.cfg.modern_ui;
-                self.push_toast(
-                    "Menyoo Display",
-                    if self.cfg.modern_ui { "Modern Revamp UI" } else { "Classic UI" },
-                    if self.cfg.modern_ui {
-                        "Switched to Modern Revamp rounded-glass UI across all 16 themes!"
-                    } else {
-                        "Switched to Classic MenyooSP sharp-rectangle UI."
-                    },
-                    Duration::from_secs(2),
-                    false,
-                );
             }
             Action::ToggleGradients => self.cfg.gradients = !self.cfg.gradients,
             Action::ToggleTitleboxGlobe => self.cfg.titlebox_globe = !self.cfg.titlebox_globe,
@@ -21130,7 +21136,7 @@ impl MenyooState {
             Action::ToggleShowPreviews => {
                 self.cfg.show_previews = !self.cfg.show_previews;
                 self.push_toast(
-                    "Menyoo Previews",
+                    "Spofy Previews",
                     if self.cfg.show_previews { "PNG Cards ON" } else { "PNG Cards OFF" },
                     if self.cfg.show_previews {
                         "Showing floating PNG preview cards beside menu."
@@ -21244,7 +21250,7 @@ impl MenyooState {
                 let combo_msg = if self.cfg.pad_open_combo_enabled {
                     format!("Gamepad toggle active ({combo_name}).")
                 } else {
-                    "Controller open combo OFF — use your keyboard Open Keybind to open Menyoo.".to_owned()
+                    "Controller open combo OFF — use your keyboard Open Keybind to open Spofy.".to_owned()
                 };
                 self.push_toast(
                     "Controller Open Combo",
@@ -21428,7 +21434,7 @@ impl MenyooState {
                 self.push_toast(
                     "FreeCam Keybinds",
                     name,
-                    "Applied preset and saved to menyooConfig.ini.",
+                    "Applied preset and saved to spofyConfig.ini.",
                     Duration::from_secs(3),
                     true,
                 );
@@ -22065,7 +22071,7 @@ impl MenyooState {
             Action::UnlockAllTrunkWeapons => {
                 if hook::enqueue(MainThreadCmd::UnlockAllTrunkWeapons) {
                     self.push_toast(
-                        "Menyoo Arsenal",
+                        "Spofy Arsenal",
                         "Trunk Unlocked",
                         "Populating your personal vehicle trunk / stash with all weapons!",
                         Duration::from_secs(3),
@@ -22076,7 +22082,7 @@ impl MenyooState {
             Action::PullTrunkWeaponsToHand => {
                 if hook::enqueue(MainThreadCmd::PullTrunkWeaponsToHand) {
                     self.push_toast(
-                        "Menyoo Arsenal",
+                        "Spofy Arsenal",
                         "Trunk -> Hand",
                         "Transferring stored vehicle trunk weapons to your weapon wheel!",
                         Duration::from_secs(3),
@@ -22218,9 +22224,9 @@ impl MenyooState {
             Action::ReloadCustomSounds => {
                 sound::load_bank(&self.stuff_dir.join("Sounds"), self.cfg.classic_cues);
                 self.push_toast(
-                    "Menyoo Audio",
+                    "Spofy Audio",
                     "Sound Bank",
-                    "Scanned menyooStuff/Sounds/*.wav",
+                    "Scanned Spofy/Sounds/*.wav",
                     Duration::from_secs(3),
                     true,
                 );
@@ -22309,7 +22315,7 @@ impl MenyooState {
                 Ok(_) => self.push_toast(
                     "",
                     "",
-                    "Saved menyooConfig.ini successfully.",
+                    "Saved spofyConfig.ini successfully.",
                     Duration::from_secs(4),
                     true,
                 ),
@@ -22395,7 +22401,7 @@ impl MenyooState {
                 self.push_toast(
                     "Menu Config",
                     "Config Reset",
-                    "Restored menyooConfig.ini defaults (theme, keybinds & input settings).",
+                    "Restored spofyConfig.ini defaults (theme, keybinds & input settings).",
                     Duration::from_secs(3),
                     true,
                 );
@@ -22481,7 +22487,7 @@ impl MenyooState {
                     self.push_toast(
                         "Weapon Loadouts",
                         "Saving Loadout",
-                        "Saved current carried weapons to menyooStuff/saved_weapon_loadout.txt!",
+                        "Saved current carried weapons to Spofy/saved_weapon_loadout.txt!",
                         Duration::from_secs(3),
                         true,
                     );
@@ -22566,7 +22572,7 @@ impl MenyooState {
                 self.push_toast(
                     "Custom Keybinds",
                     "Cleared All",
-                    "Unbound all custom feature keybinds and saved menyooConfig.ini.",
+                    "Unbound all custom feature keybinds and saved spofyConfig.ini.",
                     Duration::from_secs(3),
                     true,
                 );
@@ -22577,9 +22583,9 @@ impl MenyooState {
                     "keybinds.ini",
                     if n > 0 { "Reloaded" } else { "No Bindings" },
                     &if n > 0 {
-                        format!("Loaded {n} active custom hotkey(s) from menyooStuff/keybinds.ini!")
+                        format!("Loaded {n} active custom hotkey(s) from Spofy/keybinds.ini!")
                     } else {
-                        "No active lines found in menyooStuff/keybinds.ini.".into()
+                        "No active lines found in Spofy/keybinds.ini.".into()
                     },
                     Duration::from_secs(3),
                     n > 0,
@@ -22590,7 +22596,7 @@ impl MenyooState {
                     self.push_toast(
                         "keybinds.ini",
                         "Sample Created",
-                        "Created menyooStuff/keybinds.ini — edit & uncomment lines, then press Ctrl+F7!",
+                        "Created Spofy/keybinds.ini — edit & uncomment lines, then press Ctrl+F7!",
                         Duration::from_secs(4),
                         true,
                     );
@@ -22599,7 +22605,7 @@ impl MenyooState {
                     self.push_toast(
                         "keybinds.ini",
                         "Already Exists",
-                        "Existing menyooStuff/keybinds.ini kept untouched (use Reload keybinds.ini).",
+                        "Existing Spofy/keybinds.ini kept untouched (use Reload keybinds.ini).",
                         Duration::from_secs(3),
                         false,
                     );
@@ -22609,7 +22615,7 @@ impl MenyooState {
                     self.push_toast(
                         "keybinds.ini",
                         "Write Failed",
-                        "Could not write menyooStuff/keybinds.ini (check folder permissions).",
+                        "Could not write Spofy/keybinds.ini (check folder permissions).",
                         Duration::from_secs(3),
                         false,
                     );
@@ -23735,9 +23741,9 @@ impl MenyooState {
                         "Remember Last Page OFF"
                     },
                     if self.cfg.remember_last_menu {
-                        "Reopening Menyoo will return to your exact last submenu & cursor row!"
+                        "Reopening Spofy will return to your exact last submenu & cursor row!"
                     } else {
-                        "Reopening Menyoo will start cleanly at the Main Menu."
+                        "Reopening Spofy will start cleanly at the Main Menu."
                     },
                     Duration::from_secs(3),
                     self.cfg.remember_last_menu,
@@ -23780,7 +23786,7 @@ impl MenyooState {
                     if self.cfg.controller_passthrough_while_open {
                         "Controller controls the game while Spofy is open (keyboard navigates menu)!"
                     } else {
-                        "Controller navigates Menyoo normally while the menu is open."
+                        "Controller navigates Spofy normally while the menu is open."
                     },
                     Duration::from_secs(4),
                     self.cfg.controller_passthrough_while_open,
@@ -23871,7 +23877,7 @@ impl MenyooState {
                 }
                 if hook::enqueue(MainThreadCmd::RemoveCurrentWeapon) {
                     self.push_toast(
-                        "Menyoo Arsenal",
+                        "Spofy Arsenal",
                         "Removed Weapon",
                         "Removed your currently equipped weapon cleanly (other weapons kept)!",
                         Duration::from_secs(3),
@@ -23879,7 +23885,7 @@ impl MenyooState {
                     );
                 } else {
                     self.push_toast(
-                        "Menyoo Arsenal",
+                        "Spofy Arsenal",
                         "Hook Off",
                         "Enable live gameplay hook to remove your currently equipped weapon.",
                         Duration::from_secs(3),
@@ -24020,7 +24026,7 @@ impl MenyooState {
                     "Weapon Loadouts",
                     "Refreshed",
                     &format!(
-                        "Found {} saved weapon loadout(s) in menyooStuff/Loadouts/.",
+                        "Found {} saved weapon loadout(s) in Spofy/Loadouts/.",
                         self.saved_weapon_loadouts.len()
                     ),
                     Duration::from_secs(2),
@@ -24057,7 +24063,7 @@ impl MenyooState {
                         self.push_toast(
                             "Weapon Loadouts",
                             "Load Failed",
-                            &format!("Could not read \"{name}.json\" from menyooStuff/Loadouts/."),
+                            &format!("Could not read \"{name}.json\" from Spofy/Loadouts/."),
                             Duration::from_secs(3),
                             false,
                         );
@@ -24077,7 +24083,7 @@ impl MenyooState {
                     self.push_toast(
                         "Weapon Loadouts",
                         "Deleted Loadout",
-                        &format!("Removed \"{name}\" from menyooStuff/Loadouts/."),
+                        &format!("Removed \"{name}\" from Spofy/Loadouts/."),
                         Duration::from_secs(3),
                         false,
                     );
@@ -24534,7 +24540,7 @@ impl MenyooState {
     }
 
     /// Snapshots all active gameplay cheats and temporarily disables them without touching
-    /// `menyooConfig.ini` or `[Persistent]` pins (`v4.1.1`, `nonos_v2`).
+    /// `spofyConfig.ini` or `[Persistent]` pins (`v4.1.1`, `nonos_v2`).
     fn capture_and_pause_all_cheats(&mut self) -> PausedCheatsSnapshot {
         let snap = PausedCheatsSnapshot {
             player_invincible: self.player_invincible,
@@ -26055,7 +26061,8 @@ mod tests {
 
         // First mouse move hovers row 2 cleanly and records cursor position.
         let menu_x = ((0.06 + s.cfg.menu_pos_x) * 1920.0).round() as i32 + 40;
-        let row2_y = ((0.159 + s.cfg.menu_pos_y) * 1080.0).round() as i32 + 38 * 2 + 10;
+        let m = crate::render::menu_panel_metrics(&s.cfg, s.build_items().len());
+        let row2_y = m.list_y + m.row_h * 2 + 10;
         s.handle_mouse(menu_x, row2_y, false, false, 0);
         assert_eq!(s.current_op, 2);
 
@@ -26499,7 +26506,7 @@ mod tests {
         let jumped_items = s.build_items();
         assert_eq!(jumped_items[s.current_op].label, "Unflinchable");
 
-        // Pressing Back while global search results are showing clears search cleanly without closing Menyoo!
+        // Pressing Back while global search results are showing clears search cleanly without closing Spofy!
         s.run_global_menu_search("Sea Level");
         assert!(s.global_search_active);
         assert!(s.global_search_hits.iter().any(|h| h.sub == SubmenuId::WaterSeaLevel));
@@ -26537,7 +26544,7 @@ mod tests {
         s.execute(Action::ToggleWardrobeClearBeforeApply, 1);
         assert!(s.wardrobe_clear_before_apply);
 
-        // 5. Global Menu Search finds Live License Plate Editor inside Menyoo Customs!
+        // 5. Global Menu Search finds Live License Plate Editor inside Spofy Customs!
         s.run_global_menu_search("License Plate");
         assert!(s.global_search_active);
         assert!(s.global_search_hits.iter().any(|h| h.sub == SubmenuId::VehicleCustoms && h.label.contains("License Plate Text")));
@@ -26979,7 +26986,7 @@ mod tests {
         assert!(matches!(&nr.right, ItemRight::Tag(t) if t == "Story Only"));
 
         // 5. Expanded StartupPreset captures & restores body physique, 6 ped flags, weapon/vehicle/world toggles
-        //    and persists `auto_apply = true` to menyooConfig.ini immediately on save!
+        //    and persists `auto_apply = true` to spofyConfig.ini immediately on save!
         s.body_fat = -0.35;
         s.body_muscle = 0.85;
         s.body_physique_scale = 1.04;
@@ -27058,7 +27065,7 @@ mod tests {
         s.current_sub = SubmenuId::VehicleCustoms;
         s.cfg.category_banners = true;
         let (_, cy_shop, _, _) = s.header_search_button_rect();
-        assert_eq!(cy_shop, cy0 - 22);
+        assert_eq!(cy_shop, cy0);
 
         s.cfg.modern_ui = true;
         s.cfg.menu_pos_x = 5.0;
@@ -29140,7 +29147,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("mkdir v344 test dir");
 
-        // Pre-seed two saved JSON weapon loadouts under menyooStuff/Loadouts/
+        // Pre-seed two saved JSON weapon loadouts under Spofy/Loadouts/
         trainer::save_weapon_loadout(
             &dir,
             &trainer::SavedWeaponLoadout {
@@ -29575,7 +29582,7 @@ mod tests {
             assert!(visited.contains(&sub), "ORPHAN core submenu unreachable from MainMenu: {sub:?}");
         }
 
-        // Chaos & gimmick submenus must be pruned from Core (moved to optional menyoo_chaos_pack.dll)!
+        // Chaos & gimmick submenus must be pruned from Core (moved to optional spofy_chaos_pack.dll)!
         for pruned_chaos in [
             SubmenuId::PlayerSuperpowers,
             SubmenuId::WorldChaos,
@@ -30213,7 +30220,7 @@ mod tests {
             ("settings", "Remember Last Page")
         );
 
-        // Toggle ON -> persists to menyooConfig.ini -> closing on a deep submenu & reopening restores exact page + row + stack!
+        // Toggle ON -> persists to spofyConfig.ini -> closing on a deep submenu & reopening restores exact page + row + stack!
         s.execute(Action::ToggleRememberLastMenu, 0);
         assert!(s.cfg.remember_last_menu);
         s.open_menu();
@@ -30228,7 +30235,7 @@ mod tests {
         assert_eq!(s.current_op, 3);
         assert_eq!(s.stack.len(), 2);
 
-        // Reloading from menyooConfig.ini preserves `remember_last_menu = true` AND supports `remember_menu_page` alias!
+        // Reloading from spofyConfig.ini preserves `remember_last_menu = true` AND supports `remember_menu_page` alias!
         let reloaded = MenyooState::new_in_dir(dir.clone());
         assert!(reloaded.cfg.remember_last_menu);
         let parsed_alias = MenyooConfig::parse_ini("[settings]\nremember_menu_page = true\n");
@@ -30842,7 +30849,7 @@ mod tests {
                     if it.description.contains("0x")
                         || it.description.contains("127.0.0.1")
                         || it.description.contains("[::1]")
-                        || it.description.contains("menyooStuff/")
+                        || it.description.contains("Spofy/")
                         || it.description.contains("v3.")
                         || it.description.contains("ms)")
                         || it.description.contains("LIVE:")
@@ -31102,7 +31109,7 @@ mod tests {
             assert!(s.fp_pad_toggle);
             assert_ne!(hook::active_loop_mask_ex2() & hook::LOOP_EX2_FP_PAD_TOGGLE, 0);
 
-            // Persisted cleanly to menyooConfig.ini and hydrated on reload!
+            // Persisted cleanly to spofyConfig.ini and hydrated on reload!
             let reloaded = MenyooState::new_in_dir(dir.clone());
             assert!(reloaded.manual_trans_pad_toggle);
             assert!(reloaded.veh_manual_transmission);
@@ -32762,14 +32769,14 @@ mod tests {
         s.rvas.loaded = true;
         s.open_menu();
 
-        // 1. Camera -> FreeCam starts with Scorty's Classic Menyoo workflow!
+        // 1. Camera -> FreeCam starts with Scorty's Classic Spofy workflow!
         let fc_items = s.build_items_for(SubmenuId::CameraFreeCam);
         assert!(fc_items.iter().any(|it| it.label == "Cinematic Free Cam [F9]"));
         assert!(fc_items.iter().any(|it| it.label == "Teleport Player to Camera [T]"));
         assert!(fc_items.iter().any(|it| it.label == "Auto-Hide HUD & Menu in Free Cam"));
         assert!(fc_items.iter().any(|it| it.label == "Camera Fly Speed"));
         assert!(fc_items.iter().any(|it| it.label == "Camera FOV"));
-        assert!(fc_items.iter().any(|it| it.label == "Q/E Up & Down (Classic Menyoo)"));
+        assert!(fc_items.iter().any(|it| it.label == "Q/E Up & Down (Classic Spofy)"));
         assert!(fc_items.iter().any(|it| it.label == "Free Cam Hotkey"));
 
         // 2. Auto-Hide HUD & Menu hides game HUD + closes menu on enter, and restores HUD cleanly on exit!
@@ -32778,7 +32785,7 @@ mod tests {
         assert!(s.is_open);
         s.execute(Action::ToggleDetachedCam, 0);
         assert!(s.detached_cam_mode);
-        assert!(!s.is_open, "entering Free Cam with auto-hide must close Menyoo overlay");
+        assert!(!s.is_open, "entering Free Cam with auto-hide must close Spofy overlay");
         assert!(s.hide_hud, "entering Free Cam with auto-hide must set hide_hud");
         assert!((hook::active_loop_mask_ex2() & hook::LOOP_EX2_HIDE_HUD) != 0);
 
@@ -33565,10 +33572,13 @@ mod tests {
         // Same `(status, seq)` does NOT spam duplicate toast.
         s.poll_autopilot_status_toast(hook::AUTOPILOT_STATUS_UNSUPPORTED_VEH, 12);
         assert_eq!(s.toasts.len(), 1);
-        // Repeated click bumps `autopilot_status_seq()` -> re-toasts immediately!
+        // Do not duplicate an already visible error. Allow it again after expiry.
         s.poll_autopilot_status_toast(hook::AUTOPILOT_STATUS_UNSUPPORTED_VEH, 13);
-        assert_eq!(s.toasts.len(), 2);
-        assert_eq!(s.toasts[1].subtitle, "Road Vehicles Only");
+        assert_eq!(s.toasts.len(), 1);
+        s.advance_notices(Instant::now() + Duration::from_secs(60));
+        assert!(s.toasts.is_empty());
+        s.poll_autopilot_status_toast(hook::AUTOPILOT_STATUS_UNSUPPORTED_VEH, 14);
+        assert_eq!(s.toasts[0].subtitle, "Road Vehicles Only");
     }
 
     #[cfg(not(feature = "coop-standalone"))]

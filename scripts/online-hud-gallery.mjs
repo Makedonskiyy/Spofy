@@ -1,4 +1,4 @@
-// First run cargo test -p menyoo-dx12 --lib export_online_gallery -- --ignored --test-threads=1
+// First run cargo test -p spofy-trainer --lib export_online_gallery -- --ignored --test-threads=1
 // Then run node scripts/online-hud-gallery.mjs from the repository root.
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,6 @@ const html = template
     .replace('__FRAMES__', JSON.stringify(frames))
     .replace('</html>', () => '<!--\n' + readFileSync(path('assets/fonts/Inter-OFL.txt'), 'utf8') + '\n-->\n</html>');
 mkdirSync(path('dist/'), { recursive: true });
-const out = path('dist/Menyoo-Online-HUD.html');
+const out = path('dist/Spofy-Online-HUD.html');
 writeFileSync(out, html);
 console.log(out);

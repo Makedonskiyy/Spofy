@@ -1,8 +1,8 @@
-# Menyoo Online Dedicated Servers (`menyoo-server`)
+# Spofy Online Dedicated Servers (`spofy-server`)
 
-`menyoo-server` is a standalone, authoritative multiplayer server for **Menyoo Online** with embedded **SQLite** persistence, sandboxed **Lua 5.4** resource scripting, and automatic registration on the **Menyoo Online Master List** so players can find and join your server from the Desktop Server Browser (`menyoo-online-launcher.exe`) or in-game under **`Online -> Public & LAN Lobbies`**.
+`spofy-server` is a standalone, authoritative multiplayer server for **Spofy Online** with embedded **SQLite** persistence, sandboxed **Lua 5.4** resource scripting, and automatic registration on the **Spofy Online Master List** so players can find and join your server from the Desktop Server Browser (`spofy-online-launcher.exe`) or in-game under **`Online -> Public & LAN Lobbies`**.
 
-- Works with any DirectX 12 runner supported by Menyoo Online (`bins\online\dxgi.dll`, zero trainer cheats).
+- Works with any DirectX 12 runner supported by Spofy Online (`bins\online\dxgi.dll`, zero trainer cheats).
 - Supports up to **64 players** per server (default **32**).
 - Runs natively on **Windows (x64)** and **Linux (x86_64 & ARM64)** with zero external database or runtime dependencies.
 
@@ -10,15 +10,15 @@
 
 ## 1. Quick Start on Windows
 
-### Option A: 1-Click GUI via Menyoo Online Launcher (Easiest)
+### Option A: 1-Click GUI via Spofy Online Launcher (Easiest)
 1. Download and extract **`Spofy-Online-v4.4.0-Windows-x64.zip`** from [Releases](https://github.com/Makedonskiyy/Spofy/releases/latest).
-2. Open **`menyoo-online-launcher.exe`** and click the **`Host`** tab.
+2. Open **`spofy-online-launcher.exe`** and click the **`Host`** tab.
 3. Fill in your Server Name, Description, Tags, Max Players (`2–64`), UDP Port (`27025`), optional Password, and toggle **Register on Public Master List**.
-4. Click **`Start Server`** — the launcher writes `server.toml`, spawns `menyoo-server.exe`, and shows a live console where you can type `status`, `players`, `say <msg>`, `reload`, `kick <id>`, or `ban <uid> <reason>`.
+4. Click **`Start Server`** — the launcher writes `server.toml`, spawns `spofy-server.exe`, and shows a live console where you can type `status`, `players`, `say <msg>`, `reload`, `kick <id>`, or `ban <uid> <reason>`.
 
-### Option B: Command Line (`menyoo-server.exe`)
-1. Run `.\menyoo-server.exe` once — if `server.toml` does not exist, it generates a default `server.toml` in the current folder.
-2. Edit `server.toml` in Notepad and run `.\menyoo-server.exe` again (or pass `--config path\to\server.toml`).
+### Option B: Command Line (`spofy-server.exe`)
+1. Run `.\spofy-server.exe` once — if `server.toml` does not exist, it generates a default `server.toml` in the current folder.
+2. Edit `server.toml` in Notepad and run `.\spofy-server.exe` again (or pass `--config path\to\server.toml`).
 3. Allow **inbound UDP `27025`** in Windows Defender Firewall and port-forward **UDP `27025`** on your router if hosting from home.
 
 ---
@@ -37,10 +37,10 @@ sudo bash scripts/deploy-server-ubuntu.sh \
 ```
 
 What the script sets up automatically:
-- Installs `/usr/local/bin/menyoo-server` (downloads the matching prebuilt Linux ELF or compiles from source).
-- Creates an unprivileged `menyoo-server` system user and `/opt/menyoo-server/{server.toml,data/,resources/}`.
-- Copies starter Lua resources (`freeroam-core`, `rp-starter`) into `/opt/menyoo-server/resources/`.
-- Enables a hardened `systemd` service (`menyoo-server.service`) with UDP socket buffer tuning.
+- Installs `/usr/local/bin/spofy-server` (downloads the matching prebuilt Linux ELF or compiles from source).
+- Creates an unprivileged `spofy-server` system user and `/opt/spofy-server/{server.toml,data/,resources/}`.
+- Copies starter Lua resources (`freeroam-core`, `rp-starter`) into `/opt/spofy-server/resources/`.
+- Enables a hardened `systemd` service (`spofy-server.service`) with UDP socket buffer tuning.
 - Opens **UDP `27025`** in UFW while keeping your active SSH port open.
 
 > **Cloud Firewall Reminder:** On Oracle Cloud, AWS, Hetzner, or DigitalOcean, also add an inbound **UDP `27025`** rule in your cloud provider's Security List / Firewall panel.
@@ -48,9 +48,9 @@ What the script sets up automatically:
 Manage the service anytime:
 
 ```bash
-sudo systemctl status menyoo-server
-sudo journalctl -u menyoo-server -f
-sudo systemctl restart menyoo-server
+sudo systemctl status spofy-server
+sudo journalctl -u spofy-server -f
+sudo systemctl restart spofy-server
 ```
 
 ---
@@ -59,7 +59,7 @@ sudo systemctl restart menyoo-server
 
 ```toml
 name = "My Community Server"
-description = "Dedicated Menyoo Online server with SQLite persistence and Lua 5.4 resources."
+description = "Dedicated Spofy Online server with SQLite persistence and Lua 5.4 resources."
 tags = "freeroam,community"
 bind_addr = "0.0.0.0:27025"
 # Optional: advertise an explicit public IP:Port (auto-detected via relay if omitted)
@@ -71,14 +71,14 @@ password = ""
 master_relays = ["147.224.15.4:27019", "130.61.47.123:27019", "152.67.61.235:27019"]
 # Optional: server admins (matches persistent player_uid or case-insensitive display name; also editable via `op` / `deop`)
 admins = []
-db_path = "data/menyoo_server.db"
+db_path = "data/spofy_server.db"
 resources_dir = "resources"
 autosave_secs = 60
 ```
 
 | Field | Default | Description |
 | :--- | :--- | :--- |
-| `name` | `"Menyoo Online Server"` | Server title shown in the Server Browser and in-game lobby list. |
+| `name` | `"Spofy Online Server"` | Server title shown in the Server Browser and in-game lobby list. |
 | `description` | *(default summary)* | Longer description displayed in the Desktop Launcher detail panel. |
 | `tags` | `"freeroam,community"` | Comma-separated tags indexed by the Server Browser search bar. |
 | `bind_addr` | `"0.0.0.0:27025"` | Local UDP socket bind address and port. |
@@ -87,15 +87,15 @@ autosave_secs = 60
 | `password` | `""` | Optional lobby password; password-protected servers show a `[PW]` badge and prompt before joining. |
 | `master_relays` | US-West + EU-Central + SA-East | Official relays (**US-West San Jose `147.224.15.4:27019`**, **EU-Central Frankfurt `130.61.47.123:27019`**, **South America São Paulo `152.67.61.235:27019`**) pinged every ~12 seconds. Set `[]` for an unlisted direct-IP server. |
 | `admins` | `[]` | List of server admin `player_uid`s or case-insensitive display names granted operator permissions on join (also toggleable live via `op` / `deop`). |
-| `db_path` | `"data/menyoo_server.db"` | Path to the embedded SQLite database file (WAL mode enabled automatically). |
+| `db_path` | `"data/spofy_server.db"` | Path to the embedded SQLite database file (WAL mode enabled automatically). |
 | `resources_dir` | `"resources"` | Directory containing Lua 5.4 resource folders (`<name>/resource.toml` + `server.lua`). |
 | `autosave_secs` | `60` | Periodic SQLite autosave interval for online player positions and stats. |
 
 ---
 
-## 4. SQLite Persistence Schema (`data/menyoo_server.db`)
+## 4. SQLite Persistence Schema (`data/spofy_server.db`)
 
-`menyoo-server` embeds SQLite in WAL mode (no external MySQL/MariaDB server required). All player accounts, inventories, vehicles, and custom Lua key-value data persist automatically across restarts:
+`spofy-server` embeds SQLite in WAL mode (no external MySQL/MariaDB server required). All player accounts, inventories, vehicles, and custom Lua key-value data persist automatically across restarts:
 
 | Table | Primary Key | Columns |
 | :--- | :--- | :--- |
@@ -104,13 +104,13 @@ autosave_secs = 60
 | `vehicles` | `veh_uid` | `owner_uid`, `model_hash`, `plate`, `primary_rgb`, `secondary_rgb`, `mods_json`, `stored`, `garage_name`, `pos_x`, `pos_y`, `pos_z` |
 | `server_kv` | `(namespace, key)` | `value_json`, `updated_at` |
 
-Back up your server by copying `data/menyoo_server.db` (or using `sqlite3 data/menyoo_server.db ".backup backup.db"` while live).
+Back up your server by copying `data/spofy_server.db` (or using `sqlite3 data/spofy_server.db ".backup backup.db"` while live).
 
 ---
 
 ## 5. Interactive Server Console Commands
 
-When running `menyoo-server` in a terminal or inside the Desktop Launcher **`Host`** tab:
+When running `spofy-server` in a terminal or inside the Desktop Launcher **`Host`** tab:
 
 | Command | Effect |
 | :--- | :--- |
@@ -128,10 +128,10 @@ When running `menyoo-server` in a terminal or inside the Desktop Launcher **`Hos
 
 ## 6. How Players Connect
 
-### Desktop Server Browser (`menyoo-online-launcher.exe`)
+### Desktop Server Browser (`spofy-online-launcher.exe`)
 1. Open **`Settings`** once and point the launcher to your DirectX 12 runner `.exe` (choose `dxgi.dll`, or `version.dll` if you already run OptiScaler / ReShade / another `dxgi.dll` mod).
 2. Open **`Servers`**, search or filter (`All`, `Has space`, `No password`, `Dedicated`), select a server, enter a password if required, and click **`Join`**.
-3. The launcher stages the zero-cheats Online-Only DLL (`bins\online\dxgi.dll`), writes `menyooStuff\auto_join.json`, and launches your runner straight into the server.
+3. The launcher stages the zero-cheats Online-Only DLL (`bins\online\dxgi.dll`), writes `Spofy\auto_join.json`, and launches your runner straight into the server.
 
 ### In-Game (`Online -> Public & LAN Lobbies`)
 - Public dedicated servers also appear directly inside **`Online -> Public & LAN Lobbies`** tagged with **`[DEDICATED]`**, **`[LUA]`**, and **`[PW]`** (if password-locked), or players can connect directly via **`Online -> Join by Code`** using `IP:Port` (e.g. `203.0.113.10:27025`).

@@ -1,6 +1,6 @@
-//! Optional user-configurable macro-pad & keyboard keybind engine (`menyooStuff/keybinds.ini`).
+//! Optional user-configurable macro-pad & keyboard keybind engine (`Spofy/keybinds.ini`).
 //!
-//! - **0.00 ms idle overhead** when `menyooStuff/keybinds.ini` is absent or empty (single relaxed
+//! - **0.00 ms idle overhead** when `Spofy/keybinds.ini` is absent or empty (single relaxed
 //!   `AtomicBool` load in the closed-menu input poll — zero locks and zero Win32 syscalls).
 //! - Supports modifier combinations (`CTRL+`, `ALT+`, `SHIFT+`), extended function keys `F1..F24`
 //!   (macro pads & Stream Deck), `NUMPAD0..9`, `A..Z`, `0..9`, common navigation/OEM keys, and
@@ -22,7 +22,7 @@ use std::time::Duration;
 #[cfg(not(feature = "coop-standalone"))]
 use crate::menu::{Action, MenyooState};
 
-/// Optional INI filename inside `menyooStuff/`.
+/// Optional INI filename inside `Spofy/`.
 pub const KEYBINDS_FILENAME: &str = "keybinds.ini";
 /// Maximum active bindings (matches the lock-free 64-bit rising-edge bitmask).
 pub const MAX_KEYBINDS: usize = 64;
@@ -67,7 +67,7 @@ pub struct KeyCombo {
     pub mods: u8,
 }
 
-/// Built-in quick actions reachable from `menyooStuff/keybinds.ini`.
+/// Built-in quick actions reachable from `Spofy/keybinds.ini`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuiltInAction {
     GodMode,
@@ -181,7 +181,7 @@ pub enum KeybindAction {
     Script(String),
 }
 
-/// One parsed `KEY = action` row from `menyooStuff/keybinds.ini`.
+/// One parsed `KEY = action` row from `Spofy/keybinds.ini`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeybindEntry {
     pub combo: KeyCombo,
@@ -234,12 +234,12 @@ pub fn reset_held_edges() {
     PREV_HELD_BITS.store(0, Ordering::Relaxed);
 }
 
-/// Loads optional `menyooStuff/keybinds.ini` at startup. Returns active binding count.
+/// Loads optional `Spofy/keybinds.ini` at startup. Returns active binding count.
 pub fn init_keybinds(stuff_dir: &Path) -> usize {
     reload_keybinds(stuff_dir)
 }
 
-/// Reloads optional `menyooStuff/keybinds.ini` (called on startup and `Ctrl+OpenKey` hot-reload).
+/// Reloads optional `Spofy/keybinds.ini` (called on startup and `Ctrl+OpenKey` hot-reload).
 /// Missing or empty files silently clear all bindings and set `HAS_KEYBINDS = false`.
 pub fn reload_keybinds(stuff_dir: &Path) -> usize {
     #[cfg(feature = "coop-standalone")]
@@ -274,7 +274,7 @@ pub fn reload_keybinds(stuff_dir: &Path) -> usize {
     }
 }
 
-/// Creates a commented starter `menyooStuff/keybinds.ini` ONLY if one does not exist yet.
+/// Creates a commented starter `Spofy/keybinds.ini` ONLY if one does not exist yet.
 /// Returns `Ok(true)` if newly created, `Ok(false)` if an existing user file was preserved.
 pub fn create_sample_keybinds_ini(stuff_dir: &Path) -> std::io::Result<bool> {
     #[cfg(feature = "coop-standalone")]
@@ -356,7 +356,7 @@ where
         if vk == 0 {
             continue;
         }
-        // Protect Menyoo's OpenKey (`F7` by default) and `Ctrl+OpenKey` hot-reload chord.
+        // Protect Spofy's OpenKey (`F7` by default) and `Ctrl+OpenKey` hot-reload chord.
         if open_vk != 0
             && vk == open_vk
             && (entry.combo.mods == 0 || entry.combo.mods == MOD_CTRL)

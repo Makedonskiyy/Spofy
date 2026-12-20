@@ -1,12 +1,12 @@
-//! Universal DirectX 12 `dxgi.dll` drop-in proxy for `menyoo-dx12`.
+//! Universal DirectX 12 `dxgi.dll` drop-in proxy for `spofy-trainer`.
 //!
-//! Drop `dxgi.dll` + `menyooStuff/` next to any DirectX 12 Windows `.exe`:
+//! Drop `dxgi.dll` + `Spofy/` next to any DirectX 12 Windows `.exe`:
 //! - Transparently forwards all 19 `System32\dxgi.dll` exports with zero ABI loss.
 //! - Intercepts DX12 swapchain creation via COM vtable hooking (`CreateSwapChain`,
 //!   `CreateSwapChainForHwnd`, `CreateSwapChainForCoreWindow`, and
 //!   `CreateSwapChainForComposition`) to capture the live `ID3D12CommandQueue` & `ID3D12Device`.
 //! - Leaves D3D11/D3D10/non-direct callers 100% untouched.
-//! - Composites Vision Hax Post-FX and the Menyoo DX12 overlay directly inside `Present` /
+//! - Composites Vision Hax Post-FX and the Spofy overlay directly inside `Present` /
 //!   `Present1` across SDR, sRGB, typeless, HDR10 (`R10G10B10A2`), and scRGB (`FP16`) swapchains
 //!   with ~0.00 ms GPU overhead whenever the menu & HUD are hidden.
 //! - Handles `ResizeBuffers` & `ResizeBuffers1`, skips `DXGI_PRESENT_TEST`, enforces the
@@ -163,7 +163,7 @@ static PASSTHRU_UPDATE_HMD: AtomicUsize = AtomicUsize::new(0);
 
 // Cached genuine System32\version.dll export addresses for all 17 Win32 version APIs
 // (compiled exclusively into the dedicated `proxy-version` build so `dxgi.dll` and
-// `MenyooDX12.dll` never export unrelated Windows system DLL entrypoints).
+// `Spofy.dll` never export unrelated Windows system DLL entrypoints).
 #[cfg(feature = "proxy-version")]
 static VER_GET_FILE_VERSION_INFO_A: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "proxy-version")]
@@ -383,10 +383,10 @@ enum ProxyLoadRole {
     /// `plugins\dxgi.dll`, or a ReShade/Special K chain): forwards straight to `System32\dxgi.dll`
     /// with zero host DXGI IAT hijacking and zero recursive chain/companion loading.
     ChainedDownstreamDxgi,
-    /// Loaded from a `mods\` folder (e.g. `MenyooDX12.dll`) or via DLL injector alongside an
+    /// Loaded from a `mods\` folder (e.g. `Spofy.dll`) or via DLL injector alongside an
     /// already-loaded `dxgi.dll`; enables host PE IAT + dynamic `GetProcAddress` DXGI hooking.
     NonPrimaryDxgi,
-    /// Another Menyoo DX12 proxy instance is already active in the process.
+    /// Another Spofy proxy instance is already active in the process.
     DuplicateProxy,
 }
 
@@ -584,11 +584,11 @@ fn detect_proxy_load_role_early(self_hmod: usize) -> ProxyLoadRole {
     let dxgi_hmod = dxgi_h as usize;
     let primary_is_other_menyoo = !dxgi_h.is_null()
         && dxgi_hmod != self_hmod
-        && unsafe { GetProcAddress(dxgi_h, b"MenyooDX12ProxyMarker\0".as_ptr()).is_some() };
+        && unsafe { GetProcAddress(dxgi_h, b"SpofyProxyMarker\0".as_ptr()).is_some() };
     let ver_h = unsafe { GetModuleHandleA(b"version.dll\0".as_ptr()) };
     let version_is_other_menyoo = !ver_h.is_null()
         && (ver_h as usize) != self_hmod
-        && unsafe { GetProcAddress(ver_h, b"MenyooDX12ProxyMarker\0".as_ptr()).is_some() };
+        && unsafe { GetProcAddress(ver_h, b"SpofyProxyMarker\0".as_ptr()).is_some() };
     let mut name_buf = [0u8; 96];
     let mut parent_buf = [0u8; 96];
     let basename = module_basename_ascii_lower(self_hmod, &mut name_buf);
@@ -603,9 +603,9 @@ fn detect_proxy_load_role_early(self_hmod: usize) -> ProxyLoadRole {
     let role = {
         #[cfg(not(any(feature = "proxy-dxgi", feature = "proxy-version")))]
         {
-            // Dedicated `proxy-asi` (`mods\MenyooDX12.dll`) build: zero Windows system DLL
+            // Dedicated `proxy-asi` (`mods\Spofy.dll`) build: zero Windows system DLL
             // exports, always attaches via non-primary late-attach bootstrap unless a sibling
-            // Menyoo proxy is already active in the process.
+            // Spofy proxy is already active in the process.
             if raw_role == ProxyLoadRole::DuplicateProxy {
                 ProxyLoadRole::DuplicateProxy
             } else {
@@ -656,7 +656,7 @@ fn is_chained_downstream_dxgi_mode() -> bool {
 /// Set during `DllMain(DLL_PROCESS_ATTACH)` when the host process is a non-game installer,
 /// setup, uninstaller, or updater utility that happens to run inside a directory containing
 /// `dxgi.dll` or `version.dll`. In pass-through mode all exports forward cleanly to `System32`
-/// without installing hooks, spawning background threads, or initializing Menyoo.
+/// without installing hooks, spawning background threads, or initializing Spofy.
 static HOST_PASSTHROUGH_MODE: AtomicBool = AtomicBool::new(false);
 static HOST_PASSTHROUGH_CHECKED: AtomicBool = AtomicBool::new(false);
 
@@ -988,15 +988,15 @@ fn has_external_dxgi_or_optiscaler() -> bool {
 
 /// Checks whether a loaded `HMODULE` belongs to OptiScaler using module filename and sibling
 /// `OptiScaler.ini` presence (zero binary PE header or export directory parsing):
-/// 1. Any non-Menyoo module whose filename contains `"optiscaler"` (case-insensitive), e.g.
+/// 1. Any non-Spofy module whose filename contains `"optiscaler"` (case-insensitive), e.g.
 ///    `OptiScaler.dll` or `OptiScaler.asi`.
 /// 2. Any local proxy module (`dxgi.dll`, `version.dll`, `winmm.dll`, `d3d12.dll`) located in a
-///    folder containing `OptiScaler.ini` (and NOT exporting `MenyooDX12ProxyMarker`).
+///    folder containing `OptiScaler.ini` (and NOT exporting `SpofyProxyMarker`).
 fn is_optiscaler_module(hmod: *mut c_void) -> bool {
     if hmod.is_null() {
         return false;
     }
-    if unsafe { GetProcAddress(hmod, b"MenyooDX12ProxyMarker\0".as_ptr()).is_some() } {
+    if unsafe { GetProcAddress(hmod, b"SpofyProxyMarker\0".as_ptr()).is_some() } {
         return false;
     }
     let mut wpath = [0u16; 1024];
@@ -1061,15 +1061,15 @@ fn ensure_dll_dir() -> Option<&'static PathBuf> {
 }
 
 /// Exported sentinel so newer versions never accidentally chain-load an older backup copy
-/// of Menyoo's own `dxgi.dll` (`dxgi.dll.bak`).
+/// of Spofy's own `dxgi.dll` (`dxgi.dll.bak`).
 #[unsafe(no_mangle)]
-pub extern "system" fn MenyooDX12ProxyMarker() -> u32 {
+pub extern "system" fn SpofyProxyMarker() -> u32 {
     0x4D4E_5930
 }
 
-/// Lock-free flag (`GH #77`) set by `menyoo-dx12` when a closed-menu vehicle shift mode owns
+/// Lock-free flag (`GH #77`) set by `spofy-trainer` when a closed-menu vehicle shift mode owns
 /// `LB` / `L1` and must suppress ONLY `LB` / `L1` from reaching the host game while keeping
-/// Menyoo's own snooped controller state (`note_host_*` / `note_raw_hid_gamepad_axes`) 100% live.
+/// Spofy's own snooped controller state (`note_host_*` / `note_raw_hid_gamepad_axes`) 100% live.
 static SUPPRESS_LB_CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// Exported lock-free setter (`GH #77`) enabling or disabling closed-menu host `LB` / `L1`
@@ -1089,8 +1089,8 @@ pub extern "system" fn menyoo_proxy_get_suppress_lb() -> bool {
 #[inline]
 fn should_suppress_lb_for_game() -> bool {
     SUPPRESS_LB_CLOSED.load(Ordering::Acquire)
-        && menyoo_dx12::enabled()
-        && !menyoo_dx12::is_open()
+        && spofy_trainer::enabled()
+        && !spofy_trainer::is_open()
 }
 
 extern "system" fn init_real_dxgi_exports() {
@@ -1187,9 +1187,9 @@ extern "system" fn init_real_dxgi_exports() {
                         .collect();
                     let ch = unsafe { LoadLibraryW(wide.as_ptr()) };
                     if !ch.is_null() && (ch as usize) != hmod {
-                        // Never chain-load another copy of Menyoo's own proxy DLL or an OptiScaler
+                        // Never chain-load another copy of Spofy's own proxy DLL or an OptiScaler
                         // binary under an unsupported filename!
-                        if unsafe { GetProcAddress(ch, b"MenyooDX12ProxyMarker\0".as_ptr()).is_some() }
+                        if unsafe { GetProcAddress(ch, b"SpofyProxyMarker\0".as_ptr()).is_some() }
                             || is_optiscaler_module(ch)
                         {
                             if is_optiscaler_module(ch) {
@@ -1289,7 +1289,7 @@ extern "system" fn init_real_dxgi_exports() {
         let dll_label = if version_mode {
             "version.dll"
         } else if is_non_primary_dxgi_mode() {
-            "MenyooDX12.dll"
+            "Spofy.dll"
         } else {
             "dxgi.dll"
         };
@@ -1304,7 +1304,7 @@ extern "system" fn init_real_dxgi_exports() {
             chained_backend_label().unwrap_or("System32\\dxgi.dll")
         };
         proxy_log(&format!(
-            "[Menyoo DX12] Loaded {dll_label} proxy v{} pid={} mode={mode_label} exe={} dll_dir={} chain={} controller_support={}{}",
+            "[Spofy] Loaded {dll_label} proxy v{} pid={} mode={mode_label} exe={} dll_dir={} chain={} controller_support={}{}",
             env!("CARGO_PKG_VERSION"),
             std::process::id(),
             redact_user_path_for_log(&current_exe_name()),
@@ -1318,13 +1318,13 @@ extern "system" fn init_real_dxgi_exports() {
         ));
         if sys_h_is_self {
             proxy_log(
-                "[Menyoo DX12] WARNING: LoadLibraryW(System32\\dxgi.dll) returned self HMODULE (Wine/CrossOver loader override conflict). Ensure WINEDLLOVERRIDES=\"dxgi=n,b\" points to a distinct system dxgi.dll or chain the translation layer's dxgi.dll as dxgi_chain.dll.",
+                "[Spofy] WARNING: LoadLibraryW(System32\\dxgi.dll) returned self HMODULE (Wine/CrossOver loader override conflict). Ensure WINEDLLOVERRIDES=\"dxgi=n,b\" points to a distinct system dxgi.dll or chain the translation layer's dxgi.dll as dxgi_chain.dll.",
             );
         }
         #[cfg(feature = "proxy-dxgi")]
         if let Some(skipped) = SKIPPED_OPTISCALER_CHAIN.get() {
             proxy_log(&format!(
-                "[Menyoo DX12] WARNING: Skipped '{skipped}' — OptiScaler refuses custom filenames and crashes if DXGI-chained directly. Either rename OptiScaler to 'OptiScaler.dll' beside Menyoo 'dxgi.dll', or keep OptiScaler as 'dxgi.dll' and use Menyoo 'version.dll'!"
+                "[Spofy] WARNING: Skipped '{skipped}' — OptiScaler refuses custom filenames and crashes if DXGI-chained directly. Either rename OptiScaler to 'OptiScaler.dll' beside Spofy 'dxgi.dll', or keep OptiScaler as 'dxgi.dll' and use Spofy 'version.dll'!"
             ));
         }
     });
@@ -1348,7 +1348,7 @@ impl Drop for CompanionLoadGuard {
 }
 
 /// Pure helper selecting which side-by-side companion file (if any) should be auto-loaded from
-/// `dll_dir` when Menyoo is acting as the primary `dxgi.dll`:
+/// `dll_dir` when Spofy is acting as the primary `dxgi.dll`:
 /// - Prefers `OptiScaler.dll`, then `OptiScaler.asi`.
 /// - Returns `None` in non-primary (`mods\`), downstream-chained (`dxgi-original.dll` / `plugins\dxgi.dll`),
 ///   or when OptiScaler is already loaded under another proxy name (e.g. `version.dll` / `d3d12.dll` / `winmm.dll`).
@@ -1391,7 +1391,7 @@ fn load_companion_modules_once() -> bool {
         };
         if let Some(loaded_name) = find_loaded_optiscaler_module() {
             proxy_log(&format!(
-                "[Menyoo DX12] Detected active OptiScaler module ('{loaded_name}'); skipping companion load."
+                "[Spofy] Detected active OptiScaler module ('{loaded_name}'); skipping companion load."
             ));
             return;
         }
@@ -1406,7 +1406,7 @@ fn load_companion_modules_once() -> bool {
             let self_hmod = DLL_HMODULE.load(Ordering::Relaxed);
             let ch = unsafe { LoadLibraryW(wide.as_ptr()) };
             if !ch.is_null() && (ch as usize) != self_hmod {
-                if unsafe { GetProcAddress(ch, b"MenyooDX12ProxyMarker\0".as_ptr()).is_some() } {
+                if unsafe { GetProcAddress(ch, b"SpofyProxyMarker\0".as_ptr()).is_some() } {
                     unsafe {
                         let _ = FreeLibrary(ch);
                     }
@@ -1414,11 +1414,11 @@ fn load_companion_modules_once() -> bool {
                 }
                 let _ = COMPANION_BACKEND.set(cand_name.to_owned());
                 proxy_log(&format!(
-                    "[Menyoo DX12] Auto-loaded companion module '{cand_name}' for side-by-side DXGI coexistence."
+                    "[Spofy] Auto-loaded companion module '{cand_name}' for side-by-side DXGI coexistence."
                 ));
             } else {
                 proxy_log(&format!(
-                    "[Menyoo DX12] WARNING: Found companion '{cand_name}' but LoadLibraryW failed (err={}).",
+                    "[Spofy] WARNING: Found companion '{cand_name}' but LoadLibraryW failed (err={}).",
                     unsafe { GetLastError() }
                 ));
             }
@@ -1427,7 +1427,7 @@ fn load_companion_modules_once() -> bool {
             let wrong_opti = dir.join("dxgi_optiscaler.dll");
             if wrong_opti.is_file() && file_looks_like_optiscaler(&wrong_opti) {
                 proxy_log(
-                    "[Menyoo DX12] WARNING: Found 'dxgi_optiscaler.dll' (OptiScaler), which OptiScaler refuses to initialize under custom names. Rename it to 'OptiScaler.dll' beside Menyoo 'dxgi.dll', or keep OptiScaler as 'dxgi.dll' and use Menyoo 'version.dll'!",
+                    "[Spofy] WARNING: Found 'dxgi_optiscaler.dll' (OptiScaler), which OptiScaler refuses to initialize under custom names. Rename it to 'OptiScaler.dll' beside Spofy 'dxgi.dll', or keep OptiScaler as 'dxgi.dll' and use Spofy 'version.dll'!",
                 );
             }
         }
@@ -1705,7 +1705,7 @@ pub extern "system" fn DllMain(hinst: *mut c_void, reason: u32, reserved: *mut c
     if reason == 1 {
         // DLL_PROCESS_ATTACH — preserve caller `GetLastError()` and NEVER call
         // `DisableThreadLibraryCalls` (unsafe when a Rust DLL registers `thread_local!` drops),
-        // `HeapAlloc`, or `menyoo_dx12::trainer::safe_read` (`PAGE_VALIDITY_CACHE` TLS Box) here!
+        // `HeapAlloc`, or `spofy_trainer::trainer::safe_read` (`PAGE_VALIDITY_CACHE` TLS Box) here!
         let _err_guard = LastErrorGuard::save();
         let self_hmod = hinst as usize;
         DLL_HMODULE.store(self_hmod, Ordering::Relaxed);
@@ -2540,7 +2540,7 @@ impl VtableCallGuard {
         } else {
             if !DIAG_VTABLE_CYCLE_LOGGED.swap(true, Ordering::Relaxed) {
                 proxy_log(&format!(
-                    "[Menyoo DX12] WARNING: Broke DXGI vtable recursion cycle (hook={} this=0x{:X} orig=0x{:X} tag=0x{:X}).",
+                    "[Spofy] WARNING: Broke DXGI vtable recursion cycle (hook={} this=0x{:X} orig=0x{:X} tag=0x{:X}).",
                     kind.label(),
                     this_ptr,
                     orig_ptr,
@@ -2916,7 +2916,7 @@ impl SwapChainOverlayCtx {
                 if rem_ms == 0 {
                     if !DIAG_FENCE_TIMEOUT_LOGGED.swap(true, Ordering::Relaxed) {
                         proxy_log(&format!(
-                            "[Menyoo DX12] WARNING: GPU fence wait timed out after {} ms (target={target}, completed={cur}); skipping allocator reset.",
+                            "[Spofy] WARNING: GPU fence wait timed out after {} ms (target={target}, completed={cur}); skipping allocator reset.",
                             FENCE_WAIT_TIMEOUT_MS,
                         ));
                     }
@@ -2934,7 +2934,7 @@ impl SwapChainOverlayCtx {
                 if wr == WAIT_TIMEOUT {
                     if !DIAG_FENCE_TIMEOUT_LOGGED.swap(true, Ordering::Relaxed) {
                         proxy_log(&format!(
-                            "[Menyoo DX12] WARNING: GPU fence wait timed out after {} ms (target={target}, completed={after}); skipping allocator reset.",
+                            "[Spofy] WARNING: GPU fence wait timed out after {} ms (target={target}, completed={after}); skipping allocator reset.",
                             FENCE_WAIT_TIMEOUT_MS,
                         ));
                     }
@@ -3026,8 +3026,8 @@ fn teardown_all_swapchains_on_detach() {
         drop(ctx); // Calls `wait_idle()` and closes `fence_event` HANDLE cleanly.
     }
     for dev_ptr in dev_ptrs {
-        menyoo_dx12::gpu::release_device_resources(dev_ptr);
-        menyoo_dx12::d3d12_quad::release_device_resources(dev_ptr);
+        spofy_trainer::gpu::release_device_resources(dev_ptr);
+        spofy_trainer::d3d12_quad::release_device_resources(dev_ptr);
     }
 }
 
@@ -3165,7 +3165,7 @@ impl SwapChainRegistry {
                     self.aliases.insert(ptr, key);
                     self.wrapped_aliases.insert(ptr);
                     if !WRAPPED_SC_LOGGED.swap(true, Ordering::Relaxed) {
-                        proxy_log("[Menyoo DX12] Matched wrapped IDXGISwapChain3 via D3D12 device identity.");
+                        proxy_log("[Spofy] Matched wrapped IDXGISwapChain3 via D3D12 device identity.");
                     }
                     return Some(key);
                 }
@@ -3224,7 +3224,7 @@ static PROBE_SC_SKIPPED_LOGGED: AtomicBool = AtomicBool::new(false);
 
 /// Detects tiny hidden throwaway DX12 probe swapchains (e.g. `1x1`, `8x8`, `64x64`, `100x100`
 /// hidden windows created by third-party DX12 overlay/hook libraries solely to read COM vtable
-/// slots and immediately destroyed) so Menyoo never leaks strong `ID3D12Device` / queue refs,
+/// slots and immediately destroyed) so Spofy never leaks strong `ID3D12Device` / queue refs,
 /// subclasses temporary probe HWNDs, or perturbs vtable discovery. Real hidden test/startup
 /// swapchains (`>= 129 px`, e.g. 640x360 or 1280x720) and all visible windows attach normally.
 #[inline]
@@ -3339,19 +3339,19 @@ fn format_detected_controller_label(bit: u32) -> Option<&'static str> {
         PROXY_CTRL_DS4_01 => Some("PlayStation DualShock 4 (HID 0x01)"),
         PROXY_CTRL_XINPUT_HOST => Some("XInput Gamepad (Host IAT)"),
         PROXY_CTRL_SDL_HOST => Some("SDL Gamepad (Host IAT)"),
-        b if b == menyoo_dx12::CTRL_DETECT_XINPUT_DIRECT => Some("XInput Gamepad (Direct)"),
-        b if b == menyoo_dx12::CTRL_DETECT_WINMM_PS => Some("PlayStation Gamepad (WinMM)"),
-        b if b == menyoo_dx12::CTRL_DETECT_WINMM_GENERIC => Some("Generic Gamepad (WinMM)"),
+        b if b == spofy_trainer::CTRL_DETECT_XINPUT_DIRECT => Some("XInput Gamepad (Direct)"),
+        b if b == spofy_trainer::CTRL_DETECT_WINMM_PS => Some("PlayStation Gamepad (WinMM)"),
+        b if b == spofy_trainer::CTRL_DETECT_WINMM_GENERIC => Some("Generic Gamepad (WinMM)"),
         _ => None,
     }
 }
 
 fn flush_detected_controller_logs() {
     let combined = PROXY_DETECTED_CTRL_BITS.load(Ordering::Relaxed)
-        | (menyoo_dx12::detected_controller_bits()
-            & (menyoo_dx12::CTRL_DETECT_XINPUT_DIRECT
-                | menyoo_dx12::CTRL_DETECT_WINMM_PS
-                | menyoo_dx12::CTRL_DETECT_WINMM_GENERIC));
+        | (spofy_trainer::detected_controller_bits()
+            & (spofy_trainer::CTRL_DETECT_XINPUT_DIRECT
+                | spofy_trainer::CTRL_DETECT_WINMM_PS
+                | spofy_trainer::CTRL_DETECT_WINMM_GENERIC));
     let logged = PROXY_LOGGED_CTRL_BITS.load(Ordering::Relaxed);
     let pending = combined & !logged;
     if pending == 0 {
@@ -3367,22 +3367,22 @@ fn flush_detected_controller_logs() {
         if (newly & bit) != 0
             && let Some(label) = format_detected_controller_label(bit)
         {
-            proxy_log(&format!("[Menyoo DX12] Controller detected: {label}"));
+            proxy_log(&format!("[Spofy] Controller detected: {label}"));
         }
     }
 }
 
-/// Resolves the `menyooStuff` directory across both drop-in `dxgi.dll` and `mods\` / injector
+/// Resolves the `Spofy` directory across both drop-in `dxgi.dll` and `mods\` / injector
 /// layouts:
-/// 1. `<dll_dir>\menyooStuff` if it already exists,
-/// 2. `<dll_dir>\..\menyooStuff` if `<dll_dir>` ends with `mods` (case-insensitive) and that
-///    parent `menyooStuff` directory exists,
-/// 3. `<exe_dir>\menyooStuff` if it exists,
-/// 4. `<exe_dir>\..\menyooStuff` if it exists,
-/// 5. Default fallback to `<dll_dir>\menyooStuff` (preserving drop-in behavior).
+/// 1. `<dll_dir>\Spofy` if it already exists,
+/// 2. `<dll_dir>\..\Spofy` if `<dll_dir>` ends with `mods` (case-insensitive) and that
+///    parent `Spofy` directory exists,
+/// 3. `<exe_dir>\Spofy` if it exists,
+/// 4. `<exe_dir>\..\Spofy` if it exists,
+/// 5. Default fallback to `<dll_dir>\Spofy` (preserving drop-in behavior).
 fn resolve_proxy_stuff_dir_candidates(dll_dir: Option<&Path>, exe_dir: Option<&Path>) -> PathBuf {
     if let Some(dir) = dll_dir {
-        let direct = dir.join("menyooStuff");
+        let direct = dir.join("Spofy");
         if direct.is_dir() {
             return direct;
         }
@@ -3395,19 +3395,19 @@ fn resolve_proxy_stuff_dir_candidates(dll_dir: Option<&Path>, exe_dir: Option<&P
         if is_nested_plugin_dir
             && let Some(parent) = dir.parent()
         {
-            let parent_stuff = parent.join("menyooStuff");
+            let parent_stuff = parent.join("Spofy");
             if parent_stuff.is_dir() {
                 return parent_stuff;
             }
         }
     }
     if let Some(edir) = exe_dir {
-        let exe_stuff = edir.join("menyooStuff");
+        let exe_stuff = edir.join("Spofy");
         if exe_stuff.is_dir() {
             return exe_stuff;
         }
         if let Some(eparent) = edir.parent() {
-            let eparent_stuff = eparent.join("menyooStuff");
+            let eparent_stuff = eparent.join("Spofy");
             if eparent_stuff.is_dir() {
                 return eparent_stuff;
             }
@@ -3415,8 +3415,8 @@ fn resolve_proxy_stuff_dir_candidates(dll_dir: Option<&Path>, exe_dir: Option<&P
     }
     dll_dir
         .or(exe_dir)
-        .map(|d| d.join("menyooStuff"))
-        .unwrap_or_else(|| PathBuf::from("menyooStuff"))
+        .map(|d| d.join("Spofy"))
+        .unwrap_or_else(|| PathBuf::from("Spofy"))
 }
 
 fn current_exe_dir() -> Option<PathBuf> {
@@ -3438,10 +3438,10 @@ fn proxy_stuff_dir() -> PathBuf {
         return PathBuf::from(dir);
     }
     if let Some(data) = std::env::var_os("MENYOO_DX12_DATA_DIR").filter(|v| !v.is_empty()) {
-        return PathBuf::from(data).join("menyooStuff");
+        return PathBuf::from(data).join("Spofy");
     }
     let Some(dll_dir) = ensure_dll_dir() else {
-        return menyoo_dx12::config::resolve_stuff_dir();
+        return spofy_trainer::config::resolve_stuff_dir();
     };
     let exe_dir = current_exe_dir();
     resolve_proxy_stuff_dir_candidates(Some(dll_dir.as_path()), exe_dir.as_deref())
@@ -3453,7 +3453,7 @@ static EARLY_CTRL_SUPPORT: AtomicBool = AtomicBool::new(true);
 static EARLY_CTRL_SCAN_STARTED: AtomicBool = AtomicBool::new(false);
 
 /// Lightweight, zero-dependency parser extracting `[controls] controller_support` (or `[settings]` /
-/// top-level fallback) from `menyooConfig.ini` BEFORE installing any controller/HID IAT hooks (`#60`).
+/// top-level fallback) from `spofyConfig.ini` BEFORE installing any controller/HID IAT hooks (`#60`).
 /// Returns `None` when the key is absent (caller defaults to `true`).
 fn parse_controller_support_from_ini(raw: &str) -> Option<bool> {
     let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
@@ -3500,7 +3500,7 @@ fn parse_controller_support_from_ini(raw: &str) -> Option<bool> {
 }
 
 fn read_controller_support_from_dir(stuff_dir: &Path) -> bool {
-    let ini = stuff_dir.join("menyooConfig.ini");
+    let ini = spofy_trainer::config::config_read_path(stuff_dir);
     let Ok(raw) = std::fs::read_to_string(&ini) else {
         return true;
     };
@@ -3508,7 +3508,7 @@ fn read_controller_support_from_dir(stuff_dir: &Path) -> bool {
 }
 
 /// Initializes `controller_support` cleanly OUTSIDE `DllMain` (`#60`) so Keyboard-Only Mode
-/// (`controller_support = false` in `menyooConfig.ini` or `MENYOO_DX12_CONTROLLER_SUPPORT=0`)
+/// (`controller_support = false` in `spofyConfig.ini` or `MENYOO_DX12_CONTROLLER_SUPPORT=0`)
 /// skips installing ALL XInput/HID/CreateFileW/ReadFile/CloseHandle controller hooks.
 fn early_init_controller_support_config_once() -> bool {
     EARLY_CTRL_CFG_INIT.call_once(|| {
@@ -3534,7 +3534,7 @@ fn early_init_controller_support_config_once() -> bool {
         let on = env_override.unwrap_or_else(|| read_controller_support_from_dir(&proxy_stuff_dir()));
         EARLY_CTRL_SUPPORT.store(on, Ordering::Release);
         EARLY_CTRL_CFG_READY.store(true, Ordering::Release);
-        menyoo_dx12::config::set_controller_support_enabled(on);
+        spofy_trainer::config::set_controller_support_enabled(on);
         unsafe {
             SetLastError(saved_err);
         }
@@ -3542,13 +3542,13 @@ fn early_init_controller_support_config_once() -> bool {
     EARLY_CTRL_SUPPORT.load(Ordering::Acquire)
 }
 
-/// Lock-free, loader-lock-safe check: true ONLY after `menyooConfig.ini` has been read outside
+/// Lock-free, loader-lock-safe check: true ONLY after `spofyConfig.ini` has been read outside
 /// `DllMain` AND controller support is enabled. Used by kernel32 file/handle dynamic hook arms.
 #[inline]
 fn is_early_ctrl_hooks_ready_and_enabled() -> bool {
     EARLY_CTRL_CFG_READY.load(Ordering::Acquire)
         && EARLY_CTRL_SUPPORT.load(Ordering::Acquire)
-        && menyoo_dx12::config::controller_support_enabled()
+        && spofy_trainer::config::controller_support_enabled()
 }
 
 /// Ensures `MODULE_PHASE_CTRL` (`XInput`, `Hid*`, `CreateFileW/A`, `ReadFile`, `GetOverlappedResult`,
@@ -3570,7 +3570,7 @@ fn ensure_early_ctrl_hooks_installed_outside_dllmain() {
     {
         let saved_err = unsafe { GetLastError() };
         let ctrl_on = early_init_controller_support_config_once()
-            && menyoo_dx12::config::controller_support_enabled();
+            && spofy_trainer::config::controller_support_enabled();
         // Keep early hook installation strictly lean (`outside_dllmain = false`, zero
         // `K32EnumProcessModules` stack buffer) so arbitrary host worker threads with small
         // stacks never risk stack exhaustion before `CreateDXGIFactory*`!
@@ -3581,7 +3581,7 @@ fn ensure_early_ctrl_hooks_installed_outside_dllmain() {
     }
 }
 
-/// Privacy redaction helper for diagnostic log output (`menyoo_proxy.log`): replaces any
+/// Privacy redaction helper for diagnostic log output (`spofy_proxy.log`): replaces any
 /// Windows user-profile path segment (`\users\<name>\` or `/users/<name>/`, case-insensitive)
 /// with `\Users\<user>\` (preserving slash style) so shared bug-report logs never expose the
 /// user's Windows account name.
@@ -3634,13 +3634,13 @@ fn redact_user_path_for_log(path: &str) -> String {
 static PROXY_LOG_LOCK: Mutex<()> = Mutex::new(());
 
 fn proxy_log(line: &str) {
-    if !menyoo_dx12::proxy_log_enabled() {
+    if !spofy_trainer::proxy_log_enabled() {
         return;
     }
     let redacted = redact_user_path_for_log(line);
     let _log_guard = PROXY_LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let stuff = proxy_stuff_dir();
-    let path = stuff.join("menyoo_proxy.log");
+    let path = stuff.join("spofy_proxy.log");
     let _ = std::fs::create_dir_all(&stuff);
     let mut fresh = false;
     PROXY_LOG_INIT.call_once(|| {
@@ -3774,7 +3774,7 @@ fn format_crash_breadcrumb_line(
 ) -> usize {
     use std::fmt::Write;
     let mut w = StackBufWriter { buf, pos: 0 };
-    let _ = write!(w, "[Menyoo Crash] exc=0x{code:08X} rip=0x{rip:X} (");
+    let _ = write!(w, "[Spofy Crash] exc=0x{code:08X} rip=0x{rip:X} (");
     if target_base != 0
         && target_size != 0
         && rip >= target_base
@@ -3847,7 +3847,7 @@ unsafe extern "system" fn menyoo_unhandled_exception_filter(
     ptrs: *const WinExceptionPointers,
 ) -> i32 {
     if !CRASH_FILTER_FIRED.swap(true, Ordering::AcqRel)
-        && menyoo_dx12::proxy_log_enabled()
+        && spofy_trainer::proxy_log_enabled()
         && !ptrs.is_null()
         && let Some(log_path_w) = CRASH_LOG_PATH_W.get()
     {
@@ -3926,7 +3926,7 @@ fn install_crash_breadcrumb_filter() {
             CRASH_PROXY_BASE.store(proxy_base, Ordering::Release);
             CRASH_PROXY_SIZE.store(module_image_size(proxy_base), Ordering::Release);
         }
-        let log_path = proxy_stuff_dir().join("menyoo_proxy.log");
+        let log_path = proxy_stuff_dir().join("spofy_proxy.log");
         let _ = CRASH_LOG_PATH_W.get_or_init(|| {
             use std::os::windows::ffi::OsStrExt;
             let mut wide: Vec<u16> = log_path.as_os_str().encode_wide().collect();
@@ -3977,14 +3977,14 @@ fn boot_menyoo_proxy_once() {
         // Arm the fatal-crash breadcrumb filter BEFORE `enable_proxy_mode` spawns background
         // input/scan threads so even an early startup crash captures an immediate breadcrumb.
         install_crash_breadcrumb_filter();
-        if !menyoo_dx12::enable_proxy_mode(stuff_dir) {
+        if !spofy_trainer::enable_proxy_mode(stuff_dir) {
             return;
         }
         install_host_input_iat_hooks();
-        let open_vk = menyoo_dx12::open_key_vk();
-        let ctrl_on = menyoo_dx12::config::controller_support_enabled();
-        let stuff = menyoo_dx12::config::resolve_stuff_dir();
-        let rvas_init = menyoo_dx12::trainer::RvaTable::load(&stuff);
+        let open_vk = spofy_trainer::open_key_vk();
+        let ctrl_on = spofy_trainer::config::controller_support_enabled();
+        let stuff = spofy_trainer::config::resolve_stuff_dir();
+        let rvas_init = spofy_trainer::trainer::RvaTable::load(&stuff);
         let wine_suffix = format_wine_log_suffix(detect_wine_version());
         let mode_label = proxy_load_mode_label(
             is_version_proxy_mode(),
@@ -3997,7 +3997,7 @@ fn boot_menyoo_proxy_once() {
             chained_backend_label().unwrap_or("System32\\dxgi.dll")
         };
         proxy_log(&format!(
-            "[Menyoo DX12] Attached pid={} mode={mode_label} exe={} stuff={} chain={} layers={} open_vk={open_vk} (0x{open_vk:02X}) controller_support={} rvas_loaded={} rvas_count={} rvas_src={} names_total={} names_peds={} plugins_loaded={}{}",
+            "[Spofy] Attached pid={} mode={mode_label} exe={} stuff={} chain={} layers={} open_vk={open_vk} (0x{open_vk:02X}) controller_support={} rvas_loaded={} rvas_count={} rvas_src={} names_total={} names_peds={} plugins_loaded={}{}",
             std::process::id(),
             redact_user_path_for_log(&current_exe_name()),
             redact_user_path_for_log(&stuff.display().to_string()),
@@ -4011,60 +4011,60 @@ fn boot_menyoo_proxy_once() {
             } else {
                 redact_user_path_for_log(&rvas_init.source_label)
             },
-            menyoo_dx12::names::total_count(),
-            menyoo_dx12::names::ped_count(),
-            menyoo_dx12::plugins::loaded_count(),
+            spofy_trainer::names::total_count(),
+            spofy_trainer::names::ped_count(),
+            spofy_trainer::plugins::loaded_count(),
             wine_suffix,
         ));
         if !ctrl_on {
             proxy_log(
-                "[Menyoo DX12] controller_support=false (keyboard-only): skipped all XInput/HID/file controller hooks & polling.",
+                "[Spofy] controller_support=false (keyboard-only): skipped all XInput/HID/file controller hooks & polling.",
             );
         }
         // Always expose the main executable base read-only for the universal Live Memory Scanner
         // so scanning works immediately on ANY DX12 game (never installs hooks by itself!).
         let main_exe = unsafe { GetModuleHandleW(std::ptr::null()) as usize };
         if main_exe != 0 {
-            menyoo_dx12::set_proxy_scan_base(main_exe);
+            spofy_trainer::set_proxy_scan_base(main_exe);
         }
         // Start a lightweight background thread to auto-detect a matching PE image base when
-        // a local `menyooStuff/rvas.json` has `main_tick_callsite` configured.
+        // a local `Spofy/rvas.json` has `main_tick_callsite` configured.
         // Ramps cleanly 500 ms (5 s) -> 2 s (~55 s) -> 5 s -> 10 s to avoid VAD-lock contention!
         if !BASE_SCAN_STARTED.swap(true, Ordering::Relaxed) {
             let _ = std::thread::Builder::new()
-                .name("menyoo-dx12-base-scan".into())
+                .name("spofy-trainer-base-scan".into())
                 .spawn(|| {
-                    let stuff = menyoo_dx12::config::resolve_stuff_dir();
-                    let mut rvas = menyoo_dx12::trainer::RvaTable::load(&stuff);
+                    let stuff = spofy_trainer::config::resolve_stuff_dir();
+                    let mut rvas = spofy_trainer::trainer::RvaTable::load(&stuff);
                     if !rvas.loaded || rvas.main_tick_callsite == 0 {
-                        menyoo_dx12::set_title_attach_scanning(false);
-                        proxy_log("[Menyoo DX12] Universal DX12 Mode (no active rvas.json hook configured).");
+                        spofy_trainer::set_title_attach_scanning(false);
+                        proxy_log("[Spofy] Universal DX12 Mode (no active rvas.json hook configured).");
                         maybe_run_proxy_verify(0);
                         return;
                     }
-                    menyoo_dx12::set_title_attach_scanning(true);
+                    spofy_trainer::set_title_attach_scanning(true);
                     let mut attempts = 0u32;
                     let mut early_diag_logged = false;
                     let mut verify_ran = false;
                     let mut hook_err_logged = false;
                     loop {
-                        if menyoo_dx12::hook::is_installed() {
+                        if spofy_trainer::hook::is_installed() {
                             return;
                         }
                         if attempts > 0 && attempts % 10 == 0 {
-                            rvas = menyoo_dx12::trainer::RvaTable::load(&stuff);
+                            rvas = spofy_trainer::trainer::RvaTable::load(&stuff);
                             if !rvas.loaded || rvas.main_tick_callsite == 0 {
-                                menyoo_dx12::set_title_attach_scanning(false);
+                                spofy_trainer::set_title_attach_scanning(false);
                                 return;
                             }
                         }
-                        if let Some(base) = menyoo_dx12::auto_detect_title_image_base(&rvas) {
+                        if let Some(base) = spofy_trainer::auto_detect_title_image_base(&rvas) {
                             update_crash_target_range(base);
-                            let res = menyoo_dx12::set_title_image_base_result(base);
-                            if menyoo_dx12::hook::is_installed() {
+                            let res = spofy_trainer::set_title_image_base_result(base);
+                            if spofy_trainer::hook::is_installed() {
                                 proxy_log(&format!(
-                                    "[Menyoo DX12] Matched target PE base=0x{base:X} hook_installed=true status={}",
-                                    menyoo_dx12::title_attach_status(),
+                                    "[Spofy] Matched target PE base=0x{base:X} hook_installed=true status={}",
+                                    spofy_trainer::title_attach_status(),
                                 ));
                                 maybe_run_proxy_verify(base);
                                 return;
@@ -4072,8 +4072,8 @@ fn boot_menyoo_proxy_once() {
                             if !hook_err_logged {
                                 hook_err_logged = true;
                                 proxy_log(&format!(
-                                    "[Menyoo DX12] Matched target PE base=0x{base:X} hook_installed=false status={} (reason={}); retrying...",
-                                    menyoo_dx12::title_attach_status(),
+                                    "[Spofy] Matched target PE base=0x{base:X} hook_installed=false status={} (reason={}); retrying...",
+                                    spofy_trainer::title_attach_status(),
                                     res.err().unwrap_or("unknown"),
                                 ));
                             }
@@ -4081,23 +4081,23 @@ fn boot_menyoo_proxy_once() {
                         attempts = attempts.saturating_add(1);
                         if attempts == 10 && !early_diag_logged && !hook_err_logged {
                             early_diag_logged = true;
-                            if let Some(diag) = menyoo_dx12::diagnose_title_image_base_mismatch(&rvas) {
+                            if let Some(diag) = spofy_trainer::diagnose_title_image_base_mismatch(&rvas) {
                                 proxy_log(&format!(
-                                    "[Menyoo DX12] Target PE callsite mismatch after ~5s ({diag}); continuing 2s scan..."
+                                    "[Spofy] Target PE callsite mismatch after ~5s ({diag}); continuing 2s scan..."
                                 ));
                             } else {
-                                proxy_log("[Menyoo DX12] Target PE not mapped yet after ~5s; continuing 2s scan...");
+                                proxy_log("[Spofy] Target PE not mapped yet after ~5s; continuing 2s scan...");
                             }
                         }
                         if attempts == 35 && !verify_ran {
                             verify_ran = true;
                             if !hook_err_logged {
-                                if let Some(diag) = menyoo_dx12::diagnose_title_image_base_mismatch(&rvas) {
+                                if let Some(diag) = spofy_trainer::diagnose_title_image_base_mismatch(&rvas) {
                                     proxy_log(&format!(
-                                        "[Menyoo DX12] Target PE callsite mismatch after ~55s ({diag}); continuing 2s scan..."
+                                        "[Spofy] Target PE callsite mismatch after ~55s ({diag}); continuing 2s scan..."
                                     ));
                                 } else {
-                                    proxy_log("[Menyoo DX12] Target PE not mapped yet after ~55s; continuing 2s scan...");
+                                    proxy_log("[Spofy] Target PE not mapped yet after ~55s; continuing 2s scan...");
                                 }
                             }
                             maybe_run_proxy_verify(0);
@@ -4132,12 +4132,12 @@ fn maybe_run_proxy_verify(base: usize) {
     } else {
         let deadline = Instant::now() + Duration::from_secs(90);
         while Instant::now() < deadline {
-            let ticks = menyoo_dx12::hook::tick_count();
-            let stuff = menyoo_dx12::config::resolve_stuff_dir();
-            let rvas = menyoo_dx12::trainer::RvaTable::load(&stuff);
+            let ticks = spofy_trainer::hook::tick_count();
+            let stuff = spofy_trainer::config::resolve_stuff_dir();
+            let rvas = spofy_trainer::trainer::RvaTable::load(&stuff);
             let has_ped = base != 0
                 && rvas.local_player_ped != 0
-                && menyoo_dx12::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
+                && spofy_trainer::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
                     .is_some_and(|p| p > 0x10000);
             if ticks >= 180 && has_ped {
                 break;
@@ -4147,24 +4147,24 @@ fn maybe_run_proxy_verify(base: usize) {
         std::thread::sleep(Duration::from_secs(4));
     }
 
-    let pad_toggle_combo: u32 = menyoo_dx12::config::pad_open_combo_mask();
-    let pad_toggle_trig: u32 = menyoo_dx12::config::pad_open_combo_active_trigger_bit();
+    let pad_toggle_combo: u32 = spofy_trainer::config::pad_open_combo_mask();
+    let pad_toggle_trig: u32 = spofy_trainer::config::pad_open_combo_active_trigger_bit();
     let pad_toggle_mods: u32 = pad_toggle_combo & !pad_toggle_trig;
     const BTN_A: u32 = 0x4;
     let press_toggle_ordered = || -> bool {
         if pad_toggle_mods != 0 {
-            let _ = menyoo_dx12::feed_gamepad_buttons(pad_toggle_mods, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(pad_toggle_mods, true);
         }
-        let open_now = menyoo_dx12::feed_gamepad_buttons(pad_toggle_combo, true);
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let open_now = spofy_trainer::feed_gamepad_buttons(pad_toggle_combo, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         open_now
     };
     let wait_png = |name: &str| -> bool {
         let p = dir.join(name);
         let _ = std::fs::remove_file(&p);
-        menyoo_dx12::gpu::request_composited_png(p.clone());
+        spofy_trainer::gpu::request_composited_png(p.clone());
         let dl = Instant::now() + Duration::from_secs(12);
-        while Instant::now() < dl && menyoo_dx12::gpu::composited_png_pending() {
+        while Instant::now() < dl && spofy_trainer::gpu::composited_png_pending() {
             std::thread::sleep(Duration::from_millis(80));
         }
         p.is_file() && std::fs::metadata(&p).map_or(false, |m| m.len() > 20_000)
@@ -4176,8 +4176,8 @@ fn maybe_run_proxy_verify(base: usize) {
     let png1 = wait_png("proxy_01_main.png");
 
     // 2. Press A to enter Players submenu (shows live XYZ & hook status), capture PNG.
-    let _ = menyoo_dx12::feed_gamepad_buttons(BTN_A, true);
-    let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+    let _ = spofy_trainer::feed_gamepad_buttons(BTN_A, true);
+    let _ = spofy_trainer::feed_gamepad_buttons(0, true);
     std::thread::sleep(Duration::from_millis(700));
     let png2 = wait_png("proxy_02_players.png");
 
@@ -4185,7 +4185,7 @@ fn maybe_run_proxy_verify(base: usize) {
     let closed = !press_toggle_ordered();
     let reopen = press_toggle_ordered();
     if immediate {
-        // Leave Menyoo open briefly so external HWND window capture verifies actual screen presentation!
+        // Leave Spofy open briefly so external HWND window capture verifies actual screen presentation!
         std::thread::sleep(Duration::from_secs(8));
     }
     let _ = press_toggle_ordered();
@@ -4193,16 +4193,16 @@ fn maybe_run_proxy_verify(base: usize) {
     // 4. Optional First-Person Mode + Full New Features live GPU visual proof!
     let mut fp_report = String::new();
     if std::env::var_os("MENYOO_DX12_PROXY_PROBE_NEW5").is_some()
-        && menyoo_dx12::hook::is_installed()
+        && spofy_trainer::hook::is_installed()
     {
-        let stuff = menyoo_dx12::config::resolve_stuff_dir();
-        let rvas = menyoo_dx12::trainer::RvaTable::load(&stuff);
+        let stuff = spofy_trainer::config::resolve_stuff_dir();
+        let rvas = spofy_trainer::trainer::RvaTable::load(&stuff);
         let fp_dl = Instant::now() + Duration::from_secs(75);
         while Instant::now() < fp_dl {
-            if let Some((_, _, _, cam_p)) = menyoo_dx12::trainer::read_camera_mat34(base as u64, &rvas)
-                && let Some(ped) = menyoo_dx12::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
+            if let Some((_, _, _, cam_p)) = spofy_trainer::trainer::read_camera_mat34(base as u64, &rvas)
+                && let Some(ped) = spofy_trainer::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
                 && ped > 0x10000
-                && let Some((_, _, _, ped_p)) = menyoo_dx12::trainer::read_entity_basis_and_pos(ped, &rvas)
+                && let Some((_, _, _, ped_p)) = spofy_trainer::trainer::read_entity_basis_and_pos(ped, &rvas)
             {
                 let d2 = (cam_p[0] - ped_p[0]).powi(2)
                     + (cam_p[1] - ped_p[1]).powi(2)
@@ -4217,18 +4217,18 @@ fn maybe_run_proxy_verify(base: usize) {
 
         let mut log = String::new();
         // Clear any spawn lean scenario & nudge ped slightly back onto the open floor for clear full-body shots!
-        if let Some(ped) = menyoo_dx12::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
+        if let Some(ped) = spofy_trainer::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
             && ped > 0x10000
-            && let Some((_, fwd, _, ppos)) = menyoo_dx12::trainer::read_entity_basis_and_pos(ped, &rvas)
+            && let Some((_, fwd, _, ppos)) = spofy_trainer::trainer::read_entity_basis_and_pos(ped, &rvas)
         {
             let flen = fwd[0].hypot(fwd[1]).max(0.001);
             let target = [ppos[0] - (fwd[0] / flen) * 1.4, ppos[1] - (fwd[1] / flen) * 1.4, ppos[2] + 0.15];
-            menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::Teleport(target));
+            spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::Teleport(target));
             std::thread::sleep(Duration::from_millis(900));
         }
 
         // 1. Baseline full-body shot + Production Fat & Muscle & Scale Verification!
-        let classified = menyoo_dx12::trainer::classify_body_morph_axes(base as u64, &rvas);
+        let classified = spofy_trainer::trainer::classify_body_morph_axes(base as u64, &rvas);
         log.push_str(&format!(
             "classified_axes: fat={} belly={} muscle={} all={} presets={}\n",
             classified.fat_ids.len(),
@@ -4239,79 +4239,79 @@ fn maybe_run_proxy_verify(base: usize) {
         ));
         let _ = wait_png("p3_00_base.png");
         // Max Fat (+1.50 Fat, 0.00 Muscle)
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::ApplyBodyFatMuscle { fat: 1.50, muscle: 0.0 });
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::ApplyBodyFatMuscle { fat: 1.50, muscle: 0.0 });
         std::thread::sleep(Duration::from_millis(700));
         let _ = wait_png("p3_fat_max.png");
         // Shredded / Max Muscle (-0.85 Fat, +1.50 Muscle)
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::ApplyBodyFatMuscle { fat: -0.85, muscle: 1.50 });
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::ApplyBodyFatMuscle { fat: -0.85, muscle: 1.50 });
         std::thread::sleep(Duration::from_millis(700));
         let _ = wait_png("p3_muscle_max.png");
         // Skinny (-1.20 Fat, 0.00 Muscle)
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::ApplyBodyFatMuscle { fat: -1.20, muscle: 0.0 });
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::ApplyBodyFatMuscle { fat: -1.20, muscle: 0.0 });
         std::thread::sleep(Duration::from_millis(700));
         let _ = wait_png("p3_skinny.png");
         // Giant Scale (1.28x) + Reset!
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetPedPhysiqueScale(1.28));
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetPedPhysiqueScale(1.28));
         std::thread::sleep(Duration::from_millis(650));
         let _ = wait_png("p3_scale_giant.png");
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::ResetBodyMorphs);
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::ResetBodyMorphs);
         std::thread::sleep(Duration::from_millis(550));
 
         // 2. Production LOD Scale (0.15x Low vs 2.50x High vs 1.00x Reset)
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetLodScale(0.15));
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetLodScale(0.15));
         std::thread::sleep(Duration::from_millis(800));
         let lod_low_ok = wait_png("p3_lod_low.png");
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetLodScale(2.50));
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetLodScale(2.50));
         std::thread::sleep(Duration::from_millis(800));
         let lod_high_ok = wait_png("p3_lod_high.png");
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetLodScale(1.0));
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetLodScale(1.0));
         std::thread::sleep(Duration::from_millis(400));
         log.push_str(&format!("lod_low={lod_low_ok} lod_high={lod_high_ok}\n"));
 
         // 3. Production Outfit-by-Numeric-ID (`#15` -> black tee + blue shorts!)
-        let outfits = menyoo_dx12::trainer::scan_live_player_outfits(base as u64, &rvas);
+        let outfits = spofy_trainer::trainer::scan_live_player_outfits(base as u64, &rvas);
         log.push_str(&format!("live_outfits_count={}\n", outfits.len()));
-        if let Some((idx, hash32)) = menyoo_dx12::trainer::resolve_outfit_id_input("#15", &outfits) {
-            menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::ApplyPedOutfitHandle(hash32));
+        if let Some((idx, hash32)) = spofy_trainer::trainer::resolve_outfit_id_input("#15", &outfits) {
+            spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::ApplyPedOutfitHandle(hash32));
             std::thread::sleep(Duration::from_millis(2100));
             let ok = wait_png("p3_outfit_id15.png");
             log.push_str(&format!("outfit_id_15: idx={idx:?} hash={hash32:#010x} png={ok}\n"));
         }
 
         // 4. Production Disable All NPCs + Traffic (verify 0 crashes & clean restore!)
-        let prev_ex = menyoo_dx12::hook::active_loop_mask_ex();
-        menyoo_dx12::hook::set_loop_mask_ex(
-            prev_ex | menyoo_dx12::hook::LOOP_EX_DISABLE_NPCS | menyoo_dx12::hook::LOOP_EX_DISABLE_TRAFFIC,
+        let prev_ex = spofy_trainer::hook::active_loop_mask_ex();
+        spofy_trainer::hook::set_loop_mask_ex(
+            prev_ex | spofy_trainer::hook::LOOP_EX_DISABLE_NPCS | spofy_trainer::hook::LOOP_EX_DISABLE_TRAFFIC,
         );
         std::thread::sleep(Duration::from_millis(900));
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex);
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetPedDensity(1.0));
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetVehDensity(1.0));
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex);
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetPedDensity(1.0));
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetVehDensity(1.0));
         std::thread::sleep(Duration::from_millis(300));
         log.push_str("disable_npcs_traffic_ok=true\n");
 
         // 5. Production Player Skin Changer (swap to alternate player ped, scan its outfits, apply one, restore original!)
-        let peds = menyoo_dx12::trainer::scan_live_ped_catalog(base as u64, &rvas);
-        let cur_ped_before = menyoo_dx12::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize).unwrap_or(0);
+        let peds = spofy_trainer::trainer::scan_live_ped_catalog(base as u64, &rvas);
+        let cur_ped_before = spofy_trainer::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize).unwrap_or(0);
         let cur_h64 = (cur_ped_before > 0x10000)
-            .then(|| menyoo_dx12::trainer::safe_read::<u64>((cur_ped_before + 0x20) as usize))
+            .then(|| spofy_trainer::trainer::safe_read::<u64>((cur_ped_before + 0x20) as usize))
             .flatten()
             .filter(|&mi| mi > 0x10000)
-            .and_then(|mi| menyoo_dx12::trainer::safe_read::<u64>((mi + 0x60) as usize))
+            .and_then(|mi| spofy_trainer::trainer::safe_read::<u64>((mi + 0x60) as usize))
             .unwrap_or(0);
         if let Some(target_skin) = peds.iter().find(|p| p.hash64 != 0 && p.hash64 != cur_h64 && p.name.contains("Player") && p.name.contains("Loaded")).cloned() {
-            let seq0 = menyoo_dx12::hook::player_skin_swap_seq();
-            menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetPlayerSkinHash64(target_skin.hash64));
+            let seq0 = spofy_trainer::hook::player_skin_swap_seq();
+            spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetPlayerSkinHash64(target_skin.hash64));
             let sdl = Instant::now() + Duration::from_secs(7);
-            while Instant::now() < sdl && menyoo_dx12::hook::player_skin_swap_seq() == seq0 {
+            while Instant::now() < sdl && spofy_trainer::hook::player_skin_swap_seq() == seq0 {
                 std::thread::sleep(Duration::from_millis(120));
             }
             std::thread::sleep(Duration::from_millis(2200));
             let skin_ok = wait_png("p3_skin_alt_player.png");
-            let alt_outfits = menyoo_dx12::trainer::scan_live_player_outfits(base as u64, &rvas);
+            let alt_outfits = spofy_trainer::trainer::scan_live_player_outfits(base as u64, &rvas);
             let mut alt_outfit_ok = false;
             if let Some(lo) = alt_outfits.get(10).or_else(|| alt_outfits.first()) {
-                menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::ApplyPedOutfitHandle(lo.handle));
+                spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::ApplyPedOutfitHandle(lo.handle));
                 std::thread::sleep(Duration::from_millis(2100));
                 alt_outfit_ok = wait_png("p3_skin_alt_outfit.png");
             }
@@ -4321,29 +4321,29 @@ fn maybe_run_proxy_verify(base: usize) {
                 target_skin.hash64,
                 alt_outfits.len(),
             ));
-            let seq_r = menyoo_dx12::hook::player_skin_swap_seq();
-            menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::RestoreOriginalPlayerSkin);
+            let seq_r = spofy_trainer::hook::player_skin_swap_seq();
+            spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::RestoreOriginalPlayerSkin);
             let rdl = Instant::now() + Duration::from_secs(7);
-            while Instant::now() < rdl && menyoo_dx12::hook::player_skin_swap_seq() == seq_r {
+            while Instant::now() < rdl && spofy_trainer::hook::player_skin_swap_seq() == seq_r {
                 std::thread::sleep(Duration::from_millis(120));
             }
             std::thread::sleep(Duration::from_millis(1800));
             let rest_ok = wait_png("p3_skin_restored.png");
-            log.push_str(&format!("skin_restored seq={} png={rest_ok}\n", menyoo_dx12::hook::player_skin_swap_seq()));
+            log.push_str(&format!("skin_restored seq={} png={rest_ok}\n", spofy_trainer::hook::player_skin_swap_seq()));
         }
         fp_report = log;
     } else if std::env::var_os("MENYOO_DX12_PROXY_VERIFY_FP").is_some()
-        && menyoo_dx12::hook::is_installed()
+        && spofy_trainer::hook::is_installed()
     {
         // Wait until live 3rd-person gameplay begins (camera lands < 15m behind local player ped!).
-        let stuff = menyoo_dx12::config::resolve_stuff_dir();
-        let rvas = menyoo_dx12::trainer::RvaTable::load(&stuff);
+        let stuff = spofy_trainer::config::resolve_stuff_dir();
+        let rvas = spofy_trainer::trainer::RvaTable::load(&stuff);
         let fp_dl = Instant::now() + Duration::from_secs(75);
         while Instant::now() < fp_dl {
-            if let Some((_, _, _, cam_p)) = menyoo_dx12::trainer::read_camera_mat34(base as u64, &rvas)
-                && let Some(ped) = menyoo_dx12::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
+            if let Some((_, _, _, cam_p)) = spofy_trainer::trainer::read_camera_mat34(base as u64, &rvas)
+                && let Some(ped) = spofy_trainer::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)
                 && ped > 0x10000
-                && let Some((_, _, _, ped_p)) = menyoo_dx12::trainer::read_entity_basis_and_pos(ped, &rvas)
+                && let Some((_, _, _, ped_p)) = spofy_trainer::trainer::read_entity_basis_and_pos(ped, &rvas)
             {
                 let d2 = (cam_p[0] - ped_p[0]).powi(2)
                     + (cam_p[1] - ped_p[1]).powi(2)
@@ -4358,14 +4358,14 @@ fn maybe_run_proxy_verify(base: usize) {
         std::thread::sleep(Duration::from_secs(5));
 
         let read_ped_pos = || -> Option<[f32; 3]> {
-            let ped = menyoo_dx12::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)?;
+            let ped = spofy_trainer::trainer::safe_read::<u64>(base + rvas.local_player_ped as usize)?;
             (ped > 0x10000)
-                .then(|| menyoo_dx12::trainer::read_entity_basis_and_pos(ped, &rvas).map(|t| t.3))
+                .then(|| spofy_trainer::trainer::read_entity_basis_and_pos(ped, &rvas).map(|t| t.3))
                 .flatten()
         };
         let read_clock_paused = || -> u8 {
             if rvas.clock_pause_flag != 0 {
-                menyoo_dx12::trainer::safe_read::<u8>(base + rvas.clock_pause_flag as usize).unwrap_or(255)
+                spofy_trainer::trainer::safe_read::<u8>(base + rvas.clock_pause_flag as usize).unwrap_or(255)
             } else {
                 255
             }
@@ -4373,44 +4373,44 @@ fn maybe_run_proxy_verify(base: usize) {
 
         // 4a. Third-Person baseline -> First-Person On-Foot -> Solo OFF Teardown Verify!
         let fp1 = wait_png("t01_third_person.png");
-        let w0 = menyoo_dx12::hook::first_person_write_count();
-        menyoo_dx12::hook::set_first_person_params(0.66, 0.14, 82.0, true, 0);
-        let prev_ex = menyoo_dx12::hook::active_loop_mask_ex();
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex | menyoo_dx12::hook::LOOP_EX_FIRST_PERSON);
+        let w0 = spofy_trainer::hook::first_person_write_count();
+        spofy_trainer::hook::set_first_person_params(0.66, 0.14, 82.0, true, 0);
+        let prev_ex = spofy_trainer::hook::active_loop_mask_ex();
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex | spofy_trainer::hook::LOOP_EX_FIRST_PERSON);
         std::thread::sleep(Duration::from_millis(1200));
         let fp2 = wait_png("t02_first_person.png");
-        let w1 = menyoo_dx12::hook::first_person_write_count();
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex);
+        let w1 = spofy_trainer::hook::first_person_write_count();
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex);
         std::thread::sleep(Duration::from_millis(900));
         let fp_restored = wait_png("t02b_fp_restored.png");
 
         // 4b. Detached Photo / Drone FreeCam (detach + rise +7.5m!)
-        menyoo_dx12::hook::reset_detached_cam_seed();
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex | menyoo_dx12::hook::LOOP_EX_DETACHED_CAM);
+        spofy_trainer::hook::reset_detached_cam_seed();
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex | spofy_trainer::hook::LOOP_EX_DETACHED_CAM);
         std::thread::sleep(Duration::from_millis(500));
-        let det_seeded = menyoo_dx12::hook::detached_cam_pos().is_some();
-        let det_nudged = menyoo_dx12::hook::nudge_detached_cam(0.0, 0.0, 7.5);
+        let det_seeded = spofy_trainer::hook::detached_cam_pos().is_some();
+        let det_nudged = spofy_trainer::hook::nudge_detached_cam(0.0, 0.0, 7.5);
         std::thread::sleep(Duration::from_millis(700));
         let fp_det = wait_png("t03_detached_photo_cam.png");
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex);
         std::thread::sleep(Duration::from_millis(600));
 
         // 4c. Freeze World (Mannequin Photo Mode) ON -> verify clock=1 -> Solo OFF -> verify clock=0!
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex | menyoo_dx12::hook::LOOP_EX_FREEZE_WORLD);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex | spofy_trainer::hook::LOOP_EX_FREEZE_WORLD);
         std::thread::sleep(Duration::from_millis(600));
         let freeze_clk_on = read_clock_paused();
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex);
         std::thread::sleep(Duration::from_millis(700));
         let freeze_clk_off = read_clock_paused();
 
         // 4d. Enable Player God Mode, then test Grapple Pull + Orbital Strike + Hulk Ground Slam!
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::SetPlayerGodMode(true));
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::SetPlayerGodMode(true));
         std::thread::sleep(Duration::from_millis(300));
-        let exec_before = menyoo_dx12::hook::executed_count();
+        let exec_before = spofy_trainer::hook::executed_count();
 
         let pos_before_grapple = read_ped_pos();
         for _ in 0..8 {
-            menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::GrapplePullNow);
+            spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::GrapplePullNow);
             std::thread::sleep(Duration::from_millis(75));
         }
         std::thread::sleep(Duration::from_millis(350));
@@ -4420,17 +4420,17 @@ fn maybe_run_proxy_verify(base: usize) {
             _ => 0.0,
         };
 
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::OrbitalStrikeAtCrosshair);
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::OrbitalStrikeAtCrosshair);
         std::thread::sleep(Duration::from_millis(350));
         let fp_orb = wait_png("t04_orbital_strike.png");
 
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::HulkGroundSlam);
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::HulkGroundSlam);
         std::thread::sleep(Duration::from_millis(500));
 
         // 4e. Steal Nearest Car FIRST (before blowing up nearby cars!) + Vehicle Driver & Hood First-Person POV!
         let nearby_veh_count = read_ped_pos()
             .map(|p| {
-                menyoo_dx12::trainer::find_nearby_entities_in_pool(
+                spofy_trainer::trainer::find_nearby_entities_in_pool(
                     base as u64,
                     &rvas,
                     rvas.vehicle_pool,
@@ -4442,32 +4442,32 @@ fn maybe_run_proxy_verify(base: usize) {
                 .len()
             })
             .unwrap_or(0);
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::StealNearestVehicle);
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::StealNearestVehicle);
         std::thread::sleep(Duration::from_millis(2000));
         let in_veh_after_steal = rvas.current_vehicle != 0
-            && menyoo_dx12::trainer::safe_read::<u64>(base + rvas.current_vehicle as usize)
+            && spofy_trainer::trainer::safe_read::<u64>(base + rvas.current_vehicle as usize)
                 .is_some_and(|v| v > 0x10000);
         // Capture Vehicle Driver-Seat First-Person (mode=0) AND Hood Cam (mode=1)!
-        menyoo_dx12::hook::set_first_person_params(0.66, 0.14, 82.0, true, 0);
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex | menyoo_dx12::hook::LOOP_EX_FIRST_PERSON);
+        spofy_trainer::hook::set_first_person_params(0.66, 0.14, 82.0, true, 0);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex | spofy_trainer::hook::LOOP_EX_FIRST_PERSON);
         std::thread::sleep(Duration::from_millis(1200));
         let fp_veh_driver = wait_png("t05_vehicle_driver_fp.png");
-        menyoo_dx12::hook::set_first_person_params(0.66, 0.14, 82.0, true, 1);
+        spofy_trainer::hook::set_first_person_params(0.66, 0.14, 82.0, true, 1);
         std::thread::sleep(Duration::from_millis(700));
         let fp_veh_hood = wait_png("t06_vehicle_hood_fp.png");
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex);
         std::thread::sleep(Duration::from_millis(500));
 
         // 4f. Mayhem Traffic + Launch Looked-At Car + Explode Looked-At Car!
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex | menyoo_dx12::hook::LOOP_EX_MAYHEM_TRAFFIC);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex | spofy_trainer::hook::LOOP_EX_MAYHEM_TRAFFIC);
         std::thread::sleep(Duration::from_millis(800));
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::LaunchLookedAtVehicle);
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::LaunchLookedAtVehicle);
         std::thread::sleep(Duration::from_millis(300));
-        menyoo_dx12::hook::enqueue(menyoo_dx12::hook::MainThreadCmd::ExplodeLookedAtVehicle);
+        spofy_trainer::hook::enqueue(spofy_trainer::hook::MainThreadCmd::ExplodeLookedAtVehicle);
         std::thread::sleep(Duration::from_millis(450));
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex);
         std::thread::sleep(Duration::from_millis(400));
-        let exec_after = menyoo_dx12::hook::executed_count();
+        let exec_after = spofy_trainer::hook::executed_count();
 
         fp_report = format!(
             "fp1={fp1}\nfp2={fp2}\nfp_restored={fp_restored}\nfp_writes={}\ndet_seeded={det_seeded}\ndet_nudged={det_nudged}\nfp_det={fp_det}\nfreeze_clk_on={freeze_clk_on}\nfreeze_clk_off={freeze_clk_off}\ngrapple_dist_m={grapple_dist:.2}\nfp_orb={fp_orb}\nnearby_veh_count={nearby_veh_count}\nin_veh_after_steal={in_veh_after_steal}\nfp_veh_driver={fp_veh_driver}\nfp_veh_hood={fp_veh_hood}\ncmds_executed={}\n",
@@ -4478,8 +4478,8 @@ fn maybe_run_proxy_verify(base: usize) {
 
     let report = format!(
         "base={base:#x}\nhook_installed={}\nticks={}\nrb_left_open1={open1}\nrb_left_close={closed}\nrb_left_reopen={reopen}\npng1={png1}\npng2={png2}\n{fp_report}",
-        menyoo_dx12::hook::is_installed(),
-        menyoo_dx12::hook::tick_count(),
+        spofy_trainer::hook::is_installed(),
+        spofy_trainer::hook::tick_count(),
     );
     let _ = std::fs::write(dir.join("proxy_verify.txt"), report);
 }
@@ -4850,7 +4850,7 @@ fn try_late_register_swapchain_on_present(sc_raw: *mut c_void) {
         clear_late_captured_queues();
         unhook_execute_command_lists_if_unchanged();
         proxy_log(&format!(
-            "[Menyoo DX12] Late-attach succeeded on live Present (sc=0x{:X} dev=0x{:X} queue=0x{:X} hwnd=0x{:X}).",
+            "[Spofy] Late-attach succeeded on live Present (sc=0x{:X} dev=0x{:X} queue=0x{:X} hwnd=0x{:X}).",
             sc_raw as usize,
             sc_dev_id,
             q_raw as usize,
@@ -4894,7 +4894,7 @@ struct ProxyLateAttachConfig {
 }
 
 /// Lightweight, zero-dependency parser extracting `[general]` (`[settings]` / `[proxy]` / root)
-/// `dx12_vtable_probe` and `late_attach_hooks` settings from `menyooConfig.ini` (`GH #98`).
+/// `dx12_vtable_probe` and `late_attach_hooks` settings from `spofyConfig.ini` (`GH #98`).
 /// Returns `(None, None)` when keys are absent (callers default both to `true`).
 fn parse_proxy_late_attach_cfg_from_ini(raw: &str) -> (Option<bool>, Option<bool>) {
     let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
@@ -4935,7 +4935,7 @@ fn parse_proxy_late_attach_cfg_from_ini(raw: &str) -> (Option<bool>, Option<bool
     (vtable_probe, late_attach)
 }
 
-/// Pure resolver merging `menyooConfig.ini` values with environment overrides
+/// Pure resolver merging `spofyConfig.ini` values with environment overrides
 /// (`MENYOO_DX12_DISABLE_LATE_ATTACH=1`, `MENYOO_DX12_VTABLE_PROBE=0|1`,
 /// `MENYOO_DX12_LATE_ATTACH_HOOKS=0|1`). Disabling `late_attach_hooks` also disables
 /// `dx12_vtable_probe` cleanly.
@@ -4974,7 +4974,7 @@ fn is_late_attach_disabled_by_env() -> bool {
 }
 
 fn read_proxy_late_attach_cfg_from_dir(stuff_dir: &Path) -> ProxyLateAttachConfig {
-    let (ini_probe, ini_late) = std::fs::read_to_string(stuff_dir.join("menyooConfig.ini"))
+    let (ini_probe, ini_late) = std::fs::read_to_string(spofy_trainer::config::config_read_path(stuff_dir))
         .map(|raw| parse_proxy_late_attach_cfg_from_ini(&raw))
         .unwrap_or((None, None));
     let env_disable_all = is_late_attach_disabled_by_env();
@@ -4992,8 +4992,8 @@ fn read_proxy_late_attach_cfg_from_dir(stuff_dir: &Path) -> ProxyLateAttachConfi
 fn read_proxy_late_attach_cfg() -> ProxyLateAttachConfig {
     let saved_err = unsafe { GetLastError() };
     let cfg = read_proxy_late_attach_cfg_from_dir(&proxy_stuff_dir());
-    menyoo_dx12::config::set_dx12_vtable_probe(cfg.dx12_vtable_probe);
-    menyoo_dx12::config::set_late_attach_hooks(cfg.late_attach_hooks);
+    spofy_trainer::config::set_dx12_vtable_probe(cfg.dx12_vtable_probe);
+    spofy_trainer::config::set_late_attach_hooks(cfg.late_attach_hooks);
     unsafe {
         SetLastError(saved_err);
     }
@@ -5245,7 +5245,7 @@ const fn classify_fg_worker_thread(
     start_in_fg_module || start_in_optiscaler || caller_in_fg_module
 }
 
-/// Pure passthrough policy: ONLY skip Menyoo work on a frame-gen worker thread when a DIFFERENT
+/// Pure passthrough policy: ONLY skip Spofy work on a frame-gen worker thread when a DIFFERENT
 /// regular (non-worker) thread actually completed a matched `Present`/`Present1` within the last
 /// `FG_OUTER_PRESENT_WINDOW_MS`. Single-presenter setups (where `last_nonworker_present_ms == 0`
 /// or `cur_tid == last_nonworker_present_tid`) and late-attach inner-only setups NEVER pass through,
@@ -5631,7 +5631,7 @@ fn run_late_attach_dx12_probe() {
     if exec_hooked && !PROXY_DETACHING.load(Ordering::Acquire) && !has_registered_swapchain() {
         LATE_ATTACH_STATE.store(LateAttachState::HooksInstalled as u8, Ordering::Release);
         proxy_log(&format!(
-            "[Menyoo DX12] Late-attach DX12 vtable probe hooks active (probe={probe_mode} warp_first={prefer_warp}; waiting for live ExecuteCommandLists + Present)."
+            "[Spofy] Late-attach DX12 vtable probe hooks active (probe={probe_mode} warp_first={prefer_warp}; waiting for live ExecuteCommandLists + Present)."
         ));
     } else {
         unhook_execute_command_lists_if_unchanged();
@@ -5674,7 +5674,7 @@ unsafe extern "system" fn late_attach_thread_proc(_param: *mut c_void) -> u32 {
             "dx12_vtable_probe=false"
         };
         proxy_log(&format!(
-            "[Menyoo DX12] Late-attach DX12 vtable probe disabled ({reason}; using host IAT/GetProcAddress DXGI hooks only)."
+            "[Spofy] Late-attach DX12 vtable probe disabled ({reason}; using host IAT/GetProcAddress DXGI hooks only)."
         ));
         if pinned {
             unsafe { k32_free_library_and_exit_thread(self_pin, 0) };
@@ -5772,12 +5772,12 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
     let unwrapped_q_unk = try_unwrap_streamline_iface(dev_unk);
     let sl_q_unwrapped = unwrapped_q_unk.is_some();
     if sl_q_unwrapped && !DIAG_SL_UNWRAP_LOGGED.swap(true, Ordering::Relaxed) {
-        proxy_log("[Menyoo DX12] Unwrapped Streamline proxy ID3D12CommandQueue via IID_STREAMLINE_BASE.");
+        proxy_log("[Spofy] Unwrapped Streamline proxy ID3D12CommandQueue via IID_STREAMLINE_BASE.");
     }
     let q_unk_ref: &IUnknown = unwrapped_q_unk.as_ref().unwrap_or(dev_unk);
     let Ok(queue) = q_unk_ref.cast::<ID3D12CommandQueue>() else {
         if !NON_DX12_LOGGED.swap(true, Ordering::Relaxed) {
-            proxy_log("[Menyoo DX12] Skipped non-DX12 swapchain (device is not ID3D12CommandQueue — e.g. D3D11/WebView2 GUI launcher). If this is a launcher UI, install dxgi.dll next to the actual DirectX 12 engine/game .exe instead.");
+            proxy_log("[Spofy] Skipped non-DX12 swapchain (device is not ID3D12CommandQueue — e.g. D3D11/WebView2 GUI launcher). If this is a launcher UI, install dxgi.dll next to the actual DirectX 12 engine/game .exe instead.");
         }
         return;
     };
@@ -5785,7 +5785,7 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
     if q_type != D3D12_COMMAND_LIST_TYPE_DIRECT {
         if !NON_DIRECT_LOGGED.swap(true, Ordering::Relaxed) {
             proxy_log(&format!(
-                "[Menyoo DX12] Skipped non-DIRECT D3D12 command queue swapchain (type={}).",
+                "[Spofy] Skipped non-DIRECT D3D12 command queue swapchain (type={}).",
                 q_type.0
             ));
         }
@@ -5793,11 +5793,11 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
     }
     let mut device_opt: Option<ID3D12Device> = None;
     if let Err(e) = unsafe { queue.GetDevice(&mut device_opt) } {
-        proxy_log(&format!("[Menyoo DX12] Failed queue.GetDevice(ID3D12Device): {e}"));
+        proxy_log(&format!("[Spofy] Failed queue.GetDevice(ID3D12Device): {e}"));
         return;
     }
     let Some(raw_device) = device_opt else {
-        proxy_log("[Menyoo DX12] queue.GetDevice returned null ID3D12Device.");
+        proxy_log("[Spofy] queue.GetDevice returned null ID3D12Device.");
         return;
     };
     let (device, sl_dev_unwrapped) = if let Some(unwrapped_dev) = try_unwrap_streamline_iface(&raw_device) {
@@ -5809,7 +5809,7 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
         return;
     };
     let Ok(swapchain3) = sc_unk.cast::<IDXGISwapChain3>() else {
-        proxy_log("[Menyoo DX12] SwapChain does not support IDXGISwapChain3; skipping overlay attach.");
+        proxy_log("[Spofy] SwapChain does not support IDXGISwapChain3; skipping overlay attach.");
         return;
     };
     // Resolve the target HWND early (even for CoreWindow / CreateSwapChain callers) so tiny
@@ -5827,7 +5827,7 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
         if is_hidden_probe_swapchain(desc1.Width, desc1.Height, hwnd_visible) {
             if !PROBE_SC_SKIPPED_LOGGED.swap(true, Ordering::Relaxed) {
                 proxy_log(&format!(
-                    "[Menyoo DX12] Skipped hidden probe swapchain ({}x{} hwnd=0x{:X}) for clean third-party DX12 overlay coexistence.",
+                    "[Spofy] Skipped hidden probe swapchain ({}x{} hwnd=0x{:X}) for clean third-party DX12 overlay coexistence.",
                     desc1.Width,
                     desc1.Height,
                     hwnd as usize,
@@ -5850,7 +5850,7 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
         } {
             Ok(a) => allocs_vec.push(a),
             Err(e) => {
-                proxy_log(&format!("[Menyoo DX12] Failed CreateCommandAllocator[{i}]: {e}"));
+                proxy_log(&format!("[Spofy] Failed CreateCommandAllocator[{i}]: {e}"));
                 return;
             }
         }
@@ -5868,7 +5868,7 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
     } {
         Ok(cl) => cl,
         Err(e) => {
-            proxy_log(&format!("[Menyoo DX12] Failed CreateCommandList: {e}"));
+            proxy_log(&format!("[Spofy] Failed CreateCommandList: {e}"));
             return;
         }
     };
@@ -5876,13 +5876,13 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
     let fence = match unsafe { device.CreateFence::<ID3D12Fence>(0, D3D12_FENCE_FLAG_NONE) } {
         Ok(f) => f,
         Err(e) => {
-            proxy_log(&format!("[Menyoo DX12] Failed CreateFence: {e}"));
+            proxy_log(&format!("[Spofy] Failed CreateFence: {e}"));
             return;
         }
     };
     let ev_raw = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
     if ev_raw.is_null() {
-        proxy_log("[Menyoo DX12] Failed CreateEventW for overlay fence.");
+        proxy_log("[Spofy] Failed CreateEventW for overlay fence.");
         return;
     }
 
@@ -5996,7 +5996,7 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
         let fg_inner = FG_THREAD_CLASS.with(|c| c.get()) == FG_THREAD_WORKER;
         if fg_inner && !DIAG_FG_INNER_ATTACH_LOGGED.swap(true, Ordering::Relaxed) {
             proxy_log(
-                "[Menyoo DX12] Attached on a frame-generation presenter thread (only the inner swapchain is visible in this load mode); overlay is submitted on that thread's own queue.",
+                "[Spofy] Attached on a frame-generation presenter thread (only the inner swapchain is visible in this load mode); overlay is submitted on that thread's own queue.",
             );
         }
         for old in stale_ctxs {
@@ -6008,7 +6008,7 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
             evicted.push((old, dev_still_live));
         }
         proxy_log(&format!(
-            "[Menyoo DX12] SwapChain registered: sc=0x{:X} canon=0x{:X} hwnd=0x{:X} sl_q={} sl_dev={} ctxs={}",
+            "[Spofy] SwapChain registered: sc=0x{:X} canon=0x{:X} hwnd=0x{:X} sl_q={} sl_dev={} ctxs={}",
             sc_raw as usize,
             canon_key,
             hwnd_key,
@@ -6040,12 +6040,12 @@ fn try_register_dx12_swapchain(sc_raw: *mut c_void, device_or_queue: *mut c_void
             }
             if any_live {
                 if all_drained {
-                    menyoo_dx12::gpu::on_swapchain_resize(old_dev);
-                    menyoo_dx12::d3d12_quad::on_swapchain_resize(old_dev);
+                    spofy_trainer::gpu::on_swapchain_resize(old_dev);
+                    spofy_trainer::d3d12_quad::on_swapchain_resize(old_dev);
                 }
             } else {
-                menyoo_dx12::gpu::release_device_resources(old_dev);
-                menyoo_dx12::d3d12_quad::release_device_resources(old_dev);
+                spofy_trainer::gpu::release_device_resources(old_dev);
+                spofy_trainer::d3d12_quad::release_device_resources(old_dev);
             }
         }
     }
@@ -6095,12 +6095,12 @@ fn try_reclaim_idle_gpu_caches(sc_raw: *mut c_void, reclaim_surface: bool, recla
         .filter(|c| (c.device.as_raw() as usize) == dev_ptr)
         .all(SwapChainOverlayCtx::is_retired_or_removed);
     if all_retired {
-        if reclaim_surface && !menyoo_dx12::has_overlay_to_draw() {
-            menyoo_dx12::gpu::release_idle_surface(dev_ptr);
+        if reclaim_surface && !spofy_trainer::has_overlay_to_draw() {
+            spofy_trainer::gpu::release_idle_surface(dev_ptr);
             OVERLAY_IDLE_SINCE_FRAME.store(0, Ordering::Relaxed);
         }
-        if reclaim_postfx && menyoo_dx12::live_postfx_params().is_none() {
-            menyoo_dx12::d3d12_quad::on_swapchain_resize(dev_ptr);
+        if reclaim_postfx && spofy_trainer::live_postfx_params().is_none() {
+            spofy_trainer::d3d12_quad::on_swapchain_resize(dev_ptr);
             POSTFX_IDLE_SINCE_FRAME.store(0, Ordering::Relaxed);
         }
     }
@@ -6249,10 +6249,10 @@ fn record_primary_present_fps(sc_ptr: usize, ctx_key: usize) {
         let secs = elapsed.as_secs_f32().max(0.001);
         let fps = ctx.fps_frames as f32 / secs;
         let frame_ms = 1000.0 / fps.max(0.1);
-        let mut snap = menyoo_dx12::host_bridge::latest_perf();
+        let mut snap = spofy_trainer::host_bridge::latest_perf();
         snap.fps = fps;
         snap.frame_ms = frame_ms;
-        if menyoo_dx12::wants_memory_telemetry()
+        if spofy_trainer::wants_memory_telemetry()
             && ctx.mem_last_time.elapsed() >= Duration::from_millis(500)
         {
             if let Some(ref adapter) = ctx.adapter3 {
@@ -6269,14 +6269,14 @@ fn record_primary_present_fps(sc_ptr: usize, ctx_key: usize) {
             snap.ram_ws_mb = query_process_ram_mb();
             ctx.mem_last_time = Instant::now();
         }
-        menyoo_dx12::host_bridge::update_perf(snap);
+        spofy_trainer::host_bridge::update_perf(snap);
         ctx.fps_last_time = Instant::now();
         ctx.fps_frames = 0;
     }
 }
 
 fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
-    menyoo_dx12::note_present_frame();
+    spofy_trainer::note_present_frame();
     // Lock-free exact-swapchain heartbeat (`GH #106`): keeps `PRIMARY_EXACT_SC_MS` fresh across
     // closed-menu frames so reopening the menu never falsely adopts a secondary swapchain.
     let sc_addr = sc_raw as usize;
@@ -6291,24 +6291,24 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
     {
         // Re-scan lazily loaded input DLLs (e.g. SDL3.dll / SDL2.dll / hidapi.dll loaded after DXGI attach).
         scan_late_input_modules_and_log();
-        proxy_log("[Menyoo DX12] SwapChain Present active — overlay ready! Press your open key (default F7) or RB + D-Pad Down.");
+        proxy_log("[Spofy] SwapChain Present active — overlay ready! Press your open key (default F7) or RB + D-Pad Down.");
     }
     flush_detected_controller_logs();
     // 4 Hz (`250 ms`) lock-free closed-menu maintenance (`GH #103`): lets Speedometer HUD detect
     // vehicle entry and `startup_preset.ini` finish boot/settle/ped-swap re-apply without opening
     // F7, while idle closed frames skip immediately in ~0.3 ns with ZERO locks and ZERO GPU submits.
-    menyoo_dx12::tick_closed_menu_if_due();
+    spofy_trainer::tick_closed_menu_if_due();
 
-    let want_postfx = menyoo_dx12::live_postfx_params().is_some();
-    let want_overlay = menyoo_dx12::has_overlay_to_draw();
-    let want_fps = menyoo_dx12::wants_fps_telemetry();
+    let want_postfx = spofy_trainer::live_postfx_params().is_some();
+    let want_overlay = spofy_trainer::has_overlay_to_draw();
+    let want_fps = spofy_trainer::wants_fps_telemetry();
     // Whenever no 2D overlay/HUD (or Vision Hax Post-FX) is active for `OVERLAY_IDLE_RECLAIM_FRAMES`,
     // reclaim idle VRAM (~25-130 MB `GpuSurface` and ~33-66 MB 4K Post-FX scratch -> 0.0 MB) non-blocking!
     let mut reclaim_surface = false;
     let mut reclaim_postfx = false;
     if !want_overlay {
-        if menyoo_dx12::gpu::has_live_surface() {
-            let cur_frame = menyoo_dx12::menu::BRIDGE.frame_count.load(Ordering::Relaxed);
+        if spofy_trainer::gpu::has_live_surface() {
+            let cur_frame = spofy_trainer::menu::BRIDGE.frame_count.load(Ordering::Relaxed);
             let idle_since = OVERLAY_IDLE_SINCE_FRAME.load(Ordering::Relaxed);
             if idle_since == 0 {
                 OVERLAY_IDLE_SINCE_FRAME.store(cur_frame.max(1), Ordering::Relaxed);
@@ -6320,8 +6320,8 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
         OVERLAY_IDLE_SINCE_FRAME.store(0, Ordering::Relaxed);
     }
     if !want_postfx {
-        if menyoo_dx12::d3d12_quad::has_postfx_scratch() {
-            let cur_frame = menyoo_dx12::menu::BRIDGE.frame_count.load(Ordering::Relaxed);
+        if spofy_trainer::d3d12_quad::has_postfx_scratch() {
+            let cur_frame = spofy_trainer::menu::BRIDGE.frame_count.load(Ordering::Relaxed);
             let idle_since = POSTFX_IDLE_SINCE_FRAME.load(Ordering::Relaxed);
             if idle_since == 0 {
                 POSTFX_IDLE_SINCE_FRAME.store(cur_frame.max(1), Ordering::Relaxed);
@@ -6354,7 +6354,7 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
     let Some(key) = reg.resolve_key(sc_raw) else {
         if !DIAG_RESOLVE_MISS_LOGGED.swap(true, Ordering::Relaxed) {
             proxy_log(&format!(
-                "[Menyoo DX12] Present skipped: swapchain 0x{:X} not in registry (ctxs={}, layers={}).",
+                "[Spofy] Present skipped: swapchain 0x{:X} not in registry (ctxs={}, layers={}).",
                 sc_raw as usize,
                 reg.ctxs.len(),
                 detect_loaded_graphics_layers(),
@@ -6383,7 +6383,7 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
     let slot = ctx.frame_idx % NUM_ALLOCS;
     // NEVER call `CommandAllocator::Reset()` if the previous submission in this ring slot is still
     // in flight (timeout) or the D3D12 device was removed — skip drawing this frame cleanly instead!
-    if !menyoo_dx12::diagnostics::wait_for_allocator(|| ctx.wait_for(ctx.alloc_fence[slot])) {
+    if !spofy_trainer::diagnostics::wait_for_allocator(|| ctx.wait_for(ctx.alloc_fence[slot])) {
         return skip_composite;
     }
 
@@ -6401,14 +6401,14 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
         Ok(b) => b,
         Err(e) => {
             if !DIAG_GETBUF_ERR_LOGGED.swap(true, Ordering::Relaxed) {
-                proxy_log(&format!("[Menyoo DX12] swapchain3.GetBuffer({back_idx}) failed: {e}"));
+                proxy_log(&format!("[Spofy] swapchain3.GetBuffer({back_idx}) failed: {e}"));
             }
             return skip_composite;
         }
     };
     let (back, sl_back_unwrapped) = if let Some(unwrapped_res) = try_unwrap_streamline_iface(&raw_back) {
         if !DIAG_SL_BACK_UNWRAP_LOGGED.swap(true, Ordering::Relaxed) {
-            proxy_log("[Menyoo DX12] Unwrapped Streamline proxy backbuffer ID3D12Resource via IID_STREAMLINE_BASE.");
+            proxy_log("[Spofy] Unwrapped Streamline proxy backbuffer ID3D12Resource via IID_STREAMLINE_BASE.");
         }
         (unwrapped_res, true)
     } else {
@@ -6418,13 +6418,13 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
     if !is_backbuffer_writable_rt(sc_usage, desc.Flags.0) {
         if !DIAG_READONLY_BACKBUF_LOGGED.swap(true, Ordering::Relaxed) {
             proxy_log(&format!(
-                "[Menyoo DX12] Skipping overlay composite on non-writable/read-only backbuffer (sc=0x{:X} usage=0x{:X} flags=0x{:X}).",
+                "[Spofy] Skipping overlay composite on non-writable/read-only backbuffer (sc=0x{:X} usage=0x{:X} flags=0x{:X}).",
                 sc_raw as usize, sc_usage, desc.Flags.0,
             ));
         }
         return skip_composite;
     }
-    let format = menyoo_dx12::d3d12_quad::normalize_rtv_format(desc.Format);
+    let format = spofy_trainer::d3d12_quad::normalize_rtv_format(desc.Format);
     let size = (desc.Width as u32, desc.Height);
     if size.0 == 0 || size.1 == 0 {
         return skip_composite;
@@ -6432,13 +6432,13 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
 
     if let Err(e) = unsafe { ctx.allocs[slot].Reset() } {
         if !DIAG_RESET_ERR_LOGGED.swap(true, Ordering::Relaxed) {
-            proxy_log(&format!("[Menyoo DX12] CommandAllocator.Reset failed: {e}"));
+            proxy_log(&format!("[Spofy] CommandAllocator.Reset failed: {e}"));
         }
         return skip_composite;
     }
     if let Err(e) = unsafe { ctx.cmd_list.Reset(&ctx.allocs[slot], None) } {
         if !DIAG_RESET_ERR_LOGGED.swap(true, Ordering::Relaxed) {
-            proxy_log(&format!("[Menyoo DX12] CommandList.Reset failed: {e}"));
+            proxy_log(&format!("[Spofy] CommandList.Reset failed: {e}"));
         }
         return skip_composite;
     }
@@ -6453,18 +6453,18 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
 
     let mut drew = false;
     if want_postfx {
-        drew |= menyoo_dx12::record_present_postfx(&ctx.device, &ctx.cmd_list, &back, format);
+        drew |= spofy_trainer::record_present_postfx(&ctx.device, &ctx.cmd_list, &back, format);
     }
     if want_overlay {
-        let ov_ok = menyoo_dx12::record_present_overlay(&ctx.device, &ctx.cmd_list, &back, format, size);
+        let ov_ok = spofy_trainer::record_present_overlay(&ctx.device, &ctx.cmd_list, &back, format, size);
         // Only log an error when `has_overlay_to_draw()` is STILL true (avoids false positives on
         // natural startup-toast timeout where `has_visible_hud()` flipped false inside `tick_animations`).
         if !ov_ok
-            && menyoo_dx12::has_overlay_to_draw()
+            && spofy_trainer::has_overlay_to_draw()
             && !DIAG_OVERLAY_FAIL_LOGGED.swap(true, Ordering::Relaxed)
         {
             proxy_log(&format!(
-                "[Menyoo DX12] ERROR: record_present_overlay returned false (raw_fmt={} norm_fmt={} size={}x{} back_idx={} sl_back={})",
+                "[Spofy] ERROR: record_present_overlay returned false (raw_fmt={} norm_fmt={} size={}x{} back_idx={} sl_back={})",
                 desc.Format.0, format.0, size.0, size.1, back_idx, sl_back_unwrapped
             ));
         }
@@ -6480,12 +6480,12 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
     let close_res = unsafe { ctx.cmd_list.Close() };
     if let Err(ref e) = close_res {
         if !DIAG_CLOSE_ERR_LOGGED.swap(true, Ordering::Relaxed) {
-            proxy_log(&format!("[Menyoo DX12] ERROR: CommandList.Close failed: {e}"));
+            proxy_log(&format!("[Spofy] ERROR: CommandList.Close failed: {e}"));
         }
     }
     if want_overlay && !DIAG_FIRST_DRAW_LOGGED.swap(true, Ordering::Relaxed) {
         proxy_log(&format!(
-            "[Menyoo DX12] First overlay composite: sc=0x{:X} back_idx={} fmt={}->{} size={}x{} sl_back={} drew={} close_ok={}",
+            "[Spofy] First overlay composite: sc=0x{:X} back_idx={} fmt={}->{} size={}x{} sl_back={} drew={} close_ok={}",
             sc_raw as usize,
             back_idx,
             desc.Format.0,
@@ -6497,9 +6497,9 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
             close_res.is_ok(),
         ));
     }
-    if want_overlay && menyoo_dx12::is_open() && !DIAG_FIRST_MENU_OPEN_DRAW_LOGGED.swap(true, Ordering::Relaxed) {
+    if want_overlay && spofy_trainer::is_open() && !DIAG_FIRST_MENU_OPEN_DRAW_LOGGED.swap(true, Ordering::Relaxed) {
         proxy_log(&format!(
-            "[Menyoo DX12] First open-menu frame drawn: sc=0x{:X} back_idx={} fmt={}->{} size={}x{} drew={} close_ok={}",
+            "[Spofy] First open-menu frame drawn: sc=0x{:X} back_idx={} fmt={}->{} size={}x{} drew={} close_ok={}",
             sc_raw as usize,
             back_idx,
             desc.Format.0,
@@ -6531,10 +6531,10 @@ fn composite_on_swapchain(sc_raw: *mut c_void) -> CompositeOutcome {
     }
 }
 
-/// Hybrid sleep + micro-spin frame pacer honoring Menyoo's universal Frame Rate Cap
+/// Hybrid sleep + micro-spin frame pacer honoring Spofy's universal Frame Rate Cap
 /// across every DirectX 12 title. Called after `Present` with zero locks held.
 fn pace_fps_cap() {
-    let cap = menyoo_dx12::fps_cap();
+    let cap = spofy_trainer::fps_cap();
     if cap == 0 {
         LAST_FRAME_END.with(|c| {
             if c.get().is_some() {
@@ -6601,7 +6601,7 @@ unsafe extern "system" fn hooked_present(
     // Frame-gen presenter thread presenting the INNER real swapchain while a DIFFERENT non-worker
     // thread is actively compositing our outer swapchain: hand straight through.
     if is_fg_worker && fg_worker_present_should_passthrough(true) {
-        menyoo_dx12::diagnostics::note_fg_pass();
+        spofy_trainer::diagnostics::note_fg_pass();
         return unsafe { orig(this, sync_interval, flags) };
     }
     if !was_in
@@ -6676,7 +6676,7 @@ unsafe extern "system" fn hooked_present1(
     let was_in = IN_PRESENT.with(|c| c.get());
     let is_fg_worker = !was_in && !is_non_presenting && current_thread_is_fg_worker();
     if is_fg_worker && fg_worker_present_should_passthrough(true) {
-        menyoo_dx12::diagnostics::note_fg_pass();
+        spofy_trainer::diagnostics::note_fg_pass();
         return unsafe { orig(this, sync_interval, flags, present_params) };
     }
     if !was_in
@@ -6770,8 +6770,8 @@ fn drain_swapchain_before_resize(sc_raw: *mut c_void) {
             // thread can submit work referencing old-resolution scratch/surface resources mid-drop!
             OVERLAY_IDLE_SINCE_FRAME.store(0, Ordering::Relaxed);
             POSTFX_IDLE_SINCE_FRAME.store(0, Ordering::Relaxed);
-            menyoo_dx12::gpu::on_swapchain_resize(drained_dev);
-            menyoo_dx12::d3d12_quad::on_swapchain_resize(drained_dev);
+            spofy_trainer::gpu::on_swapchain_resize(drained_dev);
+            spofy_trainer::d3d12_quad::on_swapchain_resize(drained_dev);
         }
     }
     if !reg.ctxs.values().any(|c| c.has_dirty_cmd_objs) {
@@ -6905,7 +6905,7 @@ static FAST_WNDPROC_HWND: AtomicUsize = AtomicUsize::new(0);
 static FAST_WNDPROC_FN: AtomicUsize = AtomicUsize::new(0);
 
 /// Exact `DOWN`/`UP` pairing bitmaps for `proxy_wndproc` and `RawInput` so keys/mouse buttons
-/// held BEFORE opening Menyoo (even with `Block ALL Game Input While Menu Open = ON`) ALWAYS
+/// held BEFORE opening Spofy (even with `Block ALL Game Input While Menu Open = ON`) ALWAYS
 /// deliver their release (`WM_KEYUP` / `WM_*BUTTONUP` / `RI_KEY_BREAK` / `RI_MOUSE_*_UP`) cleanly!
 static WNDPROC_SWALLOWED_VKS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 static WNDPROC_SWALLOWED_MOUSE_BTNS: AtomicU32 = AtomicU32::new(0);
@@ -6974,11 +6974,11 @@ fn remove_wndproc_entry(hwnd_key: usize) -> isize {
         if let Some((next_hwnd, next_fn)) = remaining {
             FAST_WNDPROC_FN.store(next_fn as usize, Ordering::Relaxed);
             FAST_WNDPROC_HWND.store(next_hwnd, Ordering::Release);
-            menyoo_dx12::set_swapchain_hwnd(next_hwnd);
+            spofy_trainer::set_swapchain_hwnd(next_hwnd);
         } else {
             FAST_WNDPROC_HWND.store(0, Ordering::Release);
             FAST_WNDPROC_FN.store(0, Ordering::Relaxed);
-            menyoo_dx12::set_swapchain_hwnd(0);
+            spofy_trainer::set_swapchain_hwnd(0);
         }
         if prev == 0 {
             prev = fast;
@@ -6999,7 +6999,7 @@ fn install_wheel_subclass(hwnd: HWND) {
     let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, self_wndproc) };
     if prev != 0 && prev != self_wndproc {
         map.insert(key, prev);
-        menyoo_dx12::set_swapchain_hwnd(key);
+        spofy_trainer::set_swapchain_hwnd(key);
         if FAST_WNDPROC_HWND.load(Ordering::Relaxed) == 0 {
             FAST_WNDPROC_FN.store(prev as usize, Ordering::Relaxed);
             FAST_WNDPROC_HWND.store(key, Ordering::Release);
@@ -7010,7 +7010,7 @@ fn install_wheel_subclass(hwnd: HWND) {
 #[inline]
 fn wndproc_mouse_btn_bit(msg: u32, wparam: WPARAM) -> Option<(u32, bool)> {
     // Returns `(bit_mask, is_up)` for Win32 mouse button messages so `UP` events for buttons
-    // pressed BEFORE opening Menyoo ALWAYS pass through to the game (zero stuck aim/fire!).
+    // pressed BEFORE opening Spofy ALWAYS pass through to the game (zero stuck aim/fire!).
     match msg {
         0x0201 | 0x0203 => Some((1 << 0, false)), // WM_LBUTTONDOWN / WM_LBUTTONDBLCLK
         0x0202 => Some((1 << 0, true)),           // WM_LBUTTONUP
@@ -7048,7 +7048,7 @@ unsafe extern "system" fn proxy_wndproc(
     // mouse nor change its visibility counter. The host owns it again on close.
     use windows_sys::Win32::UI::WindowsAndMessaging::{HTCLIENT, WM_SETCURSOR};
     if msg == WM_SETCURSOR && (lparam & 0xffff) == HTCLIENT as isize && wparam == hwnd as usize
-        && menyoo_dx12::wants_menu_pointer()
+        && spofy_trainer::wants_menu_pointer()
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{IDC_ARROW, LoadCursorW, SetCursor};
         static ARROW: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
@@ -7071,63 +7071,63 @@ unsafe extern "system" fn proxy_wndproc(
         return 0;
     }
 
-    // Alt+Tab / focus-loss safety: ALWAYS clear swallowed key/mouse bitmaps & Menyoo's edge/repeat
-    // state and forward focus messages verbatim so neither Menyoo nor the host game sticks keys!
+    // Alt+Tab / focus-loss safety: ALWAYS clear swallowed key/mouse bitmaps & Spofy's edge/repeat
+    // state and forward focus messages verbatim so neither Spofy nor the host game sticks keys!
     if msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && (wparam & 0xFFFF) == 0) {
         clear_all_swallowed_input_bitmaps();
-        menyoo_dx12::notify_focus_lost();
+        spofy_trainer::notify_focus_lost();
     } else if msg == WM_SETFOCUS || (msg == WM_ACTIVATE && (wparam & 0xFFFF) != 0) {
-        menyoo_dx12::set_swapchain_focus_active(true);
+        spofy_trainer::set_swapchain_focus_active(true);
     }
 
     if msg == WM_MOUSEWHEEL {
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let delta = ((wparam >> 16) as u16) as i16 as i32;
-            menyoo_dx12::notify_mouse_wheel(delta);
+            spofy_trainer::notify_mouse_wheel(delta);
             return 0;
         }
-        if menyoo_dx12::spooner_cam_closed_capture_active() {
+        if spofy_trainer::spooner_cam_closed_capture_active() {
             let delta = ((wparam >> 16) as u16) as i16 as i32;
-            menyoo_dx12::notify_spooner_wheel(delta);
+            spofy_trainer::notify_spooner_wheel(delta);
             return 0;
         }
-        if menyoo_dx12::is_spooner_or_detached_cam_active() {
+        if spofy_trainer::is_spooner_or_detached_cam_active() {
             return 0;
         }
-        if menyoo_dx12::telekinesis_wheel_capture_active() {
+        if spofy_trainer::telekinesis_wheel_capture_active() {
             let delta = ((wparam >> 16) as u16) as i16 as i32;
-            menyoo_dx12::notify_telekinesis_wheel(delta);
+            spofy_trainer::notify_telekinesis_wheel(delta);
             return 0;
         }
     }
     if let Some((btn_bit, is_up)) = wndproc_mouse_btn_bit(msg, wparam) {
         if is_up {
-            if btn_bit == (1 << 0) && menyoo_dx12::spooner_lmb_held() {
-                menyoo_dx12::notify_spooner_lmb(false);
+            if btn_bit == (1 << 0) && spofy_trainer::spooner_lmb_held() {
+                spofy_trainer::notify_spooner_lmb(false);
             }
             // ONLY swallow `WM_*BUTTONUP` if we swallowed its matching `DOWN` (zero stuck buttons!).
             if (WNDPROC_SWALLOWED_MOUSE_BTNS.fetch_and(!btn_bit, Ordering::Relaxed) & btn_bit) != 0 {
                 return 0;
             }
-        } else if menyoo_dx12::spooner_cam_closed_capture_active()
+        } else if spofy_trainer::spooner_cam_closed_capture_active()
             && (btn_bit == (1 << 0) || btn_bit == (1 << 1))
         {
             WNDPROC_SWALLOWED_MOUSE_BTNS.fetch_or(btn_bit, Ordering::Relaxed);
             if btn_bit == (1 << 0) {
-                menyoo_dx12::notify_spooner_lmb(true);
+                spofy_trainer::notify_spooner_lmb(true);
             } else {
-                menyoo_dx12::notify_spooner_rmb_click();
+                spofy_trainer::notify_spooner_rmb_click();
             }
             return 0;
-        } else if menyoo_dx12::blocks_game_all_analog_and_mouse()
-            || menyoo_dx12::is_spooner_or_detached_cam_active()
+        } else if spofy_trainer::blocks_game_all_analog_and_mouse()
+            || spofy_trainer::is_spooner_or_detached_cam_active()
         {
             WNDPROC_SWALLOWED_MOUSE_BTNS.fetch_or(btn_bit, Ordering::Relaxed);
             return 0;
         }
     } else if matches!(msg, 0x0200 | 0x020A | 0x020E)
-        && (menyoo_dx12::blocks_game_all_analog_and_mouse()
-            || menyoo_dx12::is_spooner_or_detached_cam_active())
+        && (spofy_trainer::blocks_game_all_analog_and_mouse()
+            || spofy_trainer::is_spooner_or_detached_cam_active())
     {
         return 0;
     }
@@ -7137,7 +7137,7 @@ unsafe extern "system" fn proxy_wndproc(
     {
         if let Some(gks) = resolve_real_user32_get_key_state() {
             // SAFETY: UI-thread query of unhooked `user32!GetKeyState(VK_CAPITAL)`.
-            menyoo_dx12::note_caps_lock_state(unsafe { (gks(0x14) & 1) != 0 });
+            spofy_trainer::note_caps_lock_state(unsafe { (gks(0x14) & 1) != 0 });
         }
     }
     if matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN) {
@@ -7146,22 +7146,22 @@ unsafe extern "system" fn proxy_wndproc(
         // GH #156: NEVER trigger a hotkey or swallow Windows `Alt+F4` (`VK_F4 = 0x73`),
         // even when `open_key_vk == F4`, `detached_cam_hotkey_vk == F4`, or menu/text prompt is open!
         if !(vk == 0x73 && alt_mod) {
-            let open_vk = menyoo_dx12::open_key_vk();
+            let open_vk = spofy_trainer::open_key_vk();
             // Forward fresh (non-repeat) non-Alt open-key edges directly from the game's HWND so
             // the toggle key works reliably even on `< 8 ms` taps or unusual focus setups!
             if !alt_mod && open_vk != 0 && vk == open_vk && ((lparam as usize) & (1usize << 30)) == 0 {
                 let ctrl_held = resolve_real_user32_get_key_state()
                     .is_some_and(|gks| unsafe { gks(0x11) < 0 });
-                menyoo_dx12::notify_wndproc_open_key(ctrl_held);
+                spofy_trainer::notify_wndproc_open_key(ctrl_held);
                 if !DIAG_OPEN_KEY_SEEN_LOGGED.swap(true, Ordering::Relaxed) {
                     proxy_log(&format!(
-                        "[Menyoo DX12] Open key WM_KEYDOWN seen on hwnd=0x{:X} (vk=0x{vk:02X}, ctrl={ctrl_held}).",
+                        "[Spofy] Open key WM_KEYDOWN seen on hwnd=0x{:X} (vk=0x{vk:02X}, ctrl={ctrl_held}).",
                         hwnd as usize,
                     ));
                 }
             }
-            if !(alt_mod && open_vk != 0 && vk == open_vk && !menyoo_dx12::is_open())
-                && menyoo_dx12::blocks_game_vk(vk)
+            if !(alt_mod && open_vk != 0 && vk == open_vk && !spofy_trainer::is_open())
+                && spofy_trainer::blocks_game_vk(vk)
             {
                 mark_vk_bit(&WNDPROC_SWALLOWED_VKS, vk);
                 return 0;
@@ -7170,7 +7170,7 @@ unsafe extern "system" fn proxy_wndproc(
     } else if matches!(msg, WM_KEYUP | WM_SYSKEYUP) {
         let vk = (wparam & 0xFFFF) as u32;
         let alt_mod = is_win32_alt_modified_key_msg(msg, vk, lparam, is_real_alt_held());
-        let open_vk = menyoo_dx12::open_key_vk();
+        let open_vk = spofy_trainer::open_key_vk();
         // Exact `DOWN`/`UP` pairing: pre-open held keys and `Alt+F4` / `Alt+<open_vk>` ALWAYS
         // deliver `UP` cleanly, while plain open-key `UP` is always swallowed!
         if !(vk == 0x73 && alt_mod)
@@ -7182,7 +7182,7 @@ unsafe extern "system" fn proxy_wndproc(
     if matches!(
         msg,
         WM_CHAR | WM_SYSCHAR | WM_DEADCHAR | WM_SYSDEADCHAR | WM_UNICHAR
-    ) && menyoo_dx12::blocks_game_char()
+    ) && spofy_trainer::blocks_game_char()
     {
         // Forward synthetic/Unicode-keyboard (`scancode == 0`, e.g. Touch Keyboard / Steam Deck)
         // `WM_CHAR` directly into the active text prompt without double-typing physical keys!
@@ -7190,7 +7190,7 @@ unsafe extern "system" fn proxy_wndproc(
             && (((lparam as usize) >> 16) & 0xFF) == 0
             && let Some(ch) = char::from_u32((wparam & 0xFFFF) as u32)
         {
-            menyoo_dx12::push_synthetic_text_char(ch);
+            spofy_trainer::push_synthetic_text_char(ch);
         }
         return 0;
     }
@@ -7408,7 +7408,7 @@ fn proxy_vm_range_valid(addr: usize, len: usize, need_write: bool) -> bool {
 
 /// Zero-allocation, zero-TLS, loader-lock-safe memory reader backed directly by uncached
 /// `VirtualQuery` (`proxy_vm_range_valid`). Preserves `GetLastError()` verbatim and NEVER
-/// touches `menyoo_dx12::trainer::safe_read`'s `PAGE_VALIDITY_CACHE` (`Box::new` + Rust TLS
+/// touches `spofy_trainer::trainer::safe_read`'s `PAGE_VALIDITY_CACHE` (`Box::new` + Rust TLS
 /// destructor registration), making it 100% safe inside `DllMain`, IAT patching, and vtable hooks!
 #[inline]
 fn proxy_safe_read<T: Copy>(addr: usize) -> Option<T> {
@@ -9054,7 +9054,7 @@ fn resolve_get_raw_input_device_info_w() -> Option<GetRawInputDeviceInfoWFn> {
 }
 
 fn classify_raw_hid_device(h_device: *mut c_void) -> SonyHidKind {
-    if h_device.is_null() || !menyoo_dx12::config::controller_support_enabled() {
+    if h_device.is_null() || !spofy_trainer::config::controller_support_enabled() {
         return SonyHidKind::None;
     }
     let key = h_device as usize;
@@ -9341,7 +9341,7 @@ unsafe extern "system" fn hook_get_async_key_state(vk: i32) -> i16 {
         return 0;
     };
     ensure_early_ctrl_hooks_installed_outside_dllmain();
-    if vk >= 0 && !(vk == 0x73 && is_real_alt_held()) && menyoo_dx12::blocks_game_vk(vk as u32) {
+    if vk >= 0 && !(vk == 0x73 && is_real_alt_held()) && spofy_trainer::blocks_game_vk(vk as u32) {
         return 0;
     }
     let orig_ptr = ORIG_GET_ASYNC_KEY_STATE.load(Ordering::Acquire);
@@ -9357,7 +9357,7 @@ unsafe extern "system" fn hook_get_key_state(vk: i32) -> i16 {
         return 0;
     };
     ensure_early_ctrl_hooks_installed_outside_dllmain();
-    if vk >= 0 && !(vk == 0x73 && is_real_alt_held()) && menyoo_dx12::blocks_game_vk(vk as u32) {
+    if vk >= 0 && !(vk == 0x73 && is_real_alt_held()) && spofy_trainer::blocks_game_vk(vk as u32) {
         return 0;
     }
     let orig_ptr = ORIG_GET_KEY_STATE.load(Ordering::Acquire);
@@ -9379,17 +9379,17 @@ unsafe extern "system" fn hook_get_keyboard_state(lp_key_state: *mut u8) -> i32 
     }
     let orig: GetKeyboardStateFn = unsafe { std::mem::transmute(orig_ptr) };
     let ok = unsafe { orig(lp_key_state) };
-    if ok != 0 && is_valid_user_ptr(lp_key_state as usize) && menyoo_dx12::enabled() {
+    if ok != 0 && is_valid_user_ptr(lp_key_state as usize) && spofy_trainer::enabled() {
         let buf_alt = unsafe { (*lp_key_state.add(0x12) & 0x80) != 0 };
         let buf_ctrl = unsafe { (*lp_key_state.add(0x11) & 0x80) != 0 };
         let alt_only = !buf_ctrl && (buf_alt || is_real_alt_held());
-        let open_vk = menyoo_dx12::open_key_vk();
-        let is_open = menyoo_dx12::is_open();
+        let open_vk = spofy_trainer::open_key_vk();
+        let is_open = spofy_trainer::is_open();
         for vk in 0u32..256u32 {
             if (vk == 0x73 && alt_only) || (alt_only && !is_open && open_vk != 0 && vk == open_vk) {
                 continue;
             }
-            if menyoo_dx12::blocks_game_vk(vk) {
+            if spofy_trainer::blocks_game_vk(vk) {
                 unsafe {
                     *lp_key_state.add(vk as usize) = 0;
                 }
@@ -9403,7 +9403,7 @@ unsafe extern "system" fn hook_get_keyboard_state(lp_key_state: *mut u8) -> i32 
 /// Win32 message loop inspects `msg.message` or calls `DispatchMessageW` (covering hosts that
 /// bind `F7`/Arrow keys inside their message loop or install a `GWLP_WNDPROC` subclass above
 /// `proxy_wndproc`!). Preserves exact `DOWN`/`UP` pairing via `PEEK_SWALLOWED_VKS` so keys held
-/// BEFORE opening Menyoo always deliver their `WM_KEYUP` cleanly. Never modifies `PM_NOREMOVE`
+/// BEFORE opening Spofy always deliver their `WM_KEYUP` cleanly. Never modifies `PM_NOREMOVE`
 /// peeks or unblocked closed-menu keys (~1 ns idle overhead).
 #[inline]
 unsafe fn filter_win32_message_key(lp_msg: *mut WinMsg, is_removed: bool, ret: i32) {
@@ -9413,7 +9413,7 @@ unsafe fn filter_win32_message_key(lp_msg: *mut WinMsg, is_removed: bool, ret: i
     if ret <= 0
         || !is_removed
         || !is_valid_user_ptr(lp_msg as usize)
-        || !menyoo_dx12::enabled()
+        || !spofy_trainer::enabled()
     {
         return;
     }
@@ -9423,7 +9423,7 @@ unsafe fn filter_win32_message_key(lp_msg: *mut WinMsg, is_removed: bool, ret: i
         let lparam = unsafe { (*lp_msg).lparam };
         if vk == 0x14 {
             if let Some(gks) = resolve_real_user32_get_key_state() {
-                menyoo_dx12::note_caps_lock_state(unsafe { (gks(0x14) & 1) != 0 });
+                spofy_trainer::note_caps_lock_state(unsafe { (gks(0x14) & 1) != 0 });
             }
         }
         let alt_mod = is_win32_alt_modified_key_msg(m, vk, lparam, is_real_alt_held());
@@ -9432,12 +9432,12 @@ unsafe fn filter_win32_message_key(lp_msg: *mut WinMsg, is_removed: bool, ret: i
         if vk == 0x73 && alt_mod {
             return;
         }
-        let open_vk = menyoo_dx12::open_key_vk();
+        let open_vk = spofy_trainer::open_key_vk();
         if !alt_mod && open_vk != 0 && vk == open_vk {
             if ((lparam as usize) & (1usize << 30)) == 0 {
                 let ctrl_held = resolve_real_user32_get_key_state()
                     .is_some_and(|gks| unsafe { gks(0x11) < 0 });
-                menyoo_dx12::notify_wndproc_open_key(ctrl_held);
+                spofy_trainer::notify_wndproc_open_key(ctrl_held);
             }
             unsafe {
                 (*lp_msg).message = 0; // WM_NULL (documented Win32 no-op for TranslateMessage / DispatchMessage)
@@ -9446,8 +9446,8 @@ unsafe fn filter_win32_message_key(lp_msg: *mut WinMsg, is_removed: bool, ret: i
             }
             return;
         }
-        if !(alt_mod && open_vk != 0 && vk == open_vk && !menyoo_dx12::is_open())
-            && menyoo_dx12::blocks_game_vk(vk)
+        if !(alt_mod && open_vk != 0 && vk == open_vk && !spofy_trainer::is_open())
+            && spofy_trainer::blocks_game_vk(vk)
         {
             mark_vk_bit(&PEEK_SWALLOWED_VKS, vk);
             unsafe {
@@ -9461,14 +9461,14 @@ unsafe fn filter_win32_message_key(lp_msg: *mut WinMsg, is_removed: bool, ret: i
         let lparam = unsafe { (*lp_msg).lparam };
         if vk == 0x14 {
             if let Some(gks) = resolve_real_user32_get_key_state() {
-                menyoo_dx12::note_caps_lock_state(unsafe { (gks(0x14) & 1) != 0 });
+                spofy_trainer::note_caps_lock_state(unsafe { (gks(0x14) & 1) != 0 });
             }
         }
         let alt_mod = is_win32_alt_modified_key_msg(m, vk, lparam, is_real_alt_held());
         if vk == 0x73 && alt_mod {
             return;
         }
-        let open_vk = menyoo_dx12::open_key_vk();
+        let open_vk = spofy_trainer::open_key_vk();
         if take_vk_bit(&PEEK_SWALLOWED_VKS, vk) || (!alt_mod && open_vk != 0 && vk == open_vk) {
             unsafe {
                 (*lp_msg).message = 0;
@@ -9479,13 +9479,13 @@ unsafe fn filter_win32_message_key(lp_msg: *mut WinMsg, is_removed: bool, ret: i
     } else if matches!(
         m,
         WM_CHAR | WM_SYSCHAR | WM_DEADCHAR | WM_SYSDEADCHAR | WM_UNICHAR
-    ) && menyoo_dx12::blocks_game_char()
+    ) && spofy_trainer::blocks_game_char()
     {
         if m == WM_CHAR
             && ((unsafe { (*lp_msg).lparam as usize } >> 16) & 0xFF) == 0
             && let Some(ch) = char::from_u32(unsafe { ((*lp_msg).wparam & 0xFFFF) as u32 })
         {
-            menyoo_dx12::push_synthetic_text_char(ch);
+            spofy_trainer::push_synthetic_text_char(ch);
         }
         unsafe {
             (*lp_msg).message = 0;
@@ -9584,8 +9584,8 @@ unsafe extern "system" fn hook_get_message_a(
 }
 
 /// Filters `winmm.dll!joyGetPosEx` (legacy/classic WinMM joystick polling) so D-Pad POV (`dwPOV`)
-/// never leaks to the game while Menyoo is open or in modal capture, and full-block mode also
-/// neutralizes buttons & axes (while leaving Menyoo's own internal WinMM poller untouched!).
+/// never leaks to the game while Spofy is open or in modal capture, and full-block mode also
+/// neutralizes buttons & axes (while leaving Spofy's own internal WinMM poller untouched!).
 unsafe extern "system" fn hook_winmm_joy_get_pos_ex(u_joy_id: u32, pji: *mut JoyInfoEx) -> u32 {
     const JOY_POVCENTERED: u32 = 0xFFFF;
     let Some(_depth) = HookDepthGuard::try_enter() else {
@@ -9599,8 +9599,8 @@ unsafe extern "system" fn hook_winmm_joy_get_pos_ex(u_joy_id: u32, pji: *mut Joy
     let res = unsafe { orig(u_joy_id, pji) };
     if res != 0
         || !is_valid_user_ptr(pji as usize)
-        || !menyoo_dx12::enabled()
-        || !menyoo_dx12::config::controller_support_enabled()
+        || !spofy_trainer::enabled()
+        || !spofy_trainer::config::controller_support_enabled()
         || !proxy_vm_range_valid(pji as usize, std::mem::size_of::<JoyInfoEx>(), true)
     {
         return res;
@@ -9609,8 +9609,8 @@ unsafe extern "system" fn hook_winmm_joy_get_pos_ex(u_joy_id: u32, pji: *mut Joy
     if (info.dw_size as usize) < std::mem::size_of::<JoyInfoEx>() {
         return res;
     }
-    let block_all_pad = menyoo_dx12::blocks_game_all_analog_and_mouse()
-        && !menyoo_dx12::config::controller_passthrough_while_open();
+    let block_all_pad = spofy_trainer::blocks_game_all_analog_and_mouse()
+        && !spofy_trainer::config::controller_passthrough_while_open();
     if block_all_pad {
         info.dw_xpos = 0x8000;
         info.dw_ypos = 0x8000;
@@ -9621,18 +9621,18 @@ unsafe extern "system" fn hook_winmm_joy_get_pos_ex(u_joy_id: u32, pji: *mut Joy
         info.dw_buttons = 0;
         info.dw_button_number = 0;
         info.dw_pov = JOY_POVCENTERED;
-    } else if menyoo_dx12::blocks_game_pad_capture() {
+    } else if spofy_trainer::blocks_game_pad_capture() {
         info.dw_buttons = 0;
         info.dw_button_number = 0;
         info.dw_pov = JOY_POVCENTERED;
-    } else if menyoo_dx12::blocks_game_dpad() {
+    } else if spofy_trainer::blocks_game_dpad() {
         info.dw_pov = JOY_POVCENTERED;
     }
     res
 }
 
 /// Filters a single Sony DualSense / DualShock 4 HID input report in-place:
-/// - Always feeds unmasked live state to Menyoo's lock-free RawHID poller.
+/// - Always feeds unmasked live state to Spofy's lock-free RawHID poller.
 /// - `Block ALL` mode: centers sticks (`128`), zeroes triggers (`0`), neutralizes hat (`0x08`),
 ///   and clears face/shoulder/system buttons (preserving DS4's 6-bit packet counter in `b2`).
 /// - Modal capture: clears hat + face/shoulder/system buttons (preserves L3/R3 & sticks/triggers).
@@ -9642,14 +9642,14 @@ unsafe extern "system" fn hook_winmm_joy_get_pos_ex(u_joy_id: u32, pji: *mut Joy
 /// - Bluetooth extended reports (`0x31` / `0x11`, 78 B): whenever mutated, recomputes IEEE CRC-32
 ///   over `[0xA1] + rep[0..74]` into `rep[74..78]` so strict Bluetooth readers never drop the packet!
 fn filter_sony_hid_report_in_place(kind: SonyHidKind, rep: &mut [u8]) {
-    if !menyoo_dx12::config::controller_support_enabled() {
+    if !spofy_trainer::config::controller_support_enabled() {
         return;
     }
     let Some(p) = parse_sony_hid_report(kind, rep) else {
         return;
     };
     note_proxy_controller_detected(p.detect_bit);
-    menyoo_dx12::note_raw_hid_gamepad_axes(
+    spofy_trainer::note_raw_hid_gamepad_axes(
         p.mask,
         p.lt,
         p.rt,
@@ -9657,7 +9657,7 @@ fn filter_sony_hid_report_in_place(kind: SonyHidKind, rep: &mut [u8]) {
         p.ly,
         p.rx,
         p.ry,
-        menyoo_dx12::PAD_KIND_PLAYSTATION,
+        spofy_trainer::PAD_KIND_PLAYSTATION,
     );
     let mut mutated = false;
     let mut set_byte = |buf: &mut [u8], idx: usize, val: u8| {
@@ -9666,7 +9666,7 @@ fn filter_sony_hid_report_in_place(kind: SonyHidKind, rep: &mut [u8]) {
             mutated = true;
         }
     };
-    if menyoo_dx12::blocks_game_controller_analog() {
+    if spofy_trainer::blocks_game_controller_analog() {
         set_byte(rep, p.lx_i, 128);
         set_byte(rep, p.ly_i, 128);
         set_byte(rep, p.rx_i, 128);
@@ -9680,9 +9680,9 @@ fn filter_sony_hid_report_in_place(kind: SonyHidKind, rep: &mut [u8]) {
             set_byte(rep, b2_i, masked);
         }
     } else {
-        let block_capture = menyoo_dx12::blocks_game_pad_capture();
-        let menu_open = menyoo_dx12::is_open();
-        let block_dpad = menyoo_dx12::blocks_game_dpad();
+        let block_capture = spofy_trainer::blocks_game_pad_capture();
+        let menu_open = spofy_trainer::is_open();
+        let block_dpad = spofy_trainer::blocks_game_dpad();
         if block_capture {
             set_byte(rep, p.b0_i, 0x08); // Neutral hat + clear Square/Cross/Circle/Triangle
             let b1_masked = rep[p.b1_i] & 0xC0; // Preserve L3/R3, clear L1/R1/L2/R2/Create/Options
@@ -9696,7 +9696,7 @@ fn filter_sony_hid_report_in_place(kind: SonyHidKind, rep: &mut [u8]) {
             let b0_masked = (rep[p.b0_i] & 0x90) | 0x08;
             set_byte(rep, p.b0_i, b0_masked);
         } else {
-            let chord_suppress = menyoo_dx12::raw_hid_toggle_chord_suppress_bridge_mask(p.mask);
+            let chord_suppress = spofy_trainer::raw_hid_toggle_chord_suppress_bridge_mask(p.mask);
             let mut b0 = rep[p.b0_i];
             let mut b1 = rep[p.b1_i];
             if block_dpad || (chord_suppress & 0x03C0) != 0 {
@@ -9714,10 +9714,10 @@ fn filter_sony_hid_report_in_place(kind: SonyHidKind, rep: &mut [u8]) {
             if (chord_suppress & 0x0001) != 0 { b1 &= !0x20; } // Options / Start
             if (chord_suppress & 0x1000) != 0 { b1 &= !0x40; } // L3
             if (chord_suppress & 0x2000) != 0 { b1 &= !0x80; } // R3
-            if (b0 & 0x20) != 0 && menyoo_dx12::blocks_game_sdl_gamepad_button(0) {
+            if (b0 & 0x20) != 0 && spofy_trainer::blocks_game_sdl_gamepad_button(0) {
                 b0 &= !0x20;
             }
-            if (b0 & 0x40) != 0 && menyoo_dx12::blocks_game_sdl_gamepad_button(1) {
+            if (b0 & 0x40) != 0 && spofy_trainer::blocks_game_sdl_gamepad_button(1) {
                 b0 &= !0x40;
             }
             set_byte(rep, p.b0_i, b0);
@@ -9736,8 +9736,8 @@ unsafe fn process_sony_direct_hid_report(kind: SonyHidKind, buf: *mut c_void, le
     if kind == SonyHidKind::None
         || !is_valid_user_ptr(addr)
         || !(10..=SONY_HID_MAX_REPORT_BYTES).contains(&len)
-        || !menyoo_dx12::enabled()
-        || !menyoo_dx12::config::controller_support_enabled()
+        || !spofy_trainer::enabled()
+        || !spofy_trainer::config::controller_support_enabled()
         || !proxy_vm_range_valid(addr, len, true)
     {
         return;
@@ -9748,7 +9748,7 @@ unsafe fn process_sony_direct_hid_report(kind: SonyHidKind, buf: *mut c_void, le
 
 /// Shared in-place filter for a single `RAWINPUT` packet returned by `GetRawInputData` or
 /// `GetRawInputBuffer`, preserving exact make/break (`DOWN`/`UP`) pairing so keys & mouse buttons
-/// held BEFORE opening Menyoo ALWAYS deliver their release packets cleanly to the game!
+/// held BEFORE opening Spofy ALWAYS deliver their release packets cleanly to the game!
 unsafe fn filter_raw_input_packet(p_data: *mut c_void, pkt_len: usize) {
     const RI_KEY_BREAK: u16 = 0x0001;
     const RI_MOUSE_BTN_PAIRS: [(u16, u16, u32); 5] = [
@@ -9764,8 +9764,8 @@ unsafe fn filter_raw_input_packet(p_data: *mut c_void, pkt_len: usize) {
     let hdr = unsafe { &*(p_data as *const RawInputHeader) };
     if hdr.dw_type == RIM_TYPEMOUSE && pkt_len >= std::mem::size_of::<RawInputMousePacket>() {
         let pkt = unsafe { &mut *(p_data as *mut RawInputMousePacket) };
-        let block_all = menyoo_dx12::blocks_game_all_analog_and_mouse()
-            || menyoo_dx12::is_spooner_or_detached_cam_active();
+        let block_all = spofy_trainer::blocks_game_all_analog_and_mouse()
+            || spofy_trainer::is_spooner_or_detached_cam_active();
         if block_all {
             let orig_flags = (pkt.mouse.ul_buttons & 0xFFFF) as u16;
             let mut kept_up_flags = 0u16;
@@ -9799,7 +9799,7 @@ unsafe fn filter_raw_input_packet(p_data: *mut c_void, pkt_len: usize) {
             }
             pkt.mouse.ul_buttons = (pkt.mouse.ul_buttons & 0xFFFF_0000) | u32::from(flags);
         }
-        if !block_all && menyoo_dx12::spooner_cam_closed_capture_active() {
+        if !block_all && spofy_trainer::spooner_cam_closed_capture_active() {
             const RI_MOUSE_WHEEL: u32 = 0x0400;
             let orig_flags = (pkt.mouse.ul_buttons & 0xFFFF) as u16;
             let mut flags = orig_flags;
@@ -9818,7 +9818,7 @@ unsafe fn filter_raw_input_packet(p_data: *mut c_void, pkt_len: usize) {
             if (pkt.mouse.ul_buttons & RI_MOUSE_WHEEL) != 0 {
                 pkt.mouse.ul_buttons &= !(RI_MOUSE_WHEEL | 0xFFFF_0000);
             }
-        } else if !block_all && menyoo_dx12::telekinesis_wheel_capture_active() {
+        } else if !block_all && spofy_trainer::telekinesis_wheel_capture_active() {
             const RI_MOUSE_WHEEL: u32 = 0x0400;
             if (pkt.mouse.ul_buttons & RI_MOUSE_WHEEL) != 0 {
                 // Keep mouse aim (`l_last_x/y`) and LMB/RMB clicks 100% live while stripping ONLY
@@ -9829,7 +9829,7 @@ unsafe fn filter_raw_input_packet(p_data: *mut c_void, pkt_len: usize) {
     } else if hdr.dw_type == RIM_TYPEKEYBOARD && pkt_len >= std::mem::size_of::<RawInputKeyboardPacket>() {
         let pkt = unsafe { &mut *(p_data as *mut RawInputKeyboardPacket) };
         let vkey = u32::from(pkt.keyboard.vkey);
-        let open_vk = menyoo_dx12::open_key_vk();
+        let open_vk = spofy_trainer::open_key_vk();
         let is_break = (pkt.keyboard.flags & RI_KEY_BREAK) != 0
             || matches!(pkt.keyboard.message, WM_KEYUP | WM_SYSKEYUP);
         let alt_mod = (matches!(pkt.keyboard.message, WM_SYSKEYDOWN | WM_SYSKEYUP) && vkey != 0x79)
@@ -9841,9 +9841,9 @@ unsafe fn filter_raw_input_packet(p_data: *mut c_void, pkt_len: usize) {
             // deliver `RI_KEY_BREAK` cleanly, while plain open-key break is suppressed!
             take_vk_bit(&RAWINPUT_SWALLOWED_VKS, vkey) || (!alt_mod && open_vk != 0 && vkey == open_vk)
         } else {
-            let block = !(alt_mod && open_vk != 0 && vkey == open_vk && !menyoo_dx12::is_open())
-                && (menyoo_dx12::blocks_game_vk(vkey)
-                    || (vkey == 0xFF && menyoo_dx12::blocks_game_char()));
+            let block = !(alt_mod && open_vk != 0 && vkey == open_vk && !spofy_trainer::is_open())
+                && (spofy_trainer::blocks_game_vk(vkey)
+                    || (vkey == 0xFF && spofy_trainer::blocks_game_char()));
             if block {
                 mark_vk_bit(&RAWINPUT_SWALLOWED_VKS, vkey);
             }
@@ -9857,7 +9857,7 @@ unsafe fn filter_raw_input_packet(p_data: *mut c_void, pkt_len: usize) {
             pkt.keyboard.message = 0;
             pkt.keyboard.extra_information = 0;
         }
-    } else if hdr.dw_type == RIM_TYPEHID && menyoo_dx12::config::controller_support_enabled() {
+    } else if hdr.dw_type == RIM_TYPEHID && spofy_trainer::config::controller_support_enabled() {
         let kind = classify_raw_hid_device(hdr.h_device);
         if kind != SonyHidKind::None {
             let hid_hdr = unsafe { &*(p_data as *const RawHidHeader) };
@@ -9907,7 +9907,7 @@ unsafe extern "system" fn hook_get_raw_input_data(
         || res == u32::MAX
         || ui_command != RID_INPUT
         || cb_size_header as usize != std::mem::size_of::<RawInputHeader>()
-        || !menyoo_dx12::enabled()
+        || !spofy_trainer::enabled()
         || !proxy_vm_range_valid(p_data as usize, (res as usize).min(65536), true)
     {
         return res;
@@ -9939,7 +9939,7 @@ unsafe extern "system" fn hook_get_raw_input_buffer(
         || count == u32::MAX
         || cb_size_header as usize != std::mem::size_of::<RawInputHeader>()
         || cap_bytes < std::mem::size_of::<RawInputHeader>()
-        || !menyoo_dx12::enabled()
+        || !spofy_trainer::enabled()
     {
         return count;
     }
@@ -10051,14 +10051,14 @@ unsafe fn xinput_get_state_filtered(
     }
     if res == 0
         && is_valid_user_ptr(p_state as usize)
-        && menyoo_dx12::enabled()
-        && menyoo_dx12::config::controller_support_enabled()
+        && spofy_trainer::enabled()
+        && spofy_trainer::config::controller_support_enabled()
         && proxy_vm_range_valid(p_state as usize, std::mem::size_of::<XInputState>(), true)
     {
         note_proxy_controller_detected(PROXY_CTRL_XINPUT_HOST);
         let gp = unsafe { &mut (*p_state).gamepad };
         if dw_user_index < 4 {
-            menyoo_dx12::note_host_xinput_gamepad_slot(
+            spofy_trainer::note_host_xinput_gamepad_slot(
                 dw_user_index,
                 gp.w_buttons,
                 gp.b_left_trigger,
@@ -10068,8 +10068,8 @@ unsafe fn xinput_get_state_filtered(
             );
         }
         let suppress_mask =
-            menyoo_dx12::xinput_suppressed_buttons_mask_for(dw_user_index, gp.w_buttons);
-        if menyoo_dx12::blocks_game_controller_analog() {
+            spofy_trainer::xinput_suppressed_buttons_mask_for(dw_user_index, gp.w_buttons);
+        if spofy_trainer::blocks_game_controller_analog() {
             gp.w_buttons = 0;
             gp.b_left_trigger = 0;
             gp.b_right_trigger = 0;
@@ -10081,7 +10081,7 @@ unsafe fn xinput_get_state_filtered(
             gp.w_buttons &= !suppress_mask;
         } else {
             let chord_suppress =
-                menyoo_dx12::xinput_toggle_chord_suppress_mask_for(dw_user_index, gp.w_buttons);
+                spofy_trainer::xinput_toggle_chord_suppress_mask_for(dw_user_index, gp.w_buttons);
             if chord_suppress != 0 {
                 // Suppress the configured toggle trigger button on the exact ordered chord frame before the 125 Hz poller wakes.
                 gp.w_buttons &= !chord_suppress;
@@ -10089,7 +10089,7 @@ unsafe fn xinput_get_state_filtered(
         }
         if should_suppress_lb_for_game() {
             // GH #77: mask ONLY `LB` (`0x0100`) from the host game while closed (after
-            // `note_host_xinput_gamepad_slot` already fed unmasked `LB` to Menyoo!).
+            // `note_host_xinput_gamepad_slot` already fed unmasked `LB` to Spofy!).
             gp.w_buttons &= !XINPUT_GAMEPAD_LEFT_SHOULDER;
         }
     }
@@ -10147,7 +10147,7 @@ unsafe extern "system" fn hook_xinput_get_state_dyn_1(
 
 /// Masks ONLY the HID D-Pad Hat Switch (`UsagePage 0x01 / Usage 0x39`) to the exact out-of-range
 /// neutral value (`8` for `0..=7` hats, `0` for `1..=8` standard BT/8BitDo/generic HID hats)
-/// while Menyoo is open or toggling, preserving sticks & triggers when passthrough is ON!
+/// while Spofy is open or toggling, preserving sticks & triggers when passthrough is ON!
 unsafe extern "system" fn hook_hidp_get_usage_value(
     report_type: u32,
     usage_page: u16,
@@ -10182,16 +10182,16 @@ unsafe extern "system" fn hook_hidp_get_usage_value(
         && report_type == HIDP_INPUT_REPORT
         && usage_page == HID_USAGE_PAGE_GENERIC_DESKTOP
         && is_valid_user_ptr(usage_value as usize)
-        && menyoo_dx12::enabled()
-        && menyoo_dx12::config::controller_support_enabled()
+        && spofy_trainer::enabled()
+        && spofy_trainer::config::controller_support_enabled()
         && proxy_vm_range_valid(usage_value as usize, std::mem::size_of::<u32>(), true)
     {
-        if usage == HID_USAGE_GENERIC_HATSWITCH && menyoo_dx12::blocks_game_dpad() {
+        if usage == HID_USAGE_GENERIC_HATSWITCH && spofy_trainer::blocks_game_dpad() {
             let neutral = resolve_hidp_hat_neutral(preparsed_data);
             unsafe {
                 *usage_value = neutral;
             }
-        } else if menyoo_dx12::blocks_game_controller_analog() {
+        } else if spofy_trainer::blocks_game_controller_analog() {
             match usage {
                 0x30 | 0x31 | 0x32 | 0x35 => unsafe {
                     *usage_value = if *usage_value > 0xFF { 0x8000 } else { 0x80 };
@@ -10244,12 +10244,12 @@ unsafe extern "system" fn hook_hidp_get_usages(
     if status == HIDP_STATUS_SUCCESS
         && report_type == HIDP_INPUT_REPORT
         && is_valid_user_ptr(usage_length as usize)
-        && menyoo_dx12::enabled()
-        && menyoo_dx12::config::controller_support_enabled()
+        && spofy_trainer::enabled()
+        && spofy_trainer::config::controller_support_enabled()
         && proxy_vm_range_valid(usage_length as usize, std::mem::size_of::<u32>(), true)
     {
         if usage_page == HID_USAGE_PAGE_GENERIC_DESKTOP
-            && menyoo_dx12::blocks_game_dpad()
+            && spofy_trainer::blocks_game_dpad()
             && is_valid_user_ptr(usage_list as usize)
         {
             let count = (unsafe { *usage_length as usize }).min(256);
@@ -10283,14 +10283,14 @@ unsafe extern "system" fn hook_hidp_get_usages(
                 }
             }
         } else if usage_page == HID_USAGE_PAGE_BUTTON {
-            if menyoo_dx12::blocks_game_pad_capture() || menyoo_dx12::blocks_game_controller_analog()
+            if spofy_trainer::blocks_game_pad_capture() || spofy_trainer::blocks_game_controller_analog()
             {
                 unsafe {
                     *usage_length = 0;
                 }
-            } else if menyoo_dx12::is_open()
-                && menyoo_dx12::menu::BRIDGE.pad_kind.load(Ordering::Relaxed)
-                    == menyoo_dx12::PAD_KIND_PLAYSTATION
+            } else if spofy_trainer::is_open()
+                && spofy_trainer::menu::BRIDGE.pad_kind.load(Ordering::Relaxed)
+                    == spofy_trainer::PAD_KIND_PLAYSTATION
                 && is_valid_user_ptr(usage_list as usize)
             {
                 let count = (unsafe { *usage_length as usize }).min(256);
@@ -10318,8 +10318,8 @@ unsafe extern "system" fn hook_hidp_get_usages(
                     }
                 }
             } else if should_suppress_lb_for_game()
-                && menyoo_dx12::menu::BRIDGE.pad_kind.load(Ordering::Relaxed)
-                    == menyoo_dx12::PAD_KIND_PLAYSTATION
+                && spofy_trainer::menu::BRIDGE.pad_kind.load(Ordering::Relaxed)
+                    == spofy_trainer::PAD_KIND_PLAYSTATION
                 && is_valid_user_ptr(usage_list as usize)
             {
                 let count = (unsafe { *usage_length as usize }).min(256);
@@ -10413,8 +10413,8 @@ unsafe extern "system" fn hook_hidd_get_input_report(
         && !hid_device_object.is_null()
         && is_valid_user_ptr(report_buffer as usize)
         && (10..=(SONY_HID_MAX_REPORT_BYTES as u32)).contains(&report_buffer_length)
-        && menyoo_dx12::enabled()
-        && menyoo_dx12::config::controller_support_enabled()
+        && spofy_trainer::enabled()
+        && spofy_trainer::config::controller_support_enabled()
     {
         let _err_guard = LastErrorGuard::save();
         let mut kind = lookup_sony_hid_handle(hid_device_object as usize);
@@ -10607,8 +10607,8 @@ unsafe extern "system" fn hook_read_file(
             && lp_overlapped.is_null()
             && n_number_of_bytes_to_read <= SONY_HID_LAZY_MAX_READ_REQ
             && (10..=SONY_HID_MAX_REPORT_BYTES).contains(&len)
-            && menyoo_dx12::enabled()
-            && menyoo_dx12::config::controller_support_enabled()
+            && spofy_trainer::enabled()
+            && spofy_trainer::config::controller_support_enabled()
             && !is_cached_non_hid_handle(hv)
             && proxy_vm_range_valid(lp_buffer as usize, 1, false)
             && matches!(unsafe { *(lp_buffer as *const u8) }, 0x01 | 0x11 | 0x31)
@@ -10900,13 +10900,13 @@ unsafe fn sdl_get_gamepad_button_impl(
     }
     let orig: SdlGetGamepadButtonFn = unsafe { std::mem::transmute(orig_ptr) };
     let raw = unsafe { orig(gamepad, button) };
-    if menyoo_dx12::enabled() && menyoo_dx12::config::controller_support_enabled() {
+    if spofy_trainer::enabled() && spofy_trainer::config::controller_support_enabled() {
         note_proxy_controller_detected(PROXY_CTRL_SDL_HOST);
         let pressed = raw != 0;
         let merged_pressed = update_sdl_pad_handle_button(gamepad, button, pressed);
-        menyoo_dx12::note_host_sdl_gamepad_button(button, merged_pressed);
+        spofy_trainer::note_host_sdl_gamepad_button(button, merged_pressed);
         if pressed
-            && (menyoo_dx12::blocks_game_sdl_gamepad_button(button)
+            && (spofy_trainer::blocks_game_sdl_gamepad_button(button)
                 || (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER && should_suppress_lb_for_game()))
         {
             return 0;
@@ -10932,7 +10932,7 @@ unsafe fn sdl_get_gamepad_axis_impl(
     let Some(_depth) = HookDepthGuard::try_enter() else {
         return 0;
     };
-    if menyoo_dx12::blocks_game_controller_analog() {
+    if spofy_trainer::blocks_game_controller_analog() {
         return 0;
     }
     let orig_ptr = orig_slot.load(Ordering::Acquire);
@@ -10952,7 +10952,7 @@ unsafe extern "C" fn hook_sdl2_get_gamepad_axis(gamepad: *mut c_void, axis: i32)
 }
 
 /// Masks `SDL_GetJoystickHat` (SDL3) / `SDL_JoystickGetHat` (SDL2) to `0` (`SDL_HAT_CENTERED`)
-/// whenever Menyoo is suppressing D-Pad navigation so D-Pad Up never opens the in-game phone!
+/// whenever Spofy is suppressing D-Pad navigation so D-Pad Up never opens the in-game phone!
 #[inline]
 unsafe fn sdl_get_joystick_hat_impl(
     orig_slot: &AtomicUsize,
@@ -10962,7 +10962,7 @@ unsafe fn sdl_get_joystick_hat_impl(
     let Some(_depth) = HookDepthGuard::try_enter() else {
         return 0;
     };
-    if menyoo_dx12::blocks_game_dpad() {
+    if spofy_trainer::blocks_game_dpad() {
         return 0; // SDL_HAT_CENTERED
     }
     let orig_ptr = orig_slot.load(Ordering::Acquire);
@@ -10990,7 +10990,7 @@ unsafe fn sdl_get_joystick_button_impl(
     let Some(_depth) = HookDepthGuard::try_enter() else {
         return 0;
     };
-    if menyoo_dx12::blocks_game_controller_analog() || menyoo_dx12::blocks_game_pad_capture() {
+    if spofy_trainer::blocks_game_controller_analog() || spofy_trainer::blocks_game_pad_capture() {
         return 0;
     }
     let orig_ptr = orig_slot.load(Ordering::Acquire);
@@ -11027,8 +11027,8 @@ unsafe extern "C" fn hook_sdl_get_mouse_state(x: *mut u32, y: *mut u32) -> u32 {
     }
     let orig: SdlGetMouseStateFn = unsafe { std::mem::transmute(orig_ptr) };
     let mask = unsafe { orig(x, y) };
-    if menyoo_dx12::blocks_game_all_analog_and_mouse()
-        || menyoo_dx12::is_spooner_or_detached_cam_active()
+    if spofy_trainer::blocks_game_all_analog_and_mouse()
+        || spofy_trainer::is_spooner_or_detached_cam_active()
     {
         0
     } else {
@@ -11046,8 +11046,8 @@ unsafe extern "C" fn hook_sdl_get_rel_mouse_state(x: *mut u32, y: *mut u32) -> u
     }
     let orig: SdlGetMouseStateFn = unsafe { std::mem::transmute(orig_ptr) };
     let mask = unsafe { orig(x, y) };
-    if menyoo_dx12::blocks_game_all_analog_and_mouse()
-        || menyoo_dx12::is_spooner_or_detached_cam_active()
+    if spofy_trainer::blocks_game_all_analog_and_mouse()
+        || spofy_trainer::is_spooner_or_detached_cam_active()
     {
         // Bit pattern `0u32` equals both `0i32` (SDL2) and `0.0f32` (SDL3)!
         if is_valid_user_ptr(x as usize) && proxy_vm_range_valid(x as usize, 4, true) {
@@ -11062,7 +11062,7 @@ unsafe extern "C" fn hook_sdl_get_rel_mouse_state(x: *mut u32, y: *mut u32) -> u
 }
 
 /// Evaluates whether a single `SDL_Event` should be swallowed from the host game, with exact
-/// `DOWN`/`UP` pairing so keys/buttons held BEFORE opening Menyoo never get stuck!
+/// `DOWN`/`UP` pairing so keys/buttons held BEFORE opening Spofy never get stuck!
 ///
 /// Verified Win64 struct offsets:
 /// - SDL3: `SDL_KeyboardEvent.scancode` @ `+24` (`u32`), `SDL_GamepadButtonEvent.button` @ `+20` (`u8`).
@@ -11080,13 +11080,13 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
             // Both SDL2 (`keysym.mod` @ +24) and SDL3 (`mod` @ +32) store `SDL_Keymod` (`u16`) at `sc_off + 8`.
             let sdl_mod = unsafe { *(base.add(sc_off + 8) as *const u16) };
             let sdl_alt = (sdl_mod & 0x0300) != 0 || is_real_alt_held();
-            let open_sc = menyoo_dx12::open_key_sdl_scancode();
+            let open_sc = spofy_trainer::open_key_sdl_scancode();
             if (sc == 61 && sdl_alt)
-                || (sdl_alt && open_sc != 0 && sc == open_sc && !menyoo_dx12::is_open())
+                || (sdl_alt && open_sc != 0 && sc == open_sc && !spofy_trainer::is_open())
             {
                 return false;
             }
-            if menyoo_dx12::blocks_game_sdl_scancode(sc) {
+            if spofy_trainer::blocks_game_sdl_scancode(sc) {
                 if consume && (sc as usize) < 512 {
                     SDL_SWALLOWED_SCANCODES[(sc >> 6) as usize]
                         .fetch_or(1u64 << (sc & 63), Ordering::Relaxed);
@@ -11103,7 +11103,7 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
             if sc == 61 && sdl_alt {
                 return false;
             }
-            let open_sc = menyoo_dx12::open_key_sdl_scancode();
+            let open_sc = spofy_trainer::open_key_sdl_scancode();
             if (sc as usize) < 512 {
                 let word = &SDL_SWALLOWED_SCANCODES[(sc >> 6) as usize];
                 let bit = 1u64 << (sc & 63);
@@ -11118,14 +11118,14 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
             }
             !sdl_alt && open_sc != 0 && sc == open_sc
         }
-        SDL_EVENT_TEXT_INPUT => menyoo_dx12::blocks_game_char(),
+        SDL_EVENT_TEXT_INPUT => spofy_trainer::blocks_game_char(),
         SDL_EVENT_MOUSE_BUTTON_DOWN => {
             let btn_off = if is_v2 { 16usize } else { 24usize };
             let btn = unsafe { *base.add(btn_off) };
-            let spooner_btn = menyoo_dx12::spooner_cam_closed_capture_active()
+            let spooner_btn = spofy_trainer::spooner_cam_closed_capture_active()
                 && (btn == 1 || btn == 3);
-            if menyoo_dx12::blocks_game_all_analog_and_mouse()
-                || menyoo_dx12::is_spooner_or_detached_cam_active()
+            if spofy_trainer::blocks_game_all_analog_and_mouse()
+                || spofy_trainer::is_spooner_or_detached_cam_active()
                 || spooner_btn
             {
                 if consume && btn < 32 {
@@ -11152,12 +11152,12 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
             false
         }
         SDL_EVENT_JOYSTICK_BUTTON_DOWN => {
-            if !menyoo_dx12::config::controller_support_enabled() {
+            if !spofy_trainer::config::controller_support_enabled() {
                 return false;
             }
             let btn_off = if is_v2 { 12usize } else { 20usize };
             let btn = unsafe { *base.add(btn_off) };
-            if menyoo_dx12::blocks_game_controller_analog() {
+            if spofy_trainer::blocks_game_controller_analog() {
                 if consume && btn < 64 {
                     SDL_SWALLOWED_JOY_BTNS.fetch_or(1u64 << btn, Ordering::Relaxed);
                 }
@@ -11166,7 +11166,7 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
             false
         }
         SDL_EVENT_JOYSTICK_BUTTON_UP => {
-            if !menyoo_dx12::config::controller_support_enabled() {
+            if !spofy_trainer::config::controller_support_enabled() {
                 return false;
             }
             let btn_off = if is_v2 { 12usize } else { 20usize };
@@ -11185,11 +11185,11 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
             false
         }
         SDL_EVENT_JOYSTICK_HAT_MOTION => {
-            if !menyoo_dx12::config::controller_support_enabled() {
+            if !spofy_trainer::config::controller_support_enabled() {
                 return false;
             }
             // `SDL_JoyHatEvent.value` (`Uint8`): +21 in SDL3, +13 in SDL2 (`0 = SDL_HAT_CENTERED`).
-            // Always suppress directional hat presses while Menyoo is open/toggling (`blocks_game_dpad()`),
+            // Always suppress directional hat presses while Spofy is open/toggling (`blocks_game_dpad()`),
             // even when `Block ALL Game Input` is OFF, while letting pre-open centered (`0`) releases pass!
             let val_off = if is_v2 { 13usize } else { 21usize };
             let hat_val = unsafe { *base.add(val_off) };
@@ -11199,7 +11199,7 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
                 } else {
                     SDL_SWALLOWED_JOY_HAT.load(Ordering::Relaxed)
                 }
-            } else if menyoo_dx12::blocks_game_dpad() {
+            } else if spofy_trainer::blocks_game_dpad() {
                 if consume {
                     SDL_SWALLOWED_JOY_HAT.store(true, Ordering::Relaxed);
                 }
@@ -11216,16 +11216,16 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
             false
         }
         SDL_EVENT_MOUSE_WHEEL => {
-            menyoo_dx12::blocks_game_all_analog_and_mouse()
-                || menyoo_dx12::is_spooner_or_detached_cam_active()
-                || menyoo_dx12::spooner_cam_closed_capture_active()
-                || menyoo_dx12::telekinesis_wheel_capture_active()
+            spofy_trainer::blocks_game_all_analog_and_mouse()
+                || spofy_trainer::is_spooner_or_detached_cam_active()
+                || spofy_trainer::spooner_cam_closed_capture_active()
+                || spofy_trainer::telekinesis_wheel_capture_active()
         }
         SDL_EVENT_MOUSE_MOTION => {
-            menyoo_dx12::blocks_game_all_analog_and_mouse()
-                || menyoo_dx12::is_spooner_or_detached_cam_active()
+            spofy_trainer::blocks_game_all_analog_and_mouse()
+                || spofy_trainer::is_spooner_or_detached_cam_active()
         }
-        SDL_EVENT_JOYSTICK_AXIS_MOTION => menyoo_dx12::blocks_game_controller_analog(),
+        SDL_EVENT_JOYSTICK_AXIS_MOTION => spofy_trainer::blocks_game_controller_analog(),
         t if (!is_v2 && t == SDL3_EVENT_GAMEPAD_REMOVED)
             || (is_v2 && t == SDL2_EVENT_CONTROLLER_REMOVED) =>
         {
@@ -11242,28 +11242,28 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
                 SDL_SWALLOWED_PAD_BTNS.store(0, Ordering::Relaxed);
                 SDL_SWALLOWED_JOY_BTNS.store(0, Ordering::Relaxed);
                 SDL_SWALLOWED_JOY_HAT.store(false, Ordering::Relaxed);
-                menyoo_dx12::clear_host_sdl_gamepad();
+                spofy_trainer::clear_host_sdl_gamepad();
             }
             false
         }
         t if (!is_v2 && t == SDL3_EVENT_GAMEPAD_AXIS_MOTION)
             || (is_v2 && t == SDL2_EVENT_CONTROLLER_AXIS_MOTION) =>
         {
-            menyoo_dx12::blocks_game_controller_analog()
+            spofy_trainer::blocks_game_controller_analog()
         }
         t if (!is_v2 && t == SDL3_EVENT_GAMEPAD_BUTTON_DOWN)
             || (is_v2 && t == SDL2_EVENT_CONTROLLER_BUTTON_DOWN) =>
         {
-            if !menyoo_dx12::config::controller_support_enabled() {
+            if !spofy_trainer::config::controller_support_enabled() {
                 return false;
             }
             let btn_off = if is_v2 { 12usize } else { 20usize };
             let btn = unsafe { i32::from(*base.add(btn_off)) };
             if consume {
                 note_proxy_controller_detected(PROXY_CTRL_SDL_HOST);
-                menyoo_dx12::note_host_sdl_gamepad_button(btn, true);
+                spofy_trainer::note_host_sdl_gamepad_button(btn, true);
             }
-            if menyoo_dx12::blocks_game_sdl_gamepad_button(btn)
+            if spofy_trainer::blocks_game_sdl_gamepad_button(btn)
                 || (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER && should_suppress_lb_for_game())
             {
                 if consume && (0..32).contains(&btn) {
@@ -11276,13 +11276,13 @@ unsafe fn should_swallow_sdl_event(ev_ptr: *const c_void, is_v2: bool, consume: 
         t if (!is_v2 && t == SDL3_EVENT_GAMEPAD_BUTTON_UP)
             || (is_v2 && t == SDL2_EVENT_CONTROLLER_BUTTON_UP) =>
         {
-            if !menyoo_dx12::config::controller_support_enabled() {
+            if !spofy_trainer::config::controller_support_enabled() {
                 return false;
             }
             let btn_off = if is_v2 { 12usize } else { 20usize };
             let btn = unsafe { i32::from(*base.add(btn_off)) };
             if consume {
-                menyoo_dx12::note_host_sdl_gamepad_button(btn, false);
+                spofy_trainer::note_host_sdl_gamepad_button(btn, false);
             }
             if (0..32).contains(&btn) {
                 let bit = 1u32 << (btn as u32);
@@ -11317,7 +11317,7 @@ unsafe fn sdl_poll_event_impl(
     let orig: SdlPollEventFn = unsafe { std::mem::transmute(orig_ptr) };
     // Keep held SDL gamepad buttons (e.g. holding `R1` > 500 ms before tapping `D-Pad Down`)
     // alive while an event-driven SDL host actively pumps `SDL_PollEvent`.
-    menyoo_dx12::note_host_sdl_poll_alive();
+    spofy_trainer::note_host_sdl_poll_alive();
     // `SDL_PollEvent(NULL)` only peeks queue non-emptiness; pass through verbatim (and never
     // dereference non-canonical/low pointers).
     if !is_valid_user_ptr(event as usize) {
@@ -11329,7 +11329,7 @@ unsafe fn sdl_poll_event_impl(
         if !has_ev {
             return 0;
         }
-        if !menyoo_dx12::enabled() || !unsafe { should_swallow_sdl_event(event, is_v2, true) } {
+        if !spofy_trainer::enabled() || !unsafe { should_swallow_sdl_event(event, is_v2, true) } {
             return 1;
         }
     }
@@ -11362,13 +11362,13 @@ unsafe fn sdl_peep_events_impl(
         return -1;
     }
     let orig: SdlPeepEventsFn = unsafe { std::mem::transmute(orig_ptr) };
-    menyoo_dx12::note_host_sdl_poll_alive();
+    spofy_trainer::note_host_sdl_poll_alive();
     let count = unsafe { orig(events, numevents, action, min_type, max_type) };
     if count <= 0
         || numevents <= 0
         || !is_valid_user_ptr(events as usize)
         || !matches!(action, SDL_PEEKEVENT | SDL_GETEVENT)
-        || !menyoo_dx12::enabled()
+        || !spofy_trainer::enabled()
     {
         return count;
     }
@@ -11439,7 +11439,7 @@ unsafe extern "C" fn hook_sdl2_peep_events(
 }
 
 /// Zero-copy closed fast-path `SDL_GetKeyboardState` wrapper:
-/// returns SDL's original pointer verbatim when Menyoo is closed and `open_vk` is idle;
+/// returns SDL's original pointer verbatim when Spofy is closed and `open_vk` is idle;
 /// otherwise populates a thread-local 512-byte shadow copy with suppressed nav scancodes zeroed
 /// (never mutates SDL's internal keyboard buffer!).
 static SDL_KBD_VERIFIED_PTR: AtomicUsize = AtomicUsize::new(0);
@@ -11462,7 +11462,7 @@ unsafe extern "C" fn hook_sdl_get_keyboard_state(numkeys: *mut i32) -> *const u8
         }
     }
     let ptr_addr = ptr as usize;
-    if !is_valid_user_ptr(ptr_addr) || local_n <= 0 || !menyoo_dx12::enabled() {
+    if !is_valid_user_ptr(ptr_addr) || local_n <= 0 || !spofy_trainer::enabled() {
         return ptr;
     }
     let n = (local_n as usize).min(512);
@@ -11477,11 +11477,11 @@ unsafe extern "C" fn hook_sdl_get_keyboard_state(numkeys: *mut i32) -> *const u8
         SDL_KBD_VERIFIED_LEN.store(n, Ordering::Relaxed);
         SDL_KBD_VERIFIED_PTR.store(ptr_addr, Ordering::Release);
     }
-    if !menyoo_dx12::is_open()
-        && !menyoo_dx12::blocks_game_char()
-        && !menyoo_dx12::is_spooner_or_detached_cam_active()
+    if !spofy_trainer::is_open()
+        && !spofy_trainer::blocks_game_char()
+        && !spofy_trainer::is_spooner_or_detached_cam_active()
     {
-        let open_sc = menyoo_dx12::open_key_sdl_scancode() as usize;
+        let open_sc = spofy_trainer::open_key_sdl_scancode() as usize;
         if open_sc == 0 || open_sc >= n || unsafe { *ptr.add(open_sc) } == 0 {
             return ptr;
         }
@@ -11497,13 +11497,13 @@ unsafe extern "C" fn hook_sdl_get_keyboard_state(numkeys: *mut i32) -> *const u8
         let sdl_ctrl = (224 < n && dst[224] != 0) || (228 < n && dst[228] != 0);
         let sdl_alt = !sdl_ctrl
             && ((226 < n && dst[226] != 0) || (230 < n && dst[230] != 0) || is_real_alt_held());
-        let open_sc = menyoo_dx12::open_key_sdl_scancode() as usize;
-        let is_open = menyoo_dx12::is_open();
+        let open_sc = spofy_trainer::open_key_sdl_scancode() as usize;
+        let is_open = spofy_trainer::is_open();
         for (sc, slot) in dst[..n].iter_mut().enumerate() {
             if (sc == 61 && sdl_alt) || (sdl_alt && !is_open && open_sc != 0 && sc == open_sc) {
                 continue;
             }
-            if *slot != 0 && menyoo_dx12::blocks_game_sdl_scancode(sc as u32) {
+            if *slot != 0 && spofy_trainer::blocks_game_sdl_scancode(sc as u32) {
                 *slot = 0;
             }
         }
@@ -11613,15 +11613,15 @@ fn module_basename_is_xinput(h_module: *mut c_void) -> bool {
 /// Pure lock-free check used inside `hook_get_proc_address` (ZERO file I/O, ZERO heap allocation,
 /// ZERO `VirtualProtect` / Phase-2 IAT scanning inside `GetProcAddress`, which can execute while a
 /// third-party mod loader or another DLL's `DllMain` holds the OS loader lock!):
-/// honors `EARLY_CTRL_SUPPORT` once `menyooConfig.ini` has been parsed outside `DllMain`, and
+/// honors `EARLY_CTRL_SUPPORT` once `spofyConfig.ini` has been parsed outside `DllMain`, and
 /// otherwise reads the lock-free `controller_support_enabled()` atomic directly.
 #[inline]
 fn is_ctrl_hook_allowed_in_gpa() -> bool {
     if EARLY_CTRL_CFG_READY.load(Ordering::Acquire) {
         EARLY_CTRL_SUPPORT.load(Ordering::Acquire)
-            && menyoo_dx12::config::controller_support_enabled()
+            && spofy_trainer::config::controller_support_enabled()
     } else {
-        menyoo_dx12::config::controller_support_enabled()
+        spofy_trainer::config::controller_support_enabled()
     }
 }
 
@@ -11646,7 +11646,7 @@ fn bind_xinput_dynamic_hook(preferred: Option<IatHookTarget>, real: usize) -> *m
 
 /// Intercepts dynamic `GetProcAddress` calls from the host executable (and `SDL3.dll`/`SDL2.dll`)
 /// so runtime-loaded `SDL_*`, `XInputGetState`, `user32`, and `hid` input entry points are
-/// transparently routed through Menyoo's input isolation hooks!
+/// transparently routed through Spofy's input isolation hooks!
 ///
 /// Fast-path first-byte filter (`'S' | 'X' | 'G' | 'H'` or ordinal `2 | 4 | 100`) ensures ~3 ns
 /// overhead on unrelated dynamic lookups; `dxgi.dll` itself never calls through this hook.
@@ -11950,7 +11950,7 @@ unsafe extern "system" fn hook_get_proc_address(
             let self_size = DLL_IMAGE_SIZE.load(Ordering::Relaxed);
             let target_is_menyoo = non_primary
                 && (h_module as usize) != self_hmod
-                && unsafe { !orig(h_module, b"MenyooDX12ProxyMarker\0".as_ptr()).is_null() };
+                && unsafe { !orig(h_module, b"SpofyProxyMarker\0".as_ptr()).is_null() };
             if !should_intercept_dynamic_dxgi_proc(
                 non_primary,
                 h_module as usize,
@@ -12868,7 +12868,7 @@ fn hook_module_input_iat_once_ex(base: usize, include_ctrl: bool, allow_file_io:
 /// non-system DLLs (`GameOverlayRenderer64.dll`, `DiscordHook64.dll`, `RTSSHooks64.dll`,
 /// `ReShade64.dll`, `SpecialK64.dll`, `graphics-hook64.dll`, `dinput8.dll`, `GameInput*.dll`,
 /// mods, or runner wrappers), because patching a third-party hook/overlay DLL's own IAT creates
-/// mutual recursion (`Menyoo -> Overlay -> Menyoo`) -> `0xC00000FD` (`STATUS_STACK_OVERFLOW`)!
+/// mutual recursion (`Spofy -> Overlay -> Spofy`) -> `0xC00000FD` (`STATUS_STACK_OVERFLOW`)!
 fn should_scan_enumerated_module_path(path_lower: &str) -> (bool, bool) {
     let base = path_lower
         .rsplit(['\\', '/'])
@@ -13036,7 +13036,7 @@ fn scan_known_input_modules_silent(include_ctrl: bool, outside_dllmain: bool) {
 
 /// Re-verifies the main executable's PE IAT (bypassing `claim_module_phases` deduplication) so
 /// if a third-party overlay or mod loaded after `DllMain` overwrote any `user32`/`xinput`/`hid`/
-/// `kernel32` IAT slot, Menyoo reclaims it idempotently (`patch_iat_slot` is a zero-write no-op
+/// `kernel32` IAT slot, Spofy reclaims it idempotently (`patch_iat_slot` is a zero-write no-op
 /// whenever the slot already points to our hook!).
 fn reverify_main_exe_input_iat(include_ctrl: bool) -> u64 {
     let main_base = unsafe { GetModuleHandleW(std::ptr::null()) as usize };
@@ -13068,7 +13068,7 @@ fn install_early_input_iat_hooks() {
 /// cleanly outside `DllMain`.
 fn install_host_input_iat_hooks() {
     INPUT_IAT_LOGGED.call_once(|| {
-        let ctrl_on = menyoo_dx12::config::controller_support_enabled();
+        let ctrl_on = spofy_trainer::config::controller_support_enabled();
         scan_known_input_modules_silent(ctrl_on, true);
         let reclaimed = reverify_main_exe_input_iat(ctrl_on);
         let iat_bits = HOOKED_TARGET_BITS.load(Ordering::Relaxed);
@@ -13076,14 +13076,14 @@ fn install_host_input_iat_hooks() {
         LAST_LOGGED_IAT_BITS.store(iat_bits, Ordering::Relaxed);
         LAST_LOGGED_DYN_BITS.store(dyn_bits, Ordering::Relaxed);
         proxy_log(&format!(
-            "[Menyoo DX12] Input hooks active (controller_support={}): iat=[{}] dynamic=[{}]",
+            "[Spofy] Input hooks active (controller_support={}): iat=[{}] dynamic=[{}]",
             if ctrl_on { "true" } else { "false (keyboard-only)" },
             format_hook_bits(iat_bits),
             format_hook_bits(dyn_bits),
         ));
         if reclaimed != 0 {
             proxy_log(&format!(
-                "[Menyoo DX12] Reclaimed main-exe input IAT hooks after third-party module load: main_exe_reclaimed=[{}]",
+                "[Spofy] Reclaimed main-exe input IAT hooks after third-party module load: main_exe_reclaimed=[{}]",
                 format_hook_bits(reclaimed),
             ));
         }
@@ -13093,7 +13093,7 @@ fn install_host_input_iat_hooks() {
 /// Called once on first `Present` to catch any `SDL3.dll`/`SDL2.dll` loaded lazily after DXGI init
 /// and reclaim any main-exe IAT slots overwritten by late-loading third-party overlays/mods.
 fn scan_late_input_modules_and_log() {
-    let ctrl_on = menyoo_dx12::config::controller_support_enabled();
+    let ctrl_on = spofy_trainer::config::controller_support_enabled();
     scan_known_input_modules_silent(ctrl_on, true);
     let reclaimed = reverify_main_exe_input_iat(ctrl_on);
     let iat_bits = HOOKED_TARGET_BITS.load(Ordering::Relaxed);
@@ -13102,7 +13102,7 @@ fn scan_late_input_modules_and_log() {
     let prev_dyn = LAST_LOGGED_DYN_BITS.swap(dyn_bits, Ordering::Relaxed);
     if iat_bits != prev_iat || dyn_bits != prev_dyn || reclaimed != 0 {
         proxy_log(&format!(
-            "[Menyoo DX12] Input hooks updated on Present: iat=[{}] dynamic=[{}] main_exe_reclaimed=[{}]",
+            "[Spofy] Input hooks updated on Present: iat=[{}] dynamic=[{}] main_exe_reclaimed=[{}]",
             format_hook_bits(iat_bits),
             format_hook_bits(dyn_bits),
             format_hook_bits(reclaimed),
@@ -13329,12 +13329,12 @@ mod tests {
     /// Serializes proxy hook tests that mutate global `ORIG_*` slots or `BRIDGE` atomics.
     static TEST_HOOK_LOCK: Mutex<()> = Mutex::new(());
 
-    /// Presses Menyoo's default ordered open/close combo (`RB -> RB + D-Pad Down`) and returns
+    /// Presses Spofy's default ordered open/close combo (`RB -> RB + D-Pad Down`) and returns
     /// the `feed_gamepad_buttons` result on the trigger frame (`#48`).
     fn test_press_open_combo() -> bool {
         const RB: u32 = 0x0800;
-        let _ = menyoo_dx12::feed_gamepad_buttons(RB, true);
-        menyoo_dx12::feed_gamepad_buttons(menyoo_dx12::config::PAD_OPEN_COMBO_DEFAULT, true)
+        let _ = spofy_trainer::feed_gamepad_buttons(RB, true);
+        spofy_trainer::feed_gamepad_buttons(spofy_trainer::config::PAD_OPEN_COMBO_DEFAULT, true)
     }
 
     #[test]
@@ -13563,8 +13563,8 @@ mod tests {
 
         let tmp = std::env::temp_dir().join("menyoo_proxy_unit_test_stuff");
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
 
         ORIG_GET_ASYNC_KEY_STATE.store(mock_get_async as *const () as usize, Ordering::Release);
         ORIG_GET_KEY_STATE.store(mock_get_async as *const () as usize, Ordering::Release);
@@ -13573,17 +13573,17 @@ mod tests {
         ORIG_XINPUT_1_4.store(mock_xinput as *const () as usize, Ordering::Release);
 
         // Open menu via controller toggle chord, then release.
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
-        let open_vk = menyoo_dx12::open_key_vk() as i32;
+        let open_vk = spofy_trainer::open_key_vk() as i32;
         // 0. Default-ON mode (`block_all_game_input_while_open = true`) blocks WASD, mouse & sticks
         //    for the game while STILL allowing menu nav + F7 + RB+Left toggle!
-        menyoo_dx12::set_block_all_game_input_while_open(true);
-        assert!(menyoo_dx12::blocks_game_all_analog_and_mouse());
+        spofy_trainer::set_block_all_game_input_while_open(true);
+        assert!(spofy_trainer::blocks_game_all_analog_and_mouse());
         for vk in [0x01, 0x02, 0x57, 0x41, 0x53, 0x44, 0x26, open_vk] {
             assert_eq!(unsafe { hook_get_async_key_state(vk) }, 0);
             assert_eq!(unsafe { hook_get_key_state(vk) }, 0);
@@ -13608,14 +13608,14 @@ mod tests {
         assert_eq!(xst_def.gamepad.s_thumb_ry, 0);
         // Menu still closes and re-opens cleanly via RB + D-Pad Left while block_all = true!
         assert!(!test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::is_open());
         assert!(test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(spofy_trainer::is_open());
 
         // 1. Optional OFF mode (`block_all_game_input_while_open = false`): block ONLY arrows + open_vk.
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        spofy_trainer::set_block_all_game_input_while_open(false);
         for vk in [0x25, 0x26, 0x27, 0x28, open_vk] {
             assert_eq!(unsafe { hook_get_async_key_state(vk) }, 0);
             assert_eq!(unsafe { hook_get_key_state(vk) }, 0);
@@ -13719,10 +13719,10 @@ mod tests {
         assert_eq!(xst.gamepad.s_thumb_ly, -23456);
 
         // 5. While text prompt is active, ENTIRE keyboard (0x08..=0xFE) + WM_CHAR are blocked across ALL hooks!
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(true, Ordering::Release);
-        assert!(menyoo_dx12::blocks_game_char());
+        assert!(spofy_trainer::blocks_game_char());
         for vk in [0x57, 0x41, 0x53, 0x44, 0x0D, 0x08, 0x20, 0x1B, 0x26] {
             assert_eq!(unsafe { hook_get_async_key_state(vk) }, 0);
             assert_eq!(unsafe { hook_get_key_state(vk) }, 0);
@@ -13744,15 +13744,15 @@ mod tests {
         };
         assert_eq!(pkt.keyboard.vkey, 0);
         assert_eq!(pkt.keyboard.message, 0);
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(false, Ordering::Release);
-        assert!(!menyoo_dx12::blocks_game_char());
+        assert!(!spofy_trainer::blocks_game_char());
 
         // Close menu cleanly, verify release clears latch and closed D-Pad passes EXCEPT default RB + D-Pad Down chord!
         assert!(!test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::is_open());
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0x0000, &mut xst) }, 0);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0x0001, &mut xst) }, 0);
         assert_eq!(xst.gamepad.w_buttons, 0x0001); // D-Pad Up untouched while closed!
@@ -13778,7 +13778,7 @@ mod tests {
         MOCK_SLOT0_BTN.store(0, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
 
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         ORIG_GET_ASYNC_KEY_STATE.store(0, Ordering::Release);
         ORIG_GET_KEY_STATE.store(0, Ordering::Release);
         ORIG_GET_KEYBOARD_STATE.store(0, Ordering::Release);
@@ -13820,20 +13820,20 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        spofy_trainer::set_block_all_game_input_while_open(false);
         ORIG_XINPUT_1_4.store(mock_xinput_atomic as *const () as usize, Ordering::Release);
 
-        const ALL_CAPTURED: u16 = menyoo_dx12::XINPUT_CAPTURE_BUTTONS_MASK; // 0xF33F
+        const ALL_CAPTURED: u16 = spofy_trainer::XINPUT_CAPTURE_BUTTONS_MASK; // 0xF33F
         const L3_R3: u16 = 0x00C0;
 
         // Ensure menu is open in normal navigation mode.
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
         let mut xst = XInputState {
             dw_packet_number: 0,
@@ -13853,13 +13853,13 @@ mod tests {
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
         assert_eq!(
             xst.gamepad.w_buttons,
-            (ALL_CAPTURED | L3_R3) & !menyoo_dx12::XINPUT_MENU_NAV_MASK
+            (ALL_CAPTURED | L3_R3) & !spofy_trainer::XINPUT_MENU_NAV_MASK
         );
         assert_eq!(xst.gamepad.b_left_trigger, 180);
         assert_eq!(xst.gamepad.s_thumb_lx, 9876);
 
         // 2. text_prompt active: mask ALL D-Pad + A/B/X/Y/LB/RB/Start/Back (0xF33F), keep L3/R3 + analog!
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(true, Ordering::Release);
         MOCK_PAD_BUTTONS.store(ALL_CAPTURED | L3_R3, Ordering::Relaxed);
@@ -13871,13 +13871,13 @@ mod tests {
         assert_eq!(xst.gamepad.s_thumb_ly, -5432);
         // Toggle chord must NOT close the menu behind an open text_prompt!
         assert!(test_press_open_combo());
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
         // 3. Exit text_prompt while holding X (0x4000): grace window suppresses 0xF33F, then per-button latch holds X!
         MOCK_PAD_BUTTONS.store(0x4000, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
         assert_eq!(xst.gamepad.w_buttons, 0);
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(false, Ordering::Release);
         // Immediately on exit (inside 50 ms grace): all 0xF33F remain suppressed.
@@ -13887,7 +13887,7 @@ mod tests {
         // Hold ONLY X (0x4000) across the end of the 50 ms grace window.
         MOCK_PAD_BUTTONS.store(0x4000, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         std::thread::sleep(Duration::from_millis(65));
         // X stays suppressed while still held, whereas freshly pressed Y (0x8000) passes!
         MOCK_PAD_BUTTONS.store(0x4000 | 0x8000 | 0x0001, Ordering::Relaxed);
@@ -13896,23 +13896,23 @@ mod tests {
         // Release X -> release latch clears immediately, returning to normal D-Pad+A+B open mode!
         MOCK_PAD_BUTTONS.store(0x0000, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::blocks_game_pad_capture());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::blocks_game_pad_capture());
         MOCK_PAD_BUTTONS.store(ALL_CAPTURED, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
-        assert_eq!(xst.gamepad.w_buttons, ALL_CAPTURED & !menyoo_dx12::XINPUT_MENU_NAV_MASK);
+        assert_eq!(xst.gamepad.w_buttons, ALL_CAPTURED & !spofy_trainer::XINPUT_MENU_NAV_MASK);
 
         // 4. awaiting_rebind active: mask ALL 0xF33F + suppress toggle chord + release latch on exit!
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .awaiting_rebind
             .store(true, Ordering::Release);
         MOCK_PAD_BUTTONS.store(ALL_CAPTURED | L3_R3, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
         assert_eq!(xst.gamepad.w_buttons, L3_R3);
         assert!(test_press_open_combo());
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .awaiting_rebind
             .store(false, Ordering::Release);
         MOCK_PAD_BUTTONS.store(ALL_CAPTURED, Ordering::Relaxed);
@@ -13920,17 +13920,17 @@ mod tests {
         assert_eq!(xst.gamepad.w_buttons, 0);
         MOCK_PAD_BUTTONS.store(0x0000, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         std::thread::sleep(Duration::from_millis(65));
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::blocks_game_pad_capture());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::blocks_game_pad_capture());
 
         // Close menu cleanly and restore static hook slots.
         assert!(!test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::is_open());
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::is_open());
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         ORIG_XINPUT_1_4.store(0, Ordering::Release);
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -13984,15 +13984,15 @@ mod tests {
 
         let tmp = std::env::temp_dir().join(format!("menyoo_proxy_hid_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        spofy_trainer::set_block_all_game_input_while_open(false);
         ORIG_HIDP_GET_USAGE_VALUE.store(mock_hid_val as *const () as usize, Ordering::Release);
         ORIG_HIDP_GET_USAGES.store(mock_hid_usages as *const () as usize, Ordering::Release);
 
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
 
         // Closed: Hat Switch (0x01/0x39) and Buttons (0x09) pass through untouched!
@@ -14016,8 +14016,8 @@ mod tests {
 
         // Open normal nav: Hat Switch (D-Pad) masked to 8 (neutral); Left Stick X (0x30) & Buttons (0x09) untouched!
         assert!(test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(spofy_trainer::is_open());
 
         assert_eq!(
             unsafe {
@@ -14034,9 +14034,9 @@ mod tests {
         );
         assert_eq!(val, 6, "stick axis must NOT be masked");
         // Non-PlayStation generic HID: non-modal button page stays intact (avoid mis-mapping).
-        let prev_pad_kind = menyoo_dx12::menu::BRIDGE
+        let prev_pad_kind = spofy_trainer::menu::BRIDGE
             .pad_kind
-            .swap(menyoo_dx12::PAD_KIND_XBOX, Ordering::Relaxed);
+            .swap(spofy_trainer::PAD_KIND_XBOX, Ordering::Relaxed);
         blen = 8;
         assert_eq!(
             unsafe {
@@ -14047,9 +14047,9 @@ mod tests {
         assert_eq!(blen, 2, "generic HID face buttons stay untouched in normal menu nav");
 
         // PlayStation DualSense/DS4 active: Cross (2) & Circle (3) are stripped while R1 (6) stays intact!
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .pad_kind
-            .store(menyoo_dx12::PAD_KIND_PLAYSTATION, Ordering::Relaxed);
+            .store(spofy_trainer::PAD_KIND_PLAYSTATION, Ordering::Relaxed);
         blen = 8;
         assert_eq!(
             unsafe {
@@ -14059,12 +14059,12 @@ mod tests {
         );
         assert_eq!(blen, 1, "DualSense Cross(2) must be stripped while open");
         assert_eq!(btns[0], 6, "DualSense R1(6) must remain untouched");
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .pad_kind
             .store(prev_pad_kind, Ordering::Relaxed);
 
         // Modal text_prompt active: Button Page (0x09) zeroed (`blen == 0`)!
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(true, Ordering::Release);
         blen = 8;
@@ -14075,14 +14075,14 @@ mod tests {
             HIDP_STATUS_SUCCESS
         );
         assert_eq!(blen, 0);
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(false, Ordering::Release);
 
         // Cleanup
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         ORIG_HIDP_GET_USAGE_VALUE.store(0, Ordering::Release);
         ORIG_HIDP_GET_USAGES.store(0, Ordering::Release);
         let _ = std::fs::remove_dir_all(&tmp);
@@ -14155,9 +14155,9 @@ mod tests {
         let _guard = TEST_HOOK_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = std::env::temp_dir().join(format!("menyoo_proxy_sdl_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        spofy_trainer::set_block_all_game_input_while_open(false);
 
         static MOCK_SDL_BTN_MASK: AtomicU32 = AtomicU32::new(0);
         static MOCK_SDL_KBD: Mutex<[u8; 512]> = Mutex::new([0u8; 512]);
@@ -14286,11 +14286,11 @@ mod tests {
         }
         SDL_SWALLOWED_PAD_BTNS.store(0, Ordering::Relaxed);
 
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(!menyoo_dx12::is_open());
+        assert!(!spofy_trainer::is_open());
 
         // 1. Closed zero-copy fast path for `SDL_GetKeyboardState`: returns SDL's exact raw ptr!
         {
@@ -14308,9 +14308,9 @@ mod tests {
         // 2. Open menu: `SDL_GetKeyboardState` returns shadow copy zeroing UP(82)/RETURN(40)/BACKSPACE(42)/F7(64),
         //    leaving W(26) intact AND never mutating SDL's internal buffer!
         assert!(test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(menyoo_dx12::is_open());
-        let open_sc = menyoo_dx12::open_key_sdl_scancode() as usize;
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(spofy_trainer::is_open());
+        let open_sc = spofy_trainer::open_key_sdl_scancode() as usize;
         {
             let mut kbd = MOCK_SDL_KBD.lock().unwrap();
             kbd.fill(0);
@@ -14409,8 +14409,8 @@ mod tests {
         // 6. Close menu while B(1) is held -> `SDL_GetGamepadButton(1)` stays latched until released!
         MOCK_SDL_BTN_MASK.store(1 << 1, Ordering::Relaxed);
         assert_eq!(unsafe { hook_sdl3_get_gamepad_button(std::ptr::null_mut(), 1) }, 0);
-        assert!(!menyoo_dx12::feed_gamepad_buttons(0x0008, true)); // B closes Main Menu
-        assert!(!menyoo_dx12::is_open());
+        assert!(!spofy_trainer::feed_gamepad_buttons(0x0008, true)); // B closes Main Menu
+        assert!(!spofy_trainer::is_open());
         assert_eq!(
             unsafe { hook_sdl3_get_gamepad_button(std::ptr::null_mut(), 1) },
             0,
@@ -14429,8 +14429,8 @@ mod tests {
         // Cleanup
         MOCK_SDL_BTN_MASK.store(0, Ordering::Relaxed);
         let _ = unsafe { hook_sdl3_get_gamepad_button(std::ptr::null_mut(), 1) };
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         ORIG_SDL3_GET_GAMEPAD_BUTTON.store(0, Ordering::Release);
         ORIG_SDL_GET_KEYBOARD_STATE.store(0, Ordering::Release);
         ORIG_SDL3_POLL_EVENT.store(0, Ordering::Release);
@@ -14444,16 +14444,16 @@ mod tests {
         let _guard = TEST_HOOK_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = std::env::temp_dir().join(format!("menyoo_proxy_gpa_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        spofy_trainer::set_block_all_game_input_while_open(false);
 
         // Open menu for filtering checks.
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
         // 1. `GetRawInputBuffer`: 2 batched 8-byte aligned keyboard packets (VK_UP blocked, VK_W preserved).
         unsafe extern "system" fn mock_get_raw_buf(
@@ -14576,8 +14576,8 @@ mod tests {
 
         // Cleanup
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         ORIG_GET_RAW_INPUT_BUFFER.store(0, Ordering::Release);
         ORIG_GET_PROC_ADDRESS.store(0, Ordering::Release);
         ORIG_SDL3_GET_GAMEPAD_BUTTON.store(0, Ordering::Release);
@@ -14595,22 +14595,22 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        if menyoo_dx12::is_open() {
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
 
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(true, Ordering::Release);
-        assert!(menyoo_dx12::blocks_game_char());
+        assert!(spofy_trainer::blocks_game_char());
 
         // Symbol VKs (`:` 0xBA, `[` 0xDB, `]` 0xDD, `.` 0xBE, `-` 0xBD, `/` 0xBF, `@` 0x32, `V` 0x56)
         // must all be suppressed from the host game while `text_prompt` is active!
         for vk in [0xBAu32, 0xDB, 0xDD, 0xBE, 0xBD, 0xBF, 0x32, 0x56, 0x10, 0x11] {
             assert!(
-                menyoo_dx12::blocks_game_vk(vk),
+                spofy_trainer::blocks_game_vk(vk),
                 "expected symbol/modifier VK {vk:#x} blocked from game during text_prompt"
             );
         }
@@ -14621,13 +14621,13 @@ mod tests {
         assert_eq!(unsafe { proxy_wndproc(fake_hwnd, 0x0103, '^' as usize, 0) }, 0);
         assert_eq!(unsafe { proxy_wndproc(fake_hwnd, 0x0109, '[' as usize, 0) }, 0);
 
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .store(false, Ordering::Release);
-        assert!(!menyoo_dx12::blocks_game_char());
+        assert!(!spofy_trainer::blocks_game_char());
         for vk in [0xBAu32, 0xDB, 0xDD, 0xBE, 0xBD, 0xBF, 0x32, 0x56] {
             assert!(
-                !menyoo_dx12::blocks_game_vk(vk),
+                !spofy_trainer::blocks_game_vk(vk),
                 "expected symbol VK {vk:#x} unblocked after closing text_prompt"
             );
         }
@@ -14670,17 +14670,17 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
 
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
-        menyoo_dx12::set_block_all_game_input_while_open(true);
-        assert!(menyoo_dx12::blocks_game_all_analog_and_mouse());
+        spofy_trainer::set_block_all_game_input_while_open(true);
+        assert!(spofy_trainer::blocks_game_all_analog_and_mouse());
 
         // 1. XInput: zeroes ALL buttons, triggers, AND both thumbsticks!
         unsafe extern "system" fn mock_xinput(_idx: u32, st: *mut XInputState) -> u32 {
@@ -14792,7 +14792,7 @@ mod tests {
         assert!(unsafe { should_swallow_sdl_event(ev_mouse.as_ptr().cast(), false, true) });
 
         // 6. Turn setting OFF: sticks, triggers, and mouse flow straight through again!
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        spofy_trainer::set_block_all_game_input_while_open(false);
         assert_eq!(unsafe { hook_sdl3_get_gamepad_axis(std::ptr::null_mut(), 0) }, 24500);
         assert_eq!(unsafe { hook_sdl_get_rel_mouse_state(&mut mx, &mut my) }, 1);
         assert_eq!((mx, my), (123, 456));
@@ -14800,9 +14800,9 @@ mod tests {
         assert!(!unsafe { should_swallow_sdl_event(ev_mouse.as_ptr().cast(), false, true) });
 
         // Cleanup
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         ORIG_XINPUT_1_4.store(0, Ordering::Release);
         ORIG_SDL3_GET_GAMEPAD_AXIS.store(0, Ordering::Release);
         ORIG_SDL_GET_REL_MOUSE_STATE.store(0, Ordering::Release);
@@ -14817,11 +14817,11 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        spofy_trainer::set_block_all_game_input_while_open(false);
         clear_all_swallowed_input_bitmaps();
-        menyoo_dx12::clear_host_sdl_gamepad();
+        spofy_trainer::clear_host_sdl_gamepad();
 
         // 1. Exact SDL3 `SDL_events.h` event IDs (`0x650` axis, `0x651` down, `0x652` up, `0x654` removed).
         assert_eq!(SDL3_EVENT_GAMEPAD_AXIS_MOTION, 0x650);
@@ -14829,11 +14829,11 @@ mod tests {
         assert_eq!(SDL3_EVENT_GAMEPAD_BUTTON_UP, 0x652);
         assert_eq!(SDL3_EVENT_GAMEPAD_REMOVED, 0x654);
 
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
         // `SDL_EVENT_GAMEPAD_ADDED (0x653)` with junk byte `11` (DPAD_UP) at +20 MUST NOT be
         // misread as a button press or swallowed!
@@ -14917,13 +14917,13 @@ mod tests {
 
         // Close menu -> `SDL_GetJoystickHat` returns live hat (`1` = UP) cleanly!
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::is_open());
         assert_eq!(unsafe { hook_sdl3_get_joystick_hat(std::ptr::null_mut(), 0) }, 1);
         assert_eq!(unsafe { hook_sdl2_get_joystick_hat(std::ptr::null_mut(), 0) }, 1);
 
         // Cleanup
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         ORIG_SDL3_GET_JOYSTICK_HAT.store(0, Ordering::Release);
         ORIG_SDL2_GET_JOYSTICK_HAT.store(0, Ordering::Release);
         clear_all_swallowed_input_bitmaps();
@@ -14938,8 +14938,8 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
         clear_all_swallowed_input_bitmaps();
 
         static MOCK_ORIG_CALLS: AtomicU32 = AtomicU32::new(0);
@@ -14962,12 +14962,12 @@ mod tests {
         FAST_WNDPROC_FN.store(mock_orig_wndproc as *const () as usize, Ordering::Relaxed);
         FAST_WNDPROC_HWND.store(fake_hwnd as usize, Ordering::Release);
 
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        menyoo_dx12::set_block_all_game_input_while_open(true);
-        assert!(menyoo_dx12::blocks_game_all_analog_and_mouse());
+        spofy_trainer::set_block_all_game_input_while_open(true);
+        assert!(spofy_trainer::blocks_game_all_analog_and_mouse());
 
         // 1. Pre-open held `W` (0x57) & `LMB` (0x0201) were NOT swallowed on DOWN -> their `UP`
         //    messages MUST pass straight through to the game (`777`) so nothing gets stuck!
@@ -15079,9 +15079,9 @@ mod tests {
         assert_eq!(IID_STREAMLINE_BASE.data4, [0xad, 0x9f, 0x1b, 0x37, 0x37, 0x92, 0x84, 0xff]);
 
         // Cleanup
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         clear_all_swallowed_input_bitmaps();
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -15094,7 +15094,7 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
         clear_all_swallowed_input_bitmaps();
         for h in &SDL_PAD_HANDLES {
             h.store(0, Ordering::Relaxed);
@@ -15125,11 +15125,11 @@ mod tests {
         assert_eq!(SDL_SWALLOWED_JOY_BTNS.load(Ordering::Relaxed), 0);
 
         // 3. Closed menu `WM_MOUSEWHEEL` forwards straight to game (does NOT swallow!).
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(!menyoo_dx12::is_open());
+        assert!(!spofy_trainer::is_open());
         static WHEEL_FWD: AtomicU32 = AtomicU32::new(0);
         unsafe extern "system" fn mock_wheel_proc(
             _hwnd: HWND,
@@ -15169,8 +15169,8 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
         clear_all_swallowed_input_bitmaps();
         reset_direct_hid_tracking_tables();
 
@@ -15259,12 +15259,12 @@ mod tests {
         assert_eq!(lookup_sony_hid_handle(h_disk as usize), SonyHidKind::None);
         assert_eq!(SONY_HID_HANDLE_COUNT.load(Ordering::Acquire), 3);
 
-        // Open Menyoo for navigation suppression tests.
-        if !menyoo_dx12::is_open() {
+        // Open Spofy for navigation suppression tests.
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
         // 2. Wired USB DualSense `0x01` (64B) sync `ReadFile` with D-Pad Up (`b0 = 0x00`) + Cross + Square:
         //    - `Block ALL = OFF`: D-Pad Up neutralized (`0x08`), Cross cleared, Square kept (`0x18`), sticks kept!
@@ -15299,7 +15299,7 @@ mod tests {
         ORIG_READ_FILE.store(mock_read_file_sync as *const () as usize, Ordering::Release);
 
         // 2a. `Block ALL = OFF`: D-Pad Up -> `0x08` neutral (phone NEVER opens!), Square preserved, sticks preserved!
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        spofy_trainer::set_block_all_game_input_while_open(false);
         let mut usb_buf = [0u8; 64];
         let mut got = 0u32;
         assert_eq!(
@@ -15312,7 +15312,7 @@ mod tests {
         assert_eq!(usb_buf[1], 240, "sticks preserved when Block ALL is OFF");
 
         // 2b. `Block ALL = ON`: full neutralization of sticks, triggers, hat, b1, b2!
-        menyoo_dx12::set_block_all_game_input_while_open(true);
+        spofy_trainer::set_block_all_game_input_while_open(true);
         assert_eq!(
             unsafe { hook_read_file(h_usb, usb_buf.as_mut_ptr().cast(), 64, &mut got, std::ptr::null_mut()) },
             1
@@ -15492,9 +15492,9 @@ mod tests {
         assert_eq!(SONY_HID_HANDLE_COUNT.load(Ordering::Acquire), 0);
 
         // Cleanup
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         ORIG_CREATE_FILE_W.store(0, Ordering::Release);
         ORIG_HIDD_GET_ATTRIBUTES.store(0, Ordering::Release);
         ORIG_READ_FILE.store(0, Ordering::Release);
@@ -15514,13 +15514,13 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
-        if menyoo_dx12::is_open() {
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(!menyoo_dx12::is_open());
-        menyoo_dx12::set_telekinesis_wheel_capture(false);
+        assert!(!spofy_trainer::is_open());
+        spofy_trainer::set_telekinesis_wheel_capture(false);
 
         static TK_WHEEL_FWD: AtomicU32 = AtomicU32::new(0);
         unsafe extern "system" fn mock_tk_wndproc(
@@ -15545,7 +15545,7 @@ mod tests {
         // 1. Capture OFF: closed-menu `WM_MOUSEWHEEL` + RawInput `RI_MOUSE_WHEEL` pass straight through!
         assert_eq!(unsafe { proxy_wndproc(fake_hwnd, WM_MOUSEWHEEL, (120u16 as usize) << 16, 0) }, 99);
         assert_eq!(TK_WHEEL_FWD.load(Ordering::Relaxed), 1);
-        assert_eq!(menyoo_dx12::take_telekinesis_wheel_delta(), 0);
+        assert_eq!(spofy_trainer::take_telekinesis_wheel_delta(), 0);
 
         let mut mp = RawInputMousePacket {
             header: RawInputHeader {
@@ -15576,13 +15576,13 @@ mod tests {
         //    - `WM_MOUSEWHEEL` swallowed (`0`) & accumulated into `take_telekinesis_wheel_delta()`!
         //    - `RawInput` strips ONLY `RI_MOUSE_WHEEL` while keeping aim (`l_last_x/y`) & LMB click 100% live!
         //    - `SDL_EVENT_MOUSE_WHEEL` swallowed cleanly!
-        menyoo_dx12::set_telekinesis_wheel_capture(true);
+        spofy_trainer::set_telekinesis_wheel_capture(true);
         assert_eq!(unsafe { proxy_wndproc(fake_hwnd, WM_MOUSEWHEEL, (120u16 as usize) << 16, 0) }, 0);
         let neg_wp = ((-120i16 as u16) as usize) << 16;
         assert_eq!(unsafe { proxy_wndproc(fake_hwnd, WM_MOUSEWHEEL, neg_wp, 0) }, 0);
         assert_eq!(unsafe { proxy_wndproc(fake_hwnd, WM_MOUSEWHEEL, (240u16 as usize) << 16, 0) }, 0);
         assert_eq!(TK_WHEEL_FWD.load(Ordering::Relaxed), 1, "Telekinesis wheel must not leak to game WndProc");
-        assert_eq!(menyoo_dx12::take_telekinesis_wheel_delta(), 240);
+        assert_eq!(spofy_trainer::take_telekinesis_wheel_delta(), 240);
 
         unsafe {
             filter_raw_input_packet(
@@ -15598,7 +15598,7 @@ mod tests {
         assert!(unsafe { should_swallow_sdl_event(ev_w.as_ptr().cast(), false, true) });
 
         // 3. Capture OFF again: normal game scroll resumes immediately!
-        menyoo_dx12::set_telekinesis_wheel_capture(false);
+        spofy_trainer::set_telekinesis_wheel_capture(false);
         assert_eq!(unsafe { proxy_wndproc(fake_hwnd, WM_MOUSEWHEEL, (120u16 as usize) << 16, 0) }, 99);
         assert_eq!(TK_WHEEL_FWD.load(Ordering::Relaxed), 2);
         assert!(!unsafe { should_swallow_sdl_event(ev_w.as_ptr().cast(), false, true) });
@@ -15727,7 +15727,7 @@ mod tests {
         );
         assert_eq!(
             std::str::from_utf8(&buf[..n1]).unwrap(),
-            "[Menyoo Crash] exc=0xC0000005 rip=0x7FF800123456 (target+0x123456) addr=0x28\n"
+            "[Spofy Crash] exc=0xC0000005 rip=0x7FF800123456 (target+0x123456) addr=0x28\n"
         );
 
         // 2. Fault inside proxy dxgi.dll image
@@ -15744,7 +15744,7 @@ mod tests {
         );
         assert_eq!(
             std::str::from_utf8(&buf[..n2]).unwrap(),
-            "[Menyoo Crash] exc=0xC0000005 rip=0x7FF91004ABCD (proxy+0x4ABCD) addr=0xDEADBEEF\n"
+            "[Spofy Crash] exc=0xC0000005 rip=0x7FF91004ABCD (proxy+0x4ABCD) addr=0xDEADBEEF\n"
         );
 
         // 3. Fault inside external module with resolved basename
@@ -15761,7 +15761,7 @@ mod tests {
         );
         assert_eq!(
             std::str::from_utf8(&buf[..n3]).unwrap(),
-            "[Menyoo Crash] exc=0xC000001D rip=0x7FFA20001234 (ext:d3d12core.dll+0x1234) addr=0x0\n"
+            "[Spofy Crash] exc=0xC000001D rip=0x7FFA20001234 (ext:d3d12core.dll+0x1234) addr=0x0\n"
         );
 
         // 4. Fault outside known modules + tiny buffer truncation safety
@@ -15778,7 +15778,7 @@ mod tests {
         );
         assert_eq!(
             std::str::from_utf8(&buf[..n4]).unwrap(),
-            "[Menyoo Crash] exc=0xC0000005 rip=0x12345678 (ext) addr=0x10\n"
+            "[Spofy Crash] exc=0xC0000005 rip=0x12345678 (ext) addr=0x10\n"
         );
         let mut tiny = [0u8; 16];
         let nt = format_crash_breadcrumb_line(&mut tiny, 0xC000_0005, 0x1, 0x2, 0, 0, 0, 0, None);
@@ -15801,7 +15801,7 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
         clear_all_swallowed_input_bitmaps();
 
         // 1. Real DualSense Windows Bluetooth extended Report `0x31` (78 B) carries
@@ -15913,7 +15913,7 @@ mod tests {
         // 5. `F7` (`open_vk`) ALWAYS blocked on `UP` / `BREAK` across WndProc, RawInput, SDL,
         //    AND `PeekMessageW` (`PM_REMOVE` neutralizes to `WM_NULL`, while `PM_NOREMOVE` and
         //    unrelated keys like `'W'` pass through 100% untouched!).
-        let open_vk = menyoo_dx12::open_key_vk();
+        let open_vk = spofy_trainer::open_key_vk();
         assert_eq!(open_vk, 0x76);
 
         // RawInput `RI_KEY_BREAK` for `F7` without prior `DOWN` -> STILL neutralized!
@@ -16003,21 +16003,21 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let _cleanup = TempDirGuard(root.clone());
 
-        // 1. Standard drop-in `bin\dxgi.dll` with existing `bin\menyooStuff`.
+        // 1. Standard drop-in `bin\dxgi.dll` with existing `bin\Spofy`.
         let case1 = root.join("case_bin");
         let bin1 = case1.join("bin");
-        let bin1_stuff = bin1.join("menyooStuff");
+        let bin1_stuff = bin1.join("Spofy");
         std::fs::create_dir_all(&bin1_stuff).unwrap();
         assert_eq!(
             resolve_proxy_stuff_dir_candidates(Some(&bin1), Some(&bin1)),
             bin1_stuff
         );
 
-        // 2. `mods\MenyooDX12.dll` (and uppercase `MODS\`) with parent `<root>\menyooStuff`.
+        // 2. `mods\Spofy.dll` (and uppercase `MODS\`) with parent `<root>\Spofy`.
         let case2 = root.join("case_mods_parent");
         let mods2 = case2.join("mods");
         let bin2 = case2.join("bin");
-        let parent2_stuff = case2.join("menyooStuff");
+        let parent2_stuff = case2.join("Spofy");
         std::fs::create_dir_all(&mods2).unwrap();
         std::fs::create_dir_all(&bin2).unwrap();
         std::fs::create_dir_all(&parent2_stuff).unwrap();
@@ -16028,7 +16028,7 @@ mod tests {
 
         let case2_upper = root.join("case_mods_upper");
         let mods2_upper = case2_upper.join("MODS");
-        let parent2_upper_stuff = case2_upper.join("menyooStuff");
+        let parent2_upper_stuff = case2_upper.join("Spofy");
         std::fs::create_dir_all(&mods2_upper).unwrap();
         std::fs::create_dir_all(&parent2_upper_stuff).unwrap();
         assert_eq!(
@@ -16036,19 +16036,19 @@ mod tests {
             parent2_upper_stuff
         );
 
-        // 3. When BOTH `mods\menyooStuff` and `<root>\menyooStuff` exist, prefer `<dll_dir>\menyooStuff`.
-        let mods2_stuff = mods2.join("menyooStuff");
+        // 3. When BOTH `mods\Spofy` and `<root>\Spofy` exist, prefer `<dll_dir>\Spofy`.
+        let mods2_stuff = mods2.join("Spofy");
         std::fs::create_dir_all(&mods2_stuff).unwrap();
         assert_eq!(
             resolve_proxy_stuff_dir_candidates(Some(&mods2), Some(&bin2)),
             mods2_stuff
         );
 
-        // 4. `mods\MenyooDX12.dll` without local/parent `menyooStuff`, falling back to `<exe_dir>\menyooStuff`.
+        // 4. `mods\Spofy.dll` without local/parent `Spofy`, falling back to `<exe_dir>\Spofy`.
         let case4 = root.join("case_exe_stuff");
         let mods4 = case4.join("mods");
         let bin4 = case4.join("bin");
-        let exe4_stuff = bin4.join("menyooStuff");
+        let exe4_stuff = bin4.join("Spofy");
         std::fs::create_dir_all(&mods4).unwrap();
         std::fs::create_dir_all(&exe4_stuff).unwrap();
         assert_eq!(
@@ -16056,22 +16056,22 @@ mod tests {
             exe4_stuff
         );
 
-        // 5. Injector DLL in arbitrary folder (`tools\`), finding `<exe_dir>\..\menyooStuff`.
+        // 5. Injector DLL in arbitrary folder (`tools\`), finding `<exe_dir>\..\Spofy`.
         let case5 = root.join("case_injector_exe_parent");
         let tools5 = case5.join("tools");
         let app5_bin = case5.join("app").join("bin");
-        let app5_stuff = case5.join("app").join("menyooStuff");
+        let app5_stuff = case5.join("app").join("Spofy");
         std::fs::create_dir_all(&tools5).unwrap();
         std::fs::create_dir_all(&app5_bin).unwrap();
         std::fs::create_dir_all(&app5_stuff).unwrap();
-        // A plain file named `menyooStuff` next to the DLL must NOT shadow the real directory.
-        std::fs::write(tools5.join("menyooStuff"), b"not-a-dir").unwrap();
+        // A plain file named `Spofy` next to the DLL must NOT shadow the real directory.
+        std::fs::write(tools5.join("Spofy"), b"not-a-dir").unwrap();
         assert_eq!(
             resolve_proxy_stuff_dir_candidates(Some(&tools5), Some(&app5_bin)),
             app5_stuff
         );
 
-        // 6. Fresh install fallback: no `menyooStuff` exists anywhere -> `<dll_dir>\menyooStuff`.
+        // 6. Fresh install fallback: no `Spofy` exists anywhere -> `<dll_dir>\Spofy`.
         let case6 = root.join("case_fallback");
         let dll6 = case6.join("mods");
         let exe6 = case6.join("bin");
@@ -16079,11 +16079,11 @@ mod tests {
         std::fs::create_dir_all(&exe6).unwrap();
         assert_eq!(
             resolve_proxy_stuff_dir_candidates(Some(&dll6), Some(&exe6)),
-            dll6.join("menyooStuff")
+            dll6.join("Spofy")
         );
         assert_eq!(
             resolve_proxy_stuff_dir_candidates(None, Some(&exe6)),
-            exe6.join("menyooStuff")
+            exe6.join("Spofy")
         );
     }
 
@@ -16105,18 +16105,18 @@ mod tests {
             ProxyLoadRole::PrimaryDxgi
         );
         assert_eq!(
-            classify_proxy_load_role(0, SYS_DXGI_BASE, Some("MenyooDX12.dll"), false),
+            classify_proxy_load_role(0, SYS_DXGI_BASE, Some("Spofy.dll"), false),
             ProxyLoadRole::PrimaryDxgi
         );
 
-        // 2. `mods\MenyooDX12.dll` (both before and after `System32\dxgi.dll` loads) and injected
+        // 2. `mods\Spofy.dll` (both before and after `System32\dxgi.dll` loads) and injected
         //    copies loaded alongside an existing `dxgi.dll` activate `NonPrimaryDxgi` mode.
         assert_eq!(
-            classify_proxy_load_role(SELF_BASE, 0, Some("MenyooDX12.dll"), false),
+            classify_proxy_load_role(SELF_BASE, 0, Some("Spofy.dll"), false),
             ProxyLoadRole::NonPrimaryDxgi
         );
         assert_eq!(
-            classify_proxy_load_role(SELF_BASE, SYS_DXGI_BASE, Some("MenyooDX12.dll"), false),
+            classify_proxy_load_role(SELF_BASE, SYS_DXGI_BASE, Some("Spofy.dll"), false),
             ProxyLoadRole::NonPrimaryDxgi
         );
         assert_eq!(
@@ -16124,9 +16124,9 @@ mod tests {
             ProxyLoadRole::NonPrimaryDxgi
         );
 
-        // 3. Another copy of Menyoo already acting as primary `dxgi.dll` -> `DuplicateProxy`.
+        // 3. Another copy of Spofy already acting as primary `dxgi.dll` -> `DuplicateProxy`.
         assert_eq!(
-            classify_proxy_load_role(SELF_BASE, SYS_DXGI_BASE, Some("MenyooDX12.dll"), true),
+            classify_proxy_load_role(SELF_BASE, SYS_DXGI_BASE, Some("Spofy.dll"), true),
             ProxyLoadRole::DuplicateProxy
         );
 
@@ -16350,7 +16350,7 @@ mod tests {
         assert_eq!(match_late_queue_index_by_device(&captured, 0x3000), None);
         assert_eq!(match_late_queue_index_by_device(&captured, 0), None);
 
-        // 5. Closed-menu map-exit input audit: when Menyoo is closed (`!is_open()`), Escape/M/P/B
+        // 5. Closed-menu map-exit input audit: when Spofy is closed (`!is_open()`), Escape/M/P/B
         //    and gamepad B/Circle + Start are never blocked or swallowed by proxy hooks.
         let _guard = TEST_HOOK_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -16360,24 +16360,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let _cleanup = TempDirGuard(tmp.clone());
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp)));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp)));
         clear_all_swallowed_input_bitmaps();
-        assert!(!menyoo_dx12::is_open());
+        assert!(!spofy_trainer::is_open());
         for vk in [0x1Bu32, 0x4D, 0x50, 0x42] {
             // VK_ESCAPE, 'M', 'P', 'B'
-            assert!(!menyoo_dx12::blocks_game_vk(vk), "closed menu must never block vk 0x{vk:02X}");
+            assert!(!spofy_trainer::blocks_game_vk(vk), "closed menu must never block vk 0x{vk:02X}");
         }
         for sc in [41u32, 16, 19, 5] {
             // SDL Escape, M, P, B
             assert!(
-                !menyoo_dx12::blocks_game_sdl_scancode(sc),
+                !spofy_trainer::blocks_game_sdl_scancode(sc),
                 "closed menu must never block SDL scancode {sc}"
             );
         }
         // XInput B (0x2000) & Start (0x0010) and SDL B/Circle (1) & Start (6) untouched when closed.
-        assert_eq!(menyoo_dx12::xinput_suppressed_buttons_mask_for(0, 0x2010), 0);
-        assert!(!menyoo_dx12::blocks_game_sdl_gamepad_button(1));
-        assert!(!menyoo_dx12::blocks_game_sdl_gamepad_button(6));
+        assert_eq!(spofy_trainer::xinput_suppressed_buttons_mask_for(0, 0x2010), 0);
+        assert!(!spofy_trainer::blocks_game_sdl_gamepad_button(1));
+        assert!(!spofy_trainer::blocks_game_sdl_gamepad_button(6));
     }
 
     #[test]
@@ -16390,18 +16390,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let _cleanup = TempDirGuard(tmp.clone());
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp)));
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        if menyoo_dx12::is_open() {
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp)));
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        let prev_on = menyoo_dx12::config::pad_open_combo_enabled();
-        let prev_mask = menyoo_dx12::config::pad_open_combo_mask();
-        let prev_trig = menyoo_dx12::config::pad_open_combo_trigger();
-        menyoo_dx12::config::set_pad_open_combo_config_ordered(
+        let prev_on = spofy_trainer::config::pad_open_combo_enabled();
+        let prev_mask = spofy_trainer::config::pad_open_combo_mask();
+        let prev_trig = spofy_trainer::config::pad_open_combo_trigger();
+        spofy_trainer::config::set_pad_open_combo_config_ordered(
             true,
-            menyoo_dx12::config::PAD_OPEN_COMBO_DEFAULT,
+            spofy_trainer::config::PAD_OPEN_COMBO_DEFAULT,
             0,
         );
 
@@ -16474,7 +16474,7 @@ mod tests {
         MOCK_XB_BUTTONS.store(0, Ordering::Relaxed);
         let _ = unsafe { hook_xinput_get_state_1_4(0, &mut st) };
         ORIG_XINPUT_1_4.store(prev_orig, Ordering::Release);
-        menyoo_dx12::config::set_pad_open_combo_config_ordered(prev_on, prev_mask, prev_trig);
+        spofy_trainer::config::set_pad_open_combo_config_ordered(prev_on, prev_mask, prev_trig);
     }
 
     #[test]
@@ -16485,7 +16485,7 @@ mod tests {
             .join("target")
             .join(format!("menyoo_proxy_v339_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
         reset_direct_hid_tracking_tables();
 
         // 1. DualSense BT short Report `0x01` zero-padded to 64B WITH resting L2 trigger noise
@@ -16647,15 +16647,15 @@ mod tests {
             .join("target")
             .join(format!("menyoo_v343_proxy_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        let prev_pass = menyoo_dx12::config::controller_passthrough_while_open();
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        let prev_pass = spofy_trainer::config::controller_passthrough_while_open();
         let prev_early_ready = EARLY_CTRL_CFG_READY.load(Ordering::Acquire);
         let prev_early_sup = EARLY_CTRL_SUPPORT.load(Ordering::Acquire);
 
-        // 1. P0 `#60`: Early `menyooConfig.ini` parser (BOM, sections, inline comments, defaults).
+        // 1. P0 `#60`: Early `spofyConfig.ini` parser (BOM, sections, inline comments, defaults).
         assert_eq!(
             parse_controller_support_from_ini("\u{feff}[controls]\ncontroller_support = false ; kb only\n"),
             Some(false)
@@ -16674,7 +16674,7 @@ mod tests {
             "unrelated section must not toggle controller_support"
         );
         assert_eq!(parse_controller_support_from_ini("[controls]\ncontroller_glyphs = 2\n"), None);
-        let ini_path = tmp.join("menyooConfig.ini");
+        let ini_path = tmp.join("spofyConfig.ini");
         std::fs::write(&ini_path, "[controls]\ncontroller_support = false\n").unwrap();
         assert!(!read_controller_support_from_dir(&tmp));
         std::fs::write(&ini_path, "[controls]\ncontroller_support = true\n").unwrap();
@@ -16767,7 +16767,7 @@ mod tests {
         let prev_sdl_kbd = ORIG_SDL_GET_KEYBOARD_STATE.swap(0, Ordering::AcqRel);
         let prev_cfw = ORIG_CREATE_FILE_W.swap(0, Ordering::AcqRel);
         let prev_ch = ORIG_CLOSE_HANDLE.swap(0, Ordering::AcqRel);
-        menyoo_dx12::config::set_controller_support_enabled(false);
+        spofy_trainer::config::set_controller_support_enabled(false);
         EARLY_CTRL_CFG_READY.store(true, Ordering::Release);
         EARLY_CTRL_SUPPORT.store(false, Ordering::Release);
         let fake_sdl = 0x4444_0000usize as *mut c_void;
@@ -16825,7 +16825,7 @@ mod tests {
             }
             r
         }
-        menyoo_dx12::config::set_controller_support_enabled(true);
+        spofy_trainer::config::set_controller_support_enabled(true);
         reset_host_xinput_backoff();
         MOCK_XI_CALLS.store(0, Ordering::Relaxed);
         MOCK_XI_RET.store(1167, Ordering::Relaxed);
@@ -16870,13 +16870,13 @@ mod tests {
         // 5. Controller Passthrough While Open (`controller_passthrough_while_open = true`):
         //    Triggers & sticks pass through across XInput, DualSense RawHID, HidP, & SDL while
         //    D-Pad/A/B stay suppressed and mouse/keyboard stay blocked!
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
-        menyoo_dx12::set_block_all_game_input_while_open(true);
-        menyoo_dx12::config::set_controller_passthrough_while_open(true);
+        assert!(spofy_trainer::is_open());
+        spofy_trainer::set_block_all_game_input_while_open(true);
+        spofy_trainer::config::set_controller_passthrough_while_open(true);
 
         // 5a. XInput passthrough
         assert_eq!(unsafe { hook_xinput_get_state_1_4(2, &mut xst) }, 0);
@@ -17007,18 +17007,18 @@ mod tests {
         assert_eq!(lookup_sony_hid_handle(h_sony), SonyHidKind::None);
 
         // Close menu & restore global state cleanly.
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
         ORIG_XINPUT_1_4.store(prev_xi, Ordering::Release);
         reset_host_xinput_backoff();
         reset_direct_hid_tracking_tables();
         EARLY_CTRL_CFG_READY.store(prev_early_ready, Ordering::Release);
         EARLY_CTRL_SUPPORT.store(prev_early_sup, Ordering::Release);
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
-        menyoo_dx12::config::set_controller_passthrough_while_open(prev_pass);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::config::set_controller_passthrough_while_open(prev_pass);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -17030,20 +17030,20 @@ mod tests {
             .join("target")
             .join(format!("menyoo_v344_proxy_order_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
-        let prev_on = menyoo_dx12::config::pad_open_combo_enabled();
-        let prev_mask = menyoo_dx12::config::pad_open_combo_mask();
-        let prev_trig = menyoo_dx12::config::pad_open_combo_trigger();
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
+        let prev_on = spofy_trainer::config::pad_open_combo_enabled();
+        let prev_mask = spofy_trainer::config::pad_open_combo_mask();
+        let prev_trig = spofy_trainer::config::pad_open_combo_trigger();
 
-        menyoo_dx12::config::set_controller_support_enabled(true);
-        if menyoo_dx12::is_open() {
+        spofy_trainer::config::set_controller_support_enabled(true);
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(!menyoo_dx12::is_open());
-        menyoo_dx12::clear_host_sdl_gamepad();
+        assert!(!spofy_trainer::is_open());
+        spofy_trainer::clear_host_sdl_gamepad();
         clear_all_swallowed_input_bitmaps();
 
         const DOWN: u32 = 0x0080;
@@ -17053,7 +17053,7 @@ mod tests {
 
         // 1. SDL3 `hook_sdl3_get_gamepad_button` & `should_swallow_sdl_event`:
         //    reversed `D-Pad Down (12) -> RB (10)` MUST NOT swallow `D-Pad Down` even with live XInput!
-        menyoo_dx12::config::set_pad_open_combo_config_ordered(true, RB_DOWN, 0);
+        spofy_trainer::config::set_pad_open_combo_config_ordered(true, RB_DOWN, 0);
         static MOCK_SDL_MASK: AtomicU32 = AtomicU32::new(0);
         unsafe extern "C" fn mock_sdl_btn(_gp: *mut c_void, btn: i32) -> u8 {
             if (0..32).contains(&btn) && (MOCK_SDL_MASK.load(Ordering::Relaxed) & (1u32 << btn)) != 0
@@ -17070,10 +17070,10 @@ mod tests {
         let gp = 0x7777_0001usize as *mut c_void;
 
         // Reversed: Down (12) first, then RB (10) -> must pass Down through unmasked (`1`)!
-        menyoo_dx12::note_host_xinput_gamepad_slot(0, 0x0002, 0, 0, 0, 0);
+        spofy_trainer::note_host_xinput_gamepad_slot(0, 0x0002, 0, 0, 0, 0);
         MOCK_SDL_MASK.store(1 << 12, Ordering::Relaxed);
         assert_eq!(unsafe { hook_sdl3_get_gamepad_button(gp, 12) }, 1);
-        menyoo_dx12::note_host_xinput_gamepad_slot(0, 0x0202, 0, 0, 0, 0);
+        spofy_trainer::note_host_xinput_gamepad_slot(0, 0x0202, 0, 0, 0, 0);
         MOCK_SDL_MASK.store((1 << 10) | (1 << 12), Ordering::Relaxed);
         assert_eq!(unsafe { hook_sdl3_get_gamepad_button(gp, 10) }, 1);
         assert_eq!(
@@ -17093,12 +17093,12 @@ mod tests {
         MOCK_SDL_MASK.store(0, Ordering::Relaxed);
         let _ = unsafe { hook_sdl3_get_gamepad_button(gp, 10) };
         let _ = unsafe { hook_sdl3_get_gamepad_button(gp, 12) };
-        menyoo_dx12::note_host_xinput_gamepad_slot(0, 0, 0, 0, 0, 0);
+        spofy_trainer::note_host_xinput_gamepad_slot(0, 0, 0, 0, 0, 0);
 
-        menyoo_dx12::note_host_xinput_gamepad_slot(0, 0x0200, 0, 0, 0, 0);
+        spofy_trainer::note_host_xinput_gamepad_slot(0, 0x0200, 0, 0, 0, 0);
         MOCK_SDL_MASK.store(1 << 10, Ordering::Relaxed);
         assert_eq!(unsafe { hook_sdl3_get_gamepad_button(gp, 10) }, 1);
-        menyoo_dx12::note_host_xinput_gamepad_slot(0, 0x0202, 0, 0, 0, 0);
+        spofy_trainer::note_host_xinput_gamepad_slot(0, 0x0202, 0, 0, 0, 0);
         MOCK_SDL_MASK.store((1 << 10) | (1 << 12), Ordering::Relaxed);
         assert_eq!(
             unsafe { hook_sdl3_get_gamepad_button(gp, 12) },
@@ -17108,7 +17108,7 @@ mod tests {
         MOCK_SDL_MASK.store(0, Ordering::Relaxed);
         let _ = unsafe { hook_sdl3_get_gamepad_button(gp, 10) };
         let _ = unsafe { hook_sdl3_get_gamepad_button(gp, 12) };
-        menyoo_dx12::note_host_xinput_gamepad_slot(0, 0, 0, 0, 0, 0);
+        spofy_trainer::note_host_xinput_gamepad_slot(0, 0, 0, 0, 0, 0);
         ORIG_SDL3_GET_GAMEPAD_BUTTON.store(prev_sdl_btn, Ordering::Release);
 
         // 2. Host XInput: simultaneous `0 -> RB + Down` MUST NOT strip `Down`, whereas symmetric
@@ -17158,7 +17158,7 @@ mod tests {
         MOCK_XI_BTNS.store(0, Ordering::Relaxed);
         let _ = unsafe { hook_xinput_get_state_1_4(0, &mut xst) };
 
-        menyoo_dx12::config::set_pad_open_combo_config_ordered(true, LB_RB, 0);
+        spofy_trainer::config::set_pad_open_combo_config_ordered(true, LB_RB, 0);
         MOCK_XI_BTNS.store(0x0300, Ordering::Relaxed); // Simultaneous symmetric LB + RB
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
         assert_eq!(
@@ -17171,7 +17171,7 @@ mod tests {
 
         // 3. Sony DualSense RawHID custom order (`D-Pad Down` first, `R1` trigger):
         //    reversed `R1 -> R1+Down` touches nothing; ordered `Down -> Down+R1` strips ONLY `R1`!
-        menyoo_dx12::config::set_pad_open_combo_config_ordered(true, RB_DOWN, RB);
+        spofy_trainer::config::set_pad_open_combo_config_ordered(true, RB_DOWN, RB);
         let mut rep = [0u8; 64];
         rep[0] = 0x01;
         rep[1] = 128;
@@ -17205,15 +17205,15 @@ mod tests {
         rep[8] = 0x08;
         rep[9] = 0x00;
         filter_sony_hid_report_in_place(SonyHidKind::DualSense, &mut rep);
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        if menyoo_dx12::is_open() {
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        menyoo_dx12::clear_host_sdl_gamepad();
+        spofy_trainer::clear_host_sdl_gamepad();
         clear_all_swallowed_input_bitmaps();
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
-        menyoo_dx12::config::set_pad_open_combo_config_ordered(prev_on, prev_mask, prev_trig);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::config::set_pad_open_combo_config_ordered(prev_on, prev_mask, prev_trig);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -17226,18 +17226,18 @@ mod tests {
             .join(format!("test_v345_ctrl_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).expect("create target test dir");
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        let prev_pass = menyoo_dx12::config::controller_passthrough_while_open();
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        let prev_pass = spofy_trainer::config::controller_passthrough_while_open();
         let prev_early_ready = EARLY_CTRL_CFG_READY.load(Ordering::Acquire);
         let prev_early_sup = EARLY_CTRL_SUPPORT.load(Ordering::Acquire);
         let prev_early_scan = EARLY_CTRL_SCAN_STARTED.load(Ordering::Acquire);
 
-        menyoo_dx12::config::set_controller_support_enabled(true);
-        menyoo_dx12::set_block_all_game_input_while_open(true);
-        menyoo_dx12::config::set_controller_passthrough_while_open(false);
+        spofy_trainer::config::set_controller_support_enabled(true);
+        spofy_trainer::set_block_all_game_input_while_open(true);
+        spofy_trainer::config::set_controller_passthrough_while_open(false);
         EARLY_CTRL_CFG_READY.store(true, Ordering::Release);
         EARLY_CTRL_SUPPORT.store(true, Ordering::Release);
         EARLY_CTRL_SCAN_STARTED.store(true, Ordering::Release);
@@ -17270,12 +17270,12 @@ mod tests {
         }
         let prev_hidp_usages =
             ORIG_HIDP_GET_USAGES.swap(mock_hidp_sys_dpad as *const () as usize, Ordering::AcqRel);
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
-        menyoo_dx12::config::set_controller_passthrough_while_open(true);
+        assert!(spofy_trainer::is_open());
+        spofy_trainer::config::set_controller_passthrough_while_open(true);
         let mut usages = [0u16; 8];
         let mut ulen = 8u32;
         assert_eq!(
@@ -17382,12 +17382,12 @@ mod tests {
             dw_reserved1: 0,
             dw_reserved2: 0,
         };
-        menyoo_dx12::set_block_all_game_input_while_open(true);
-        menyoo_dx12::config::set_controller_passthrough_while_open(true);
+        spofy_trainer::set_block_all_game_input_while_open(true);
+        spofy_trainer::config::set_controller_passthrough_while_open(true);
         assert_eq!(unsafe { hook_winmm_joy_get_pos_ex(0, &mut ji) }, 0);
         assert_eq!(ji.dw_pov, 0xFFFF, "WinMM POV D-Pad Up must be centered while open even with passthrough ON");
         assert_eq!(ji.dw_xpos, 0xFFFF, "WinMM stick passes through when controller_passthrough_while_open = true");
-        menyoo_dx12::config::set_controller_passthrough_while_open(false);
+        spofy_trainer::config::set_controller_passthrough_while_open(false);
         assert_eq!(unsafe { hook_winmm_joy_get_pos_ex(0, &mut ji) }, 0);
         assert_eq!(ji.dw_pov, 0xFFFF);
         assert_eq!(ji.dw_buttons, 0, "WinMM buttons must be zeroed in block_all mode");
@@ -17401,7 +17401,7 @@ mod tests {
         // 7. `PeekMessageW/A` & `GetMessageW/A` block Arrow Up (`0x26`) while menu is open (even with
         //    `block_all = false`!), pair `WM_KEYUP` cleanly after close, and never stick pre-open keys!
         clear_all_swallowed_input_bitmaps();
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        spofy_trainer::set_block_all_game_input_while_open(false);
         let mut msg_up_down = WinMsg {
             hwnd: std::ptr::null_mut(),
             message: WM_KEYDOWN,
@@ -17437,8 +17437,8 @@ mod tests {
 
         // Close menu -> paired Arrow Up WM_KEYUP is STILL swallowed once, then closed Arrow Up passes!
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::is_open());
         let mut msg_up_up = WinMsg {
             hwnd: std::ptr::null_mut(),
             message: WM_KEYUP,
@@ -17467,18 +17467,18 @@ mod tests {
         assert_eq!(msg_up_closed.message, WM_KEYDOWN, "Arrow Up must pass through when menu is closed");
 
         // Cleanup cleanly.
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
         clear_all_swallowed_input_bitmaps();
         reset_direct_hid_tracking_tables();
         EARLY_CTRL_CFG_READY.store(prev_early_ready, Ordering::Release);
         EARLY_CTRL_SUPPORT.store(prev_early_sup, Ordering::Release);
         EARLY_CTRL_SCAN_STARTED.store(prev_early_scan, Ordering::Release);
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
-        menyoo_dx12::config::set_controller_passthrough_while_open(prev_pass);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::config::set_controller_passthrough_while_open(prev_pass);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -17489,16 +17489,16 @@ mod tests {
             r"C:\Users\<user>\Desktop\app\bin\game.exe"
         );
         assert_eq!(
-            redact_user_path_for_log(r"c:\users\Jane.Doe\AppData\Local\runner\mods\MenyooDX12.dll"),
-            r"c:\Users\<user>\AppData\Local\runner\mods\MenyooDX12.dll"
+            redact_user_path_for_log(r"c:\users\Jane.Doe\AppData\Local\runner\mods\Spofy.dll"),
+            r"c:\Users\<user>\AppData\Local\runner\mods\Spofy.dll"
         );
         assert_eq!(
             redact_user_path_for_log("C:/Users/John Smith/Documents/app/bin/game.exe"),
             "C:/Users/<user>/Documents/app/bin/game.exe"
         );
         assert_eq!(
-            redact_user_path_for_log(r"C:\Users\José\Desktop\app\menyooStuff"),
-            r"C:\Users\<user>\Desktop\app\menyooStuff"
+            redact_user_path_for_log(r"C:\Users\José\Desktop\app\Spofy"),
+            r"C:\Users\<user>\Desktop\app\Spofy"
         );
         assert_eq!(
             redact_user_path_for_log(r"D:\games\app\bin\game.exe"),
@@ -17513,11 +17513,11 @@ mod tests {
             r"System32\dxgi.dll"
         );
         // Full multi-field log line redaction & idempotency.
-        let line = r"[Menyoo DX12] Attached exe=C:\Users\Alice\bin\app.exe stuff=C:\Users\Alice\bin\menyooStuff chain=C:\Users\Alice\bin\dxgi_chain.dll";
+        let line = r"[Spofy] Attached exe=C:\Users\Alice\bin\app.exe stuff=C:\Users\Alice\bin\Spofy chain=C:\Users\Alice\bin\dxgi_chain.dll";
         let redacted = redact_user_path_for_log(line);
         assert_eq!(
             redacted,
-            r"[Menyoo DX12] Attached exe=C:\Users\<user>\bin\app.exe stuff=C:\Users\<user>\bin\menyooStuff chain=C:\Users\<user>\bin\dxgi_chain.dll"
+            r"[Spofy] Attached exe=C:\Users\<user>\bin\app.exe stuff=C:\Users\<user>\bin\Spofy chain=C:\Users\<user>\bin\dxgi_chain.dll"
         );
         assert_eq!(redact_user_path_for_log(&redacted), redacted);
         // Trailing profile root before next `key=val` field must not swallow next key.
@@ -17640,7 +17640,7 @@ mod tests {
         // 6. GitHub `#70` `CreateDXGIFactory2` re-entrancy protection in BOTH primary `dxgi.dll`
         //    and `mods\` modes:
         //    - Primary mode where even `SYS_CREATE_FACTORY2` is inline-hooked in a cycle
-        //      (`Steam -> MFGUnlocker -> Menyoo -> SYS_CREATE_FACTORY2`): Depth 1 detects
+        //      (`Steam -> MFGUnlocker -> Spofy -> SYS_CREATE_FACTORY2`): Depth 1 detects
         //      `sys_ptr == prev_ptr` and falls back ONCE to `SYS_CREATE_FACTORY1` when `flags == 0`
         //      (returning `S_OK`), or terminates immediately with `E_FAIL` when `flags != 0` or
         //      when `SYS_CREATE_FACTORY1` also cycles — ZERO stack overflow!
@@ -17809,14 +17809,14 @@ mod tests {
             .join(format!("test_v362_dualsense_bt_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).expect("create target test dir");
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        let prev_pass = menyoo_dx12::config::controller_passthrough_while_open();
-        menyoo_dx12::config::set_controller_support_enabled(true);
-        menyoo_dx12::set_block_all_game_input_while_open(false);
-        menyoo_dx12::config::set_controller_passthrough_while_open(false);
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        let prev_pass = spofy_trainer::config::controller_passthrough_while_open();
+        spofy_trainer::config::set_controller_support_enabled(true);
+        spofy_trainer::set_block_all_game_input_while_open(false);
+        spofy_trainer::config::set_controller_passthrough_while_open(false);
         reset_direct_hid_tracking_tables();
 
         const UP: u32 = 0x0040;
@@ -17974,11 +17974,11 @@ mod tests {
             format_detected_controller_label(PROXY_CTRL_DS_BT_31),
             Some("PlayStation DualSense (HID Bluetooth 0x31)")
         );
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
         // 6. Oversized 128 B BT `0x31` report via sync `OVERLAPPED` `ReadFile` where `*bytes_read == 0`
         //    and `ov.internal_high == 128` -> decodes Right-Stick, suppresses D-Pad/Cross/Circle,
@@ -18030,7 +18030,7 @@ mod tests {
             sony_bt_hid_crc32(&bt128[..74]),
             "oversized 128B BT 0x31 buffer must still recompute valid IEEE CRC-32 at [74..78]"
         );
-        let (rx, ry) = menyoo_dx12::raw_hid_right_stick();
+        let (rx, ry) = spofy_trainer::raw_hid_right_stick();
         assert!((rx - 1.0).abs() < 1e-4 && (ry - 1.0).abs() < 1e-4);
 
         // 7. `HidD_GetInputReport` with 547 B Bluetooth buffer suppresses BT `0x31` cleanly!
@@ -18064,16 +18064,16 @@ mod tests {
             u32::from_le_bytes([bt547[74], bt547[75], bt547[76], bt547[77]]),
             sony_bt_hid_crc32(&bt547[..74])
         );
-        let (rx2, ry2) = menyoo_dx12::raw_hid_right_stick();
+        let (rx2, ry2) = spofy_trainer::raw_hid_right_stick();
         assert!((rx2 + 1.0).abs() < 1e-4 && (ry2 + 1.0).abs() < 1e-4);
 
         // Cleanup
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         reset_direct_hid_tracking_tables();
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
-        menyoo_dx12::config::set_controller_passthrough_while_open(prev_pass);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::config::set_controller_passthrough_while_open(prev_pass);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -18086,18 +18086,18 @@ mod tests {
             .join(format!("test_v362_ctrl_safety_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).expect("create target test dir");
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        menyoo_dx12::config::set_controller_support_enabled(true);
-        menyoo_dx12::set_block_all_game_input_while_open(true);
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        spofy_trainer::config::set_controller_support_enabled(true);
+        spofy_trainer::set_block_all_game_input_while_open(true);
         reset_direct_hid_tracking_tables();
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(menyoo_dx12::is_open());
+        assert!(spofy_trainer::is_open());
 
         // 1. Canonical user-pointer & live VM validation reject null, low sentinels, non-canonical
         //    kernel addresses, and unmapped pages while preserving `GetLastError()`!
@@ -18254,10 +18254,10 @@ mod tests {
 
         // Cleanup
         let _ = test_press_open_combo();
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         reset_direct_hid_tracking_tables();
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -18270,14 +18270,14 @@ mod tests {
             .join(format!("test_module_limit_stress_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).expect("create target test dir");
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        let prev_pass = menyoo_dx12::config::controller_passthrough_while_open();
-        menyoo_dx12::config::set_controller_support_enabled(true);
-        menyoo_dx12::set_block_all_game_input_while_open(false);
-        menyoo_dx12::config::set_controller_passthrough_while_open(false);
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        let prev_pass = spofy_trainer::config::controller_passthrough_while_open();
+        spofy_trainer::config::set_controller_support_enabled(true);
+        spofy_trainer::set_block_all_game_input_while_open(false);
+        spofy_trainer::config::set_controller_passthrough_while_open(false);
         reset_direct_hid_tracking_tables();
 
         // 1. Exhaustive Sony HID report matrix + malformed/truncated/oversized/fuzzed buffers!
@@ -18366,9 +18366,9 @@ mod tests {
         let mut oversized = vec![0x31u8; 1024];
         oversized[1] = 0x11;
         oversized[9] = 0x00;
-        if !menyoo_dx12::is_open() {
+        if !spofy_trainer::is_open() {
             assert!(test_press_open_combo());
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
         unsafe {
             process_sony_direct_hid_report(
@@ -18388,7 +18388,7 @@ mod tests {
             (rng & 0xFF) as u8
         };
         for i in 0..500usize {
-            menyoo_dx12::set_block_all_game_input_while_open((i & 1) == 0);
+            spofy_trainer::set_block_all_game_input_while_open((i & 1) == 0);
             let len = (i * 19) % 601;
             let mut buf = vec![0u8; len];
             for b in &mut buf {
@@ -18617,14 +18617,14 @@ mod tests {
         reset_host_xinput_backoff();
 
         // Final cleanup
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
         reset_direct_hid_tracking_tables();
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
-        menyoo_dx12::config::set_controller_passthrough_while_open(prev_pass);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::config::set_controller_passthrough_while_open(prev_pass);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -18658,9 +18658,9 @@ mod tests {
             .join(format!("test_v372_optiscaler_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let plugins_dir = tmp.join("plugins");
-        let root_stuff = tmp.join("menyooStuff");
+        let root_stuff = tmp.join("Spofy");
         std::fs::create_dir_all(&plugins_dir).expect("create plugins dir");
-        std::fs::create_dir_all(&root_stuff).expect("create root menyooStuff");
+        std::fs::create_dir_all(&root_stuff).expect("create root Spofy");
 
         assert!(!dir_has_optiscaler_ini(&tmp));
         std::fs::write(tmp.join("OptiScaler.ini"), b"[Menu]\n").expect("write OptiScaler.ini");
@@ -18692,12 +18692,12 @@ mod tests {
             Some("OptiScaler.dll")
         );
         // Never double-load when OptiScaler is already loaded (e.g. as `version.dll` / `d3d12.dll`),
-        // nor when Menyoo is in non-primary / downstream-chained mode!
+        // nor when Spofy is in non-primary / downstream-chained mode!
         assert_eq!(select_companion_mod_candidate(&tmp, true, true), None);
         assert_eq!(select_companion_mod_candidate(&tmp, false, false), None);
 
         // 4. `ProxyLoadRole::ChainedDownstreamDxgi` covers OptiScaler's `dxgi-original.dll` AND
-        //    `plugins\dxgi.dll`, while `mods\MenyooDX12.dll` stays `NonPrimaryDxgi`!
+        //    `plugins\dxgi.dll`, while `mods\Spofy.dll` stays `NonPrimaryDxgi`!
         const SELF_BASE: usize = 0x0000_7FF7_1000_0000;
         const OPTI_DXGI: usize = 0x0000_7FF7_2000_0000;
         assert_eq!(
@@ -18717,7 +18717,7 @@ mod tests {
             ProxyLoadRole::ChainedDownstreamDxgi
         );
         assert_eq!(
-            classify_proxy_load_role_ex(SELF_BASE, OPTI_DXGI, Some("MenyooDX12.dll"), Some("mods"), false),
+            classify_proxy_load_role_ex(SELF_BASE, OPTI_DXGI, Some("Spofy.dll"), Some("mods"), false),
             ProxyLoadRole::NonPrimaryDxgi
         );
         assert_eq!(
@@ -18725,7 +18725,7 @@ mod tests {
             ProxyLoadRole::PrimaryDxgi
         );
 
-        // 5. `plugins\dxgi.dll` (OptiScaler `plugins` folder chaining) resolves parent `menyooStuff\`!
+        // 5. `plugins\dxgi.dll` (OptiScaler `plugins` folder chaining) resolves parent `Spofy\`!
         assert_eq!(
             resolve_proxy_stuff_dir_candidates(Some(&plugins_dir), None),
             root_stuff
@@ -19287,16 +19287,16 @@ mod tests {
             .join(format!("test_v400_gh77_lb_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).expect("create test temp dir");
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
-        menyoo_dx12::set_block_all_game_input_while_open(false);
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
+        spofy_trainer::set_block_all_game_input_while_open(false);
         // Ensure menu starts closed and LB suppression starts OFF.
-        if menyoo_dx12::is_open() {
+        if spofy_trainer::is_open() {
             let _ = test_press_open_combo();
-            let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
+            let _ = spofy_trainer::feed_gamepad_buttons(0, true);
         }
-        assert!(!menyoo_dx12::is_open());
+        assert!(!spofy_trainer::is_open());
         menyoo_proxy_set_suppress_lb(false);
         assert!(!menyoo_proxy_get_suppress_lb());
         assert!(!should_suppress_lb_for_game());
@@ -19438,7 +19438,7 @@ mod tests {
         assert_ne!(
             merged_sdl_mask & (1 << 9),
             0,
-            "Menyoo snooped SDL gamepad mask must still receive unmasked LB"
+            "Spofy snooped SDL gamepad mask must still receive unmasked LB"
         );
         assert_eq!(
             unsafe { hook_sdl3_get_gamepad_button(fake_pad, 10) },
@@ -19502,7 +19502,7 @@ mod tests {
 
         // 4. Sony DualSense (USB `0x01` + BT `0x31` 78B CRC) & DualShock 4 (USB `0x01` + BT `0x11` 78B CRC):
         //    Masks ONLY `L1` (`b1 & 0x01`), preserves `R1` (`0x02`), face buttons, sticks, triggers,
-        //    feeds unmasked RawHID state to Menyoo, AND recomputes valid BT IEEE CRC-32!
+        //    feeds unmasked RawHID state to Spofy, AND recomputes valid BT IEEE CRC-32!
         let mut ds_usb = [0u8; 64];
         ds_usb[0] = 0x01;
         ds_usb[1] = 200; // LX
@@ -19526,8 +19526,8 @@ mod tests {
         assert_eq!(ds_usb[8], 0x38, "DualSense USB face buttons & hat must stay untouched");
         assert_eq!((ds_usb[5], ds_usb[6]), (180, 220), "DualSense USB triggers untouched");
         assert!(
-            menyoo_dx12::raw_hid_right_stick().0 > 0.9,
-            "Menyoo RawHID snooper must still ingest unmasked report before L1 masking"
+            spofy_trainer::raw_hid_right_stick().0 > 0.9,
+            "Spofy RawHID snooper must still ingest unmasked report before L1 masking"
         );
 
         let mut ds_bt = [0u8; 78];
@@ -19602,9 +19602,9 @@ mod tests {
         }
         let prev_hidp = ORIG_HIDP_GET_USAGES
             .swap(mock_hidp_usages_gh77 as *const () as usize, Ordering::AcqRel);
-        let prev_pad_kind = menyoo_dx12::menu::BRIDGE
+        let prev_pad_kind = spofy_trainer::menu::BRIDGE
             .pad_kind
-            .swap(menyoo_dx12::PAD_KIND_PLAYSTATION, Ordering::AcqRel);
+            .swap(spofy_trainer::PAD_KIND_PLAYSTATION, Ordering::AcqRel);
         let mut usages = [0u16; 8];
         let mut ulen = 8u32;
         assert_eq!(
@@ -19626,8 +19626,8 @@ mod tests {
 
         // 6. Menu OPEN + `suppress_lb == true`: closed-menu LB suppression MUST stand down!
         assert!(test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(spofy_trainer::is_open());
         assert!(!should_suppress_lb_for_game());
 
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
@@ -19655,8 +19655,8 @@ mod tests {
 
         // Close menu & turn `suppress_lb` OFF -> LB/L1 passes straight through everywhere!
         assert!(!test_press_open_combo());
-        let _ = menyoo_dx12::feed_gamepad_buttons(0, true);
-        assert!(!menyoo_dx12::is_open());
+        let _ = spofy_trainer::feed_gamepad_buttons(0, true);
+        assert!(!spofy_trainer::is_open());
         menyoo_proxy_set_suppress_lb(false);
         assert!(!menyoo_proxy_get_suppress_lb());
 
@@ -19690,10 +19690,10 @@ mod tests {
 
         // Cleanup all global state & temp dir.
         menyoo_proxy_set_suppress_lb(false);
-        menyoo_dx12::menu::BRIDGE
+        spofy_trainer::menu::BRIDGE
             .pad_kind
             .store(prev_pad_kind, Ordering::Release);
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
         ORIG_XINPUT_1_4.store(prev_xi, Ordering::Release);
         ORIG_SDL3_GET_GAMEPAD_BUTTON.store(prev_sdl_btn, Ordering::Release);
         ORIG_SDL3_POLL_EVENT.store(prev_sdl3_poll, Ordering::Release);
@@ -19717,8 +19717,8 @@ mod tests {
         // 1. `ProxyLoadRole::VersionProxy` & `mode=version-proxy` classification across all load orders:
         //    - Renamed to `version.dll` (case-insensitive) BEFORE `dxgi.dll` loads -> `VersionProxy`.
         //    - Renamed to `version.dll` ALONGSIDE third-party `dxgi.dll` (OptiScaler / ReShade / DLSS5) -> `VersionProxy`.
-        //    - Renamed to `version.dll` when another Menyoo copy is already active -> `DuplicateProxy`.
-        //    - Primary `dxgi.dll`, `mods\MenyooDX12.dll`, and downstream `dxgi-original.dll` / `plugins\dxgi.dll` unchanged!
+        //    - Renamed to `version.dll` when another Spofy copy is already active -> `DuplicateProxy`.
+        //    - Primary `dxgi.dll`, `mods\Spofy.dll`, and downstream `dxgi-original.dll` / `plugins\dxgi.dll` unchanged!
         const SELF_BASE: usize = 0x0000_7FF7_1000_0000;
         const THIRD_PARTY_DXGI: usize = 0x0000_7FF7_2000_0000;
         assert_eq!(
@@ -19738,7 +19738,7 @@ mod tests {
             ProxyLoadRole::PrimaryDxgi
         );
         assert_eq!(
-            classify_proxy_load_role_ex(SELF_BASE, THIRD_PARTY_DXGI, Some("MenyooDX12.dll"), Some("mods"), false),
+            classify_proxy_load_role_ex(SELF_BASE, THIRD_PARTY_DXGI, Some("Spofy.dll"), Some("mods"), false),
             ProxyLoadRole::NonPrimaryDxgi
         );
         assert_eq!(
@@ -19755,11 +19755,11 @@ mod tests {
         assert_eq!(proxy_load_mode_label(false, false, true), "downstream-chain");
         assert_eq!(proxy_load_mode_label(false, false, false), "primary");
 
-        // 2. Single-role `proxy-version` / `proxy-dxgi` / `proxy-asi` separation: Menyoo's own
+        // 2. Single-role `proxy-version` / `proxy-dxgi` / `proxy-asi` separation: Spofy's own
         //    filenames never match OptiScaler detection, while `OptiScaler.dll` / `.asi` do.
         assert!(!filename_contains_optiscaler("dxgi.dll"));
         assert!(!filename_contains_optiscaler("version.dll"));
-        assert!(!filename_contains_optiscaler("MenyooDX12.dll"));
+        assert!(!filename_contains_optiscaler("Spofy.dll"));
         assert!(filename_contains_optiscaler("OptiScaler.dll"));
 
         // 3 & 4. Dedicated `proxy-version` build resolves ALL 17 genuine `System32\version.dll`
@@ -20079,11 +20079,11 @@ mod tests {
         let prev_scan = EARLY_CTRL_SCAN_STARTED.swap(false, Ordering::AcqRel);
         let prev_ready = EARLY_CTRL_CFG_READY.swap(false, Ordering::AcqRel);
         let prev_sup = EARLY_CTRL_SUPPORT.swap(true, Ordering::AcqRel);
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
         let prev_sdl_btn = ORIG_SDL3_GET_GAMEPAD_BUTTON.swap(0, Ordering::AcqRel);
         let prev_hmod = DLL_HMODULE.swap(0x0000_7FF7_ABCD_0000, Ordering::AcqRel);
 
-        menyoo_dx12::config::set_controller_support_enabled(true);
+        spofy_trainer::config::set_controller_support_enabled(true);
         unsafe { SetLastError(0x410C) };
         let fake_sdl = 0x0000_7FF7_5555_0000usize as *mut c_void;
         let p_init = unsafe { hook_get_proc_address(fake_sdl, b"SDL_Init\0".as_ptr()) };
@@ -20103,7 +20103,7 @@ mod tests {
         // Restore all globals cleanly.
         DLL_HMODULE.store(prev_hmod, Ordering::Release);
         ORIG_SDL3_GET_GAMEPAD_BUTTON.store(prev_sdl_btn, Ordering::Release);
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
         EARLY_CTRL_SUPPORT.store(prev_sup, Ordering::Release);
         EARLY_CTRL_CFG_READY.store(prev_ready, Ordering::Release);
         EARLY_CTRL_SCAN_STARTED.store(prev_scan, Ordering::Release);
@@ -20170,14 +20170,14 @@ mod tests {
         // - `xinput1_4.dll!#4` (`XInputGetCapabilities`) MUST pass through unhooked!
         // - `kernel32.dll!CreateFileW` / `ReadFile` / `CloseHandle` / `GetOverlappedResult` MUST
         //   pass through unhooked even when `controller_support = true`, while `CancelIoEx` stays hooked!
-        let prev_ctrl = menyoo_dx12::config::controller_support_enabled();
+        let prev_ctrl = spofy_trainer::config::controller_support_enabled();
         let prev_ready = EARLY_CTRL_CFG_READY.swap(true, Ordering::AcqRel);
         let prev_sup = EARLY_CTRL_SUPPORT.swap(true, Ordering::AcqRel);
         let prev_gpa = ORIG_GET_PROC_ADDRESS.load(Ordering::Acquire);
         let prev_cancel_ex = ORIG_CANCEL_IO_EX.swap(0, Ordering::AcqRel);
         let prev_dyn0 = ORIG_XINPUT_DYN_0.swap(0, Ordering::AcqRel);
         let prev_dyn1 = ORIG_XINPUT_DYN_1.swap(0, Ordering::AcqRel);
-        menyoo_dx12::config::set_controller_support_enabled(true);
+        spofy_trainer::config::set_controller_support_enabled(true);
 
         let k32 = unsafe { GetModuleHandleA(b"kernel32.dll\0".as_ptr()) };
         assert!(!k32.is_null());
@@ -20221,7 +20221,7 @@ mod tests {
         ORIG_GET_PROC_ADDRESS.store(prev_gpa, Ordering::Release);
         EARLY_CTRL_SUPPORT.store(prev_sup, Ordering::Release);
         EARLY_CTRL_CFG_READY.store(prev_ready, Ordering::Release);
-        menyoo_dx12::config::set_controller_support_enabled(prev_ctrl);
+        spofy_trainer::config::set_controller_support_enabled(prev_ctrl);
 
         // 2. `hook_read_file` MUST NEVER call sync `HidD_GetAttributes` on an OVERLAPPED handle
         //    (neither on `ERROR_IO_PENDING` nor on sync completion with non-null `lp_overlapped`)!
@@ -20251,8 +20251,8 @@ mod tests {
         OV_HIDD_CALLS.store(0, Ordering::Relaxed);
         let prev_hidd = ORIG_HIDD_GET_ATTRIBUTES.swap(mock_hidd_count_v410 as *const () as usize, Ordering::AcqRel);
         let prev_rf = ORIG_READ_FILE.swap(mock_rf_pending_v410 as *const () as usize, Ordering::AcqRel);
-        let prev_c2 = menyoo_dx12::config::controller_support_enabled();
-        menyoo_dx12::config::set_controller_support_enabled(true);
+        let prev_c2 = spofy_trainer::config::controller_support_enabled();
+        spofy_trainer::config::set_controller_support_enabled(true);
         let mut ov_probe = WinOverlapped {
             internal: 0,
             internal_high: 64,
@@ -20269,7 +20269,7 @@ mod tests {
             0,
             "hook_read_file must NEVER send sync HidD_GetAttributes IOCTL on an OVERLAPPED handle!"
         );
-        menyoo_dx12::config::set_controller_support_enabled(prev_c2);
+        spofy_trainer::config::set_controller_support_enabled(prev_c2);
         ORIG_READ_FILE.store(prev_rf, Ordering::Release);
         ORIG_HIDD_GET_ATTRIBUTES.store(prev_hidd, Ordering::Release);
 
@@ -20652,7 +20652,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         std::fs::write(
-            tmp.join("menyooConfig.ini"),
+            tmp.join("spofyConfig.ini"),
             "[general]\ndx12_vtable_probe = false\nlate_attach_hooks = true\n",
         )
         .unwrap();
@@ -20995,10 +20995,10 @@ mod tests {
         FG_THREAD_CLASS.with(|c| c.set(FG_THREAD_WORKER));
         LAST_NONWORKER_PRESENT_MS.store(0, Ordering::Release);
         LAST_NONWORKER_PRESENT_TID.store(0, Ordering::Relaxed);
-        let fc0 = menyoo_dx12::menu::BRIDGE.frame_count.load(Ordering::Acquire);
+        let fc0 = spofy_trainer::menu::BRIDGE.frame_count.load(Ordering::Acquire);
         assert_eq!(unsafe { hooked_present(pt_ptr, 1, 0) }, HRESULT(0));
         assert_eq!(PT_P_CALLS.load(Ordering::Relaxed), 1);
-        let fc1 = menyoo_dx12::menu::BRIDGE.frame_count.load(Ordering::Acquire);
+        let fc1 = spofy_trainer::menu::BRIDGE.frame_count.load(Ordering::Acquire);
         assert_eq!(
             fc1,
             fc0 + 1,
@@ -21009,7 +21009,7 @@ mod tests {
         LAST_NONWORKER_PRESENT_MS.store(proxy_monotonic_ms(), Ordering::Release);
         assert_eq!(unsafe { hooked_present1(pt_ptr, 1, 0, std::ptr::null()) }, HRESULT(0));
         assert_eq!(PT_P1_CALLS.load(Ordering::Relaxed), 1);
-        let fc2 = menyoo_dx12::menu::BRIDGE.frame_count.load(Ordering::Acquire);
+        let fc2 = spofy_trainer::menu::BRIDGE.frame_count.load(Ordering::Acquire);
         assert_eq!(
             fc2,
             fc1 + 1,
@@ -21028,7 +21028,7 @@ mod tests {
         assert_eq!(PT_P_CALLS.load(Ordering::Relaxed), 1);
         assert_eq!(PT_P1_CALLS.load(Ordering::Relaxed), 1);
         assert_eq!(
-            menyoo_dx12::menu::BRIDGE.frame_count.load(Ordering::Acquire),
+            spofy_trainer::menu::BRIDGE.frame_count.load(Ordering::Acquire),
             fc2,
             "frame-gen worker present while a DIFFERENT non-worker thread presented recently must NOT enter composite"
         );
@@ -21235,7 +21235,7 @@ mod tests {
     #[test]
     fn v430_host_exe_passthrough_excludes_installers_and_helpers() {
         // Reported installer helper + common installer/setup/uninstaller/updater patterns must
-        // pass straight through to System32 dxgi.dll / version.dll without loading Menyoo.
+        // pass straight through to System32 dxgi.dll / version.dll without loading Spofy.
         for skipped in [
             "VI-Body-Preset-Installer.exe",
             r"D:\Mods\VI-Body-Preset-Installer.exe",
@@ -21254,11 +21254,11 @@ mod tests {
         ] {
             assert!(
                 should_passthrough_host_exe_name(skipped),
-                "helper executable '{skipped}' must pass through without injecting Menyoo"
+                "helper executable '{skipped}' must pass through without injecting Spofy"
             );
         }
 
-        // Real game/runtime executables (and non-.exe paths) must continue loading Menyoo normally.
+        // Real game/runtime executables (and non-.exe paths) must continue loading Spofy normally.
         for allowed in [
             "game_master.exe",
             "GameEngine-Win64-Shipping.exe",
@@ -21273,7 +21273,7 @@ mod tests {
         ] {
             assert!(
                 !should_passthrough_host_exe_name(allowed),
-                "executable '{allowed}' must NOT be excluded from Menyoo"
+                "executable '{allowed}' must NOT be excluded from Spofy"
             );
         }
     }
@@ -21286,7 +21286,7 @@ mod tests {
             .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("target"));
         let tmp = base_dir.join(format!("menyoo_proxy_gh156_alt_f4_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
         // 1. Pure Win32 Alt-chord classification (including plain F10 `WM_SYSKEYDOWN` exception).
         assert!(is_win32_alt_modified_key_msg(WM_SYSKEYDOWN, 0x73, 1isize << 29, false));
@@ -21300,15 +21300,15 @@ mod tests {
         assert!(is_win32_alt_modified_key_msg(WM_SYSKEYDOWN, 0x79, 1isize << 29, false));
 
         // Save all global state mutated by this test.
-        let prev_open_vk = menyoo_dx12::menu::BRIDGE.open_vk.swap(0x73, Ordering::Relaxed); // VK_F4
-        let prev_det_vk = menyoo_dx12::menu::BRIDGE
+        let prev_open_vk = spofy_trainer::menu::BRIDGE.open_vk.swap(0x73, Ordering::Relaxed); // VK_F4
+        let prev_det_vk = spofy_trainer::menu::BRIDGE
             .detached_cam_hotkey_vk
             .swap(0x73, Ordering::Relaxed); // VK_F4
-        let prev_menu_open = menyoo_dx12::menu::BRIDGE.menu_open.swap(false, Ordering::Relaxed);
-        let prev_text_prompt = menyoo_dx12::menu::BRIDGE
+        let prev_menu_open = spofy_trainer::menu::BRIDGE.menu_open.swap(false, Ordering::Relaxed);
+        let prev_text_prompt = spofy_trainer::menu::BRIDGE
             .text_prompt_active
             .swap(false, Ordering::Relaxed);
-        let prev_block = menyoo_dx12::block_all_game_input_while_open();
+        let prev_block = spofy_trainer::block_all_game_input_while_open();
         let prev_orig_gks = ORIG_GET_KEYBOARD_STATE.load(Ordering::Acquire);
         let prev_orig_sdl_kbd = ORIG_SDL_GET_KEYBOARD_STATE.load(Ordering::Acquire);
         let prev_fast_hwnd = FAST_WNDPROC_HWND.load(Ordering::Acquire);
@@ -21352,11 +21352,11 @@ mod tests {
             (true, false, "menu_open+block_all"),
             (true, true, "text_prompt"),
         ] {
-            menyoo_dx12::menu::BRIDGE.menu_open.store(menu_open, Ordering::Relaxed);
-            menyoo_dx12::menu::BRIDGE
+            spofy_trainer::menu::BRIDGE.menu_open.store(menu_open, Ordering::Relaxed);
+            spofy_trainer::menu::BRIDGE
                 .text_prompt_active
                 .store(text_prompt, Ordering::Relaxed);
-            menyoo_dx12::set_block_all_game_input_while_open(true);
+            spofy_trainer::set_block_all_game_input_while_open(true);
             clear_all_swallowed_input_bitmaps();
 
             let mut sys_down = make_msg(WM_SYSKEYDOWN, 0x73, 1isize << 29);
@@ -21452,8 +21452,8 @@ mod tests {
         }
 
         // 6. Plain F4 (no Alt) when `open_key_vk == F4` IS still swallowed across PeekMessage, WndProc, RawInput & SDL!
-        menyoo_dx12::menu::BRIDGE.menu_open.store(false, Ordering::Relaxed);
-        menyoo_dx12::menu::BRIDGE.text_prompt_active.store(false, Ordering::Relaxed);
+        spofy_trainer::menu::BRIDGE.menu_open.store(false, Ordering::Relaxed);
+        spofy_trainer::menu::BRIDGE.text_prompt_active.store(false, Ordering::Relaxed);
         clear_all_swallowed_input_bitmaps();
         let mut plain_down = make_msg(WM_KEYDOWN, 0x73, 1isize << 30); // repeat bit set so no live toggle queued
         unsafe { peek_message_filter_open_key(&mut plain_down, 0x0001, 1) };
@@ -21477,8 +21477,8 @@ mod tests {
             1
         }
         ORIG_GET_KEYBOARD_STATE.store(mock_get_kbd_state as *const () as usize, Ordering::Release);
-        menyoo_dx12::menu::BRIDGE.menu_open.store(true, Ordering::Relaxed);
-        menyoo_dx12::set_block_all_game_input_while_open(true);
+        spofy_trainer::menu::BRIDGE.menu_open.store(true, Ordering::Relaxed);
+        spofy_trainer::set_block_all_game_input_while_open(true);
         let mut ks = [0u8; 256];
         MOCK_KS_ALT.store(true, Ordering::Relaxed);
         assert_eq!(unsafe { hook_get_keyboard_state(ks.as_mut_ptr()) }, 1);
@@ -21523,11 +21523,11 @@ mod tests {
         if let Ok(mut map) = orig_wndprocs().lock() {
             map.remove(&(fake_hwnd as usize));
         }
-        menyoo_dx12::set_block_all_game_input_while_open(prev_block);
-        menyoo_dx12::menu::BRIDGE.text_prompt_active.store(prev_text_prompt, Ordering::Relaxed);
-        menyoo_dx12::menu::BRIDGE.menu_open.store(prev_menu_open, Ordering::Relaxed);
-        menyoo_dx12::menu::BRIDGE.detached_cam_hotkey_vk.store(prev_det_vk, Ordering::Relaxed);
-        menyoo_dx12::menu::BRIDGE.open_vk.store(prev_open_vk, Ordering::Relaxed);
+        spofy_trainer::set_block_all_game_input_while_open(prev_block);
+        spofy_trainer::menu::BRIDGE.text_prompt_active.store(prev_text_prompt, Ordering::Relaxed);
+        spofy_trainer::menu::BRIDGE.menu_open.store(prev_menu_open, Ordering::Relaxed);
+        spofy_trainer::menu::BRIDGE.detached_cam_hotkey_vk.store(prev_det_vk, Ordering::Relaxed);
+        spofy_trainer::menu::BRIDGE.open_vk.store(prev_open_vk, Ordering::Relaxed);
         clear_all_swallowed_input_bitmaps();
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -21678,11 +21678,11 @@ mod tests {
             .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("target"));
         let tmp = base_dir.join(format!("menyoo_proxy_scorty_spooner_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        assert!(menyoo_dx12::enable_proxy_mode(Some(tmp.clone())));
+        assert!(spofy_trainer::enable_proxy_mode(Some(tmp.clone())));
 
-        let prev_sc = menyoo_dx12::hook::is_spooner_cam_active();
-        let prev_ex = menyoo_dx12::hook::active_loop_mask_ex();
-        let prev_open = menyoo_dx12::menu::BRIDGE.menu_open.swap(false, Ordering::Relaxed);
+        let prev_sc = spofy_trainer::hook::is_spooner_cam_active();
+        let prev_ex = spofy_trainer::hook::active_loop_mask_ex();
+        let prev_open = spofy_trainer::menu::BRIDGE.menu_open.swap(false, Ordering::Relaxed);
         let prev_orig_sdl_kbd = ORIG_SDL_GET_KEYBOARD_STATE.load(Ordering::Acquire);
         let prev_fast_hwnd = FAST_WNDPROC_HWND.load(Ordering::Acquire);
         let prev_fast_fn = FAST_WNDPROC_FN.load(Ordering::Relaxed);
@@ -21703,8 +21703,8 @@ mod tests {
         FAST_WNDPROC_FN.store(mock_orig_wndproc as *const () as usize, Ordering::Relaxed);
         FAST_WNDPROC_HWND.store(fake_hwnd as usize, Ordering::Release);
 
-        menyoo_dx12::hook::set_spooner_cam_active(true);
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex | menyoo_dx12::hook::LOOP_EX_DETACHED_CAM);
+        spofy_trainer::hook::set_spooner_cam_active(true);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex | spofy_trainer::hook::LOOP_EX_DETACHED_CAM);
 
         // 1. WndProc swallows F (0x46), Space (0x20), LMB (0x0201), RMB (0x0204), Wheel, and MouseMove
         //    while passing Esc (0x1B) and Alt+F4 (`WM_SYSKEYDOWN VK_F4`) cleanly to `orig_wndproc` (`777`)!
@@ -21782,9 +21782,9 @@ mod tests {
         if let Ok(mut map) = orig_wndprocs().lock() {
             map.remove(&(fake_hwnd as usize));
         }
-        menyoo_dx12::hook::set_spooner_cam_active(prev_sc);
-        menyoo_dx12::hook::set_loop_mask_ex(prev_ex);
-        menyoo_dx12::menu::BRIDGE.menu_open.store(prev_open, Ordering::Relaxed);
+        spofy_trainer::hook::set_spooner_cam_active(prev_sc);
+        spofy_trainer::hook::set_loop_mask_ex(prev_ex);
+        spofy_trainer::menu::BRIDGE.menu_open.store(prev_open, Ordering::Relaxed);
         clear_all_swallowed_input_bitmaps();
         let _ = std::fs::remove_dir_all(&tmp);
     }

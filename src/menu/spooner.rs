@@ -65,11 +65,11 @@ impl MenyooState {
                     "Manage every spawned/grabbed Prop, Vehicle & Ped: TP, Bring, AI & Edit!",
                     true,
                 ));
-                items.push(MenuItem::submenu("Saved Scenes", SubmenuId::SpoonerScenes, "Save & load Object Spooner maps from menyooStuff/Spooner/*.json!", true));
+                items.push(MenuItem::submenu("Saved Scenes", SubmenuId::SpoonerScenes, "Save & load Object Spooner maps from Spofy/Spooner/*.json!", true));
                 items.push(MenuItem::submenu(
                     &format!("Stunt Maps ({})", self.spooner_maps.len()),
                     SubmenuId::SpoonerMaps,
-                    "Save, load & delete complete Stunt Maps in menyooStuff/Maps/*.json!",
+                    "Save, load & delete complete Stunt Maps in Spofy/Maps/*.json!",
                     true,
                 ));
                 items.push(MenuItem::submenu("Spooner Settings", SubmenuId::SpoonerSettings, "Configure dynamic physics, invincibility & bounding box HUD!", true));
@@ -254,7 +254,7 @@ impl MenyooState {
             }
 
             SubmenuId::SpoonerScenes => {
-                items.push(MenuItem::option("Save Current Spooner Scene...", Action::OpenTextPrompt(TextPromptKind::SaveSpoonerScene), "Saves all tracked props/vehicles/peds to menyooStuff/Spooner/<name>.json", true));
+                items.push(MenuItem::option("Save Current Spooner Scene...", Action::OpenTextPrompt(TextPromptKind::SaveSpoonerScene), "Saves all tracked props/vehicles/peds to Spofy/Spooner/<name>.json", true));
                 items.push(MenuItem::sep(&format!("---Saved Scenes ({})---", self.spooner_scenes.len())));
                 if self.spooner_scenes.is_empty() {
                     items.push(MenuItem::tag("No Saved Scenes Yet", "Empty".into(), "Spawn or grab props then choose 'Save Current Spooner Scene...' above!", true));
@@ -301,7 +301,7 @@ impl MenyooState {
                             (
                                 format!("[DELETE] {name}"),
                                 Action::DeleteSpoonerMap(idx),
-                                "Permanently deletes this saved map .json from menyooStuff/Maps/!",
+                                "Permanently deletes this saved map .json from Spofy/Maps/!",
                             )
                         } else {
                             (

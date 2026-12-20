@@ -1,26 +1,26 @@
-# Menyoo DX12 Plugin SDK v6 Reference (MIT)
+# Spofy Plugin SDK v6 Reference (MIT)
 
-`crates/menyoo-plugin-sdk` provides a stable, append-only **C-ABI (`v6`)** and safe Rust wrapper for building native 64-bit Windows `.dll` plugins (custom submenus, 2D HUD overlays, custom menu header banners, chaos packs, and external phone/tablet/Stream Deck control bridges).
+`crates/spofy-plugin-sdk` provides a stable, append-only **C-ABI (`v6`)** and safe Rust wrapper for building native 64-bit Windows `.dll` plugins (custom submenus, 2D HUD overlays, custom menu header banners, chaos packs, and external phone/tablet/Stream Deck control bridges).
 
-Drop any compiled 64-bit `.dll` into `menyooStuff\plugins\` and hot-reload or unload live from **`Main Menu -> Plugins`**.
+Drop any compiled 64-bit `.dll` into `Spofy\plugins\` and hot-reload or unload live from **`Main Menu -> Plugins`**.
 
 ---
 
 ## 1. ABI Compatibility & Negotiation
 
 - **`MENYOO_PLUGIN_API_VERSION = 6`** (`SDK_ABI_VERSION = 6`, `MENYOO_PLUGIN_API_V6_SIZE = 8 + 35 * sizeof(void*)`).
-- **100% Backward-Compatible (v1–v5 -> v6):** Every extension strictly appends callbacks after the previous version's table, and the host automatically negotiates `v6 -> v5 -> v4 -> v3 -> v2 -> v1` during `menyoo_plugin_init`. Existing pre-compiled v1–v5 DLLs (including `addons\menyoo_chaos_pack.dll`) continue loading with zero recompilation.
-- **Zero-Cheats `Online Only` Enforcement:** In `Menyoo Online` (`coop-standalone`), all trainer feature queries and cheat actions strictly return `STATUS_DISABLED_IN_ONLINE_MODE (-3)`, and capability discovery reports `"mode": "online", "available_in_mode": false`.
+- **100% Backward-Compatible (v1–v5 -> v6):** Every extension strictly appends callbacks after the previous version's table, and the host automatically negotiates `v6 -> v5 -> v4 -> v3 -> v2 -> v1` during `menyoo_plugin_init`. Existing pre-compiled v1–v5 DLLs (including `addons\spofy_chaos_pack.dll`) continue loading with zero recompilation.
+- **Zero-Cheats `Online Only` Enforcement:** In `Spofy Online` (`coop-standalone`), all trainer feature queries and cheat actions strictly return `STATUS_DISABLED_IN_ONLINE_MODE (-3)`, and capability discovery reports `"mode": "online", "available_in_mode": false`.
 
 ---
 
 ## 2. SDK v6 Capabilities (`ctx.has_v6()`)
 
-SDK v6 appends two callbacks strictly after v5's `list_trainer_capabilities` so community addons can supply a custom menu header banner programmatically (while keeping `MENYOO DX12` credited in the menu footer bar):
+SDK v6 appends two callbacks strictly after v5's `list_trainer_capabilities` so community addons can supply a custom menu header banner programmatically (while keeping `SPOFY` credited in the menu footer bar):
 
 | C-ABI Callback | Safe Rust Wrapper (`PluginContext`) | Purpose |
 | :--- | :--- | :--- |
-| `bool (*set_custom_header_png)(const char *path_utf8)` | `ctx.set_custom_header_png(path: &str) -> bool` | Loads a `.png` or `.jpg`/`.jpeg` banner image (filename inside `menyooStuff\Headers\` or an absolute path) as the active menu header. Returns `false` on hosts older than SDK v6 or if the path is invalid/missing. |
+| `bool (*set_custom_header_png)(const char *path_utf8)` | `ctx.set_custom_header_png(path: &str) -> bool` | Loads a `.png` or `.jpg`/`.jpeg` banner image (filename inside `Spofy\Headers\` or an absolute path) as the active menu header. Returns `false` on hosts older than SDK v6 or if the path is invalid/missing. |
 | `void (*clear_custom_header_png)(void)` | `ctx.clear_custom_header_png()` | Clears any plugin-supplied custom header banner and restores the user's configured or default menu header. |
 
 ```rust
@@ -43,7 +43,7 @@ SDK v5 appends three callbacks strictly after v4's `set_trainer_feature` and `in
 | `i32 (*invoke_trainer_action_u64)(const char *action, uint64_t arg_u64)` | `ctx.invoke_trainer_action_u64(action: &str, arg_u64: u64) -> i32` | Lossless 64-bit action dispatch across **42 actions** — including `change_player_model` (exact `u64` ped hash, no permanent skin lock, no NPC clone), `restore_original_character`, `repair_vehicle`, `clean_vehicle`, `flip_vehicle`, `heal`, `clean_player`, `clear_wanted`, `tp_waypoint`, `toggle_siren`, `spawn_last_vehicle`, `spawn_vehicle`, `spawn_ped`, `set_wanted_level`, `refill_ammo`, `refill_fuel`, plus all 26 v4 Chaos actions. |
 | `size_t (*list_trainer_capabilities)(uint8_t *out_buf, size_t out_cap)` | `ctx.list_trainer_capabilities() -> String` | Two-call UTF-8 JSON discovery catalog (`NULL, 0` returns required byte length; second call writes UTF-8 JSON) exposing `api_version`, `mode` (`"both"` / `"trainer"` / `"online"`), `hook_installed`, `status_codes`, `features[]`, and `actions[]` (`id`, `kind`, `arg_type`, `min`, `max`, `available_in_mode`) without hardcoding or private offsets. |
 
-### Documented SDK v5 Status Codes (`menyoo_plugin_sdk::STATUS_*`)
+### Documented SDK v5 Status Codes (`spofy_plugin_sdk::STATUS_*`)
 
 | Constant | Value | Meaning |
 | :--- | :---: | :--- |
@@ -51,7 +51,7 @@ SDK v5 appends three callbacks strictly after v4's `set_trainer_feature` and `in
 | `STATUS_QUEUED` | `1` | Action validated and queued cleanly onto the game simulation thread. |
 | `STATUS_UNSUPPORTED` | `-1` | Unknown feature/action key or host API version `< 5`. |
 | `STATUS_UNAVAILABLE` | `-2` | Runtime prerequisite unavailable (e.g., hook not yet attached or no last spawned vehicle). |
-| `STATUS_DISABLED_IN_ONLINE_MODE` | `-3` | Blocked in zero-cheats `Menyoo Online` (`coop-standalone`) build. |
+| `STATUS_DISABLED_IN_ONLINE_MODE` | `-3` | Blocked in zero-cheats `Spofy Online` (`coop-standalone`) build. |
 | `STATUS_INVALID_ARG` | `-4` | Invalid argument (null/empty key, zero required hash, or non-finite value). |
 
 ---
@@ -59,7 +59,7 @@ SDK v5 appends three callbacks strictly after v4's `set_trainer_feature` and `in
 ## 4. Rust Quick-Start (`examples/hello-plugin`)
 
 ```rust
-use menyoo_plugin_sdk::{PluginContext, STATUS_APPLIED, STATUS_QUEUED, define_menyoo_plugin};
+use spofy_plugin_sdk::{PluginContext, STATUS_APPLIED, STATUS_QUEUED, define_menyoo_plugin};
 
 fn on_init(ctx: PluginContext) -> Result<(), String> {
     let menu = ctx
@@ -97,7 +97,7 @@ Build and install:
 
 ```powershell
 cargo build --release -p hello-plugin
-Copy-Item target\release\hello_plugin.dll <runner-folder>\menyooStuff\plugins\
+Copy-Item target\release\hello_plugin.dll <runner-folder>\Spofy\plugins\
 ```
 
 ---
@@ -107,4 +107,4 @@ Copy-Item target\release\hello_plugin.dll <runner-folder>\menyooStuff\plugins\
 - Export `__declspec(dllexport) int32_t menyoo_plugin_init(const MenyooPluginApi* api, MenyooPluginInfo* info)` (optional `menyoo_plugin_tick` and `menyoo_plugin_shutdown`).
 - Always check `api->api_version >= 6 && api->struct_size >= MENYOO_PLUGIN_API_V6_SIZE` before calling v6 header callbacks, and `api->api_version >= 5 && api->struct_size >= MENYOO_PLUGIN_API_V5_SIZE` before invoking the 3 v5 callbacks.
 - For two-call JSON discovery in C: call `size_t need = api->list_trainer_capabilities(NULL, 0);`, allocate `need + 1` bytes, call `api->list_trainer_capabilities(buf, need);`, and NUL-terminate `buf[need] = '\0'`.
-- See [`examples/hello-plugin/src/lib.rs`](../examples/hello-plugin/src/lib.rs) and [`crates/menyoo-chaos-pack/src/lib.rs`](../crates/menyoo-chaos-pack/src/lib.rs) for complete working examples.
+- See [`examples/hello-plugin/src/lib.rs`](../examples/hello-plugin/src/lib.rs) and [`crates/spofy-chaos-pack/src/lib.rs`](../crates/spofy-chaos-pack/src/lib.rs) for complete working examples.

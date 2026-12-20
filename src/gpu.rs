@@ -1,5 +1,5 @@
-//! D3D12 swapchain overlay uploader for Menyoo DX12 — Universal DirectX 12 Overlay,
-//! plus a standalone interactive Win32 preview window (`menyoo-preview`).
+//! D3D12 swapchain overlay uploader for Spofy — Universal DirectX 12 Overlay,
+//! plus a standalone interactive Win32 preview window (`spofy-preview`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -115,7 +115,7 @@ static SNAP_STATE: Mutex<SnapState> = Mutex::new(SnapState {
 });
 
 /// Queues a one-shot GPU readback of the fully composited swapchain backbuffer
-/// (3D title + Post-FX + Menyoo overlay) saved to `path` as a full-resolution PNG.
+/// (3D title + Post-FX + Spofy overlay) saved to `path` as a full-resolution PNG.
 pub fn request_composited_png(path: PathBuf) {
     let mut g = SNAP_STATE.lock().unwrap_or_else(|e| e.into_inner());
     g.requested = Some((path, false));
@@ -123,7 +123,7 @@ pub fn request_composited_png(path: PathBuf) {
 }
 
 /// Queues a one-shot cropped `320x180` live in-game preview PNG snapshot saved into
-/// `menyooStuff/Previews/.../*.png`, then invalidates `PreviewCache` immediately!
+/// `Spofy/Previews/.../*.png`, then invalidates `PreviewCache` immediately!
 pub(crate) fn request_preview_snap(path: PathBuf) {
     let mut g = SNAP_STATE.lock().unwrap_or_else(|e| e.into_inner());
     g.requested = Some((path, true));
@@ -227,8 +227,8 @@ pub fn has_live_surface() -> bool {
 /// Drops ONLY the committed overlay `GpuSurface` (`texture` + upload ring buffers = ~25 MB VRAM)
 /// for `device_ptr` once the caller has verified non-blocking that all GPU work referencing it
 /// has retired (`fence.GetCompletedValue() >= fence_val`). Keeps compiled `d3d12_quad` PSOs warm
-/// so re-opening Menyoo later has zero shader-compile stutter while freeing 100% of overlay VRAM
-/// back to the game whenever Menyoo stays closed!
+/// so re-opening Spofy later has zero shader-compile stutter while freeing 100% of overlay VRAM
+/// back to the game whenever Spofy stays closed!
 pub fn release_idle_surface(device_ptr: usize) {
     if device_ptr == 0 || SURFACE_READY_DEV.load(Ordering::Relaxed) != device_ptr {
         return;
@@ -322,7 +322,7 @@ fn save_inflight_png(snap: &InflightSnap) {
     };
     let min_row_bytes = w.saturating_mul(bpp);
     if w == 0 || h == 0 || min_row_bytes == 0 || pitch < min_row_bytes {
-        crate::diagnostics::report_warning!("gpu.invalid_footprint", w, h, pitch, "Menyoo composited PNG skipped degenerate footprint");
+        crate::diagnostics::report_warning!("gpu.invalid_footprint", w, h, pitch, "Spofy composited PNG skipped degenerate footprint");
         return;
     }
     let Some(total_bytes) = pitch.checked_mul(h) else {
@@ -332,7 +332,7 @@ fn save_inflight_png(snap: &InflightSnap) {
     // SAFETY: `ready_at_frame` waited >=4 presents (or caller drained GPU via `wait_idle`) so the GPU copy is retired.
     unsafe {
         if snap.buffer.Map(0, None, Some(&mut data)).is_err() {
-            crate::diagnostics::report_warning!("gpu.map_failed", path = %snap.path.display(), "Menyoo composited PNG Map failed");
+            crate::diagnostics::report_warning!("gpu.map_failed", path = %snap.path.display(), "Spofy composited PNG Map failed");
             return;
         }
         let rows = std::slice::from_raw_parts(data.cast::<u8>(), total_bytes);
@@ -418,7 +418,7 @@ fn save_inflight_png(snap: &InflightSnap) {
                     dst_h as u32,
                     &rgba,
                 ) {
-                    crate::diagnostics::report_warning!("gpu.preview_write_failed", error = %e, path = %snap.path.display(), "Menyoo live preview PNG write failed");
+                    crate::diagnostics::report_warning!("gpu.preview_write_failed", error = %e, path = %snap.path.display(), "Spofy live preview PNG write failed");
                 } else {
                     PREVIEW_CACHE_STALE.store(true, Ordering::Release);
                 }
@@ -473,7 +473,7 @@ fn save_inflight_png(snap: &InflightSnap) {
                     }
                 }
                 other => {
-                    crate::diagnostics::report_warning!("gpu.bad_format", format = other.0, "Menyoo composited PNG unsupported format");
+                    crate::diagnostics::report_warning!("gpu.bad_format", format = other.0, "Spofy composited PNG unsupported format");
                     snap.buffer.Unmap(0, None);
                     return;
                 }
@@ -495,7 +495,7 @@ fn save_inflight_png(snap: &InflightSnap) {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Err(e) = std::fs::write(&snap.path, png) {
-            crate::diagnostics::report_warning!("gpu.snapshot_failed", error = %e, path = %snap.path.display(), "Menyoo composited PNG write failed");
+            crate::diagnostics::report_warning!("gpu.snapshot_failed", error = %e, path = %snap.path.display(), "Spofy composited PNG write failed");
         }
     }
 }
@@ -978,7 +978,7 @@ fn barrier(
     }
 }
 
-/// Uploads the Menyoo overlay texture (only when `dirty_pixels` is `Some`) using a
+/// Uploads the Spofy overlay texture (only when `dirty_pixels` is `Some`) using a
 /// full-frame staging transfer and alpha-blends it over `back` (`RENDER_TARGET` state).
 /// Backwards-compatible wrapper around [`record_overlay_rect`].
 #[allow(dead_code)]
@@ -1089,7 +1089,7 @@ pub(crate) fn record_overlay_rects_sized(
             Err(e) => {
                 static ONCE: std::sync::Once = std::sync::Once::new();
                 ONCE.call_once(|| {
-                    crate::diagnostics::report_warning!("gpu.surface_creation_failed", error = %e, tex_w, tex_h, "Menyoo GPU overlay surface creation failed");
+                    crate::diagnostics::report_warning!("gpu.surface_creation_failed", error = %e, tex_w, tex_h, "Spofy GPU overlay surface creation failed");
                 });
                 return false;
             }
@@ -1224,8 +1224,8 @@ pub(crate) fn record_overlay_rects_sized(
     drawn
 }
 
-/// Interactive standalone preview window (`menyoo-preview`) to test
-/// Menyoo DX12 — Universal DirectX 12 Overlay UI, sounds, themes & controls in 1 second!
+/// Interactive standalone preview window (`spofy-preview`) to test
+/// Spofy — Universal DirectX 12 Overlay UI, sounds, themes & controls in 1 second!
 pub fn run_interactive_preview() {
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
@@ -1304,9 +1304,9 @@ pub fn run_interactive_preview() {
     }
 
     super::force_enable_for_preview();
-    let class: Vec<u16> = "MenyooDX12Preview\0".encode_utf16().collect();
+    let class: Vec<u16> = "SpofyPreview\0".encode_utf16().collect();
     let title: Vec<u16> =
-        "Menyoo DX12 — Universal DirectX 12 Overlay [Live UI & Sound Preview | F7 = Toggle | Arrows/Enter/Bksp]\0"
+        "Spofy — Universal DirectX 12 Overlay [Live UI & Sound Preview | F7 = Toggle | Arrows/Enter/Bksp]\0"
             .encode_utf16()
             .collect();
 

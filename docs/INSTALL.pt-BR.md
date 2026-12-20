@@ -64,12 +64,12 @@ Quando houver uma [versão estável](https://github.com/Makedonskiyy/Spofy/relea
 ## 4. Comparar o hash com a saída do instalador
 
 ```powershell
-Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorithm SHA256
 ```
 
-Inicie o jogo pelo inicializador. Pressione **F7** ou **RB/R1 + direcional para baixo**. Em **Online**, crie uma sessão privada e compartilhe o código. Seu amigo precisa da mesma versão e deve entrar pelo código. Se o menu não abrir, consulte `mods\menyooStuff\menyoo_proxy.log`.
+Inicie o jogo pelo inicializador. Pressione **F7** ou **RB/R1 + direcional para baixo**. Em **Online**, crie uma sessão privada e compartilhe o código. Seu amigo precisa da mesma versão e deve entrar pelo código. Se o menu não abrir, consulte `mods\Spofy\spofy_proxy.log`.
 
-**Atualizar ou remover.** Feche os dois programas e mova `mods\MenyooDX12.dll` para fora da pasta do inicializador. Mantenha `menyooStuff` para preservar configurações e traduções. Para atualizar, repita a instalação com a nova versão.
+**Atualizar ou remover.** Feche os dois programas e mova `mods\Spofy.dll` para fora da pasta do inicializador. Mantenha `Spofy` para preservar configurações e traduções. Para atualizar, repita a instalação com a nova versão.
 
 > [!WARNING]
 > Se o antivírus bloquear um arquivo, pare e verifique o histórico de proteção e a origem do arquivo. Mantenha a proteção ativada.

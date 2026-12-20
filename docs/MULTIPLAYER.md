@@ -1,8 +1,8 @@
-# Multiplayer Guide (Menyoo Online, 1:1 Shared World & Multi-Region Relay)
+# Multiplayer Guide (Spofy Online, 1:1 Shared World & Multi-Region Relay)
 
 Open **`Main Menu -> Online (Co-Op)`** in-game. When you are offline (or installed in **Trainer Only** mode), networking stays completely off with zero open sockets and zero CPU/GPU overhead.
 
-The networking protocol (`crates/menyoo-mp-proto`, including the C99 cross-play header [`docs/MP_WIRE_PROTOCOL.md`](MP_WIRE_PROTOCOL.md)) and relay server (`crates/menyoo-relay`, bundled as `relay\menyoo-relay.exe` + `scripts\deploy-relay-ubuntu.sh`) are MIT open-source.
+The networking protocol (`crates/spofy-mp-proto`, including the C99 cross-play header [`docs/MP_WIRE_PROTOCOL.md`](MP_WIRE_PROTOCOL.md)) and relay server (`crates/spofy-relay`, bundled as `relay\spofy-relay.exe` + `scripts\deploy-relay-ubuntu.sh`) are MIT open-source.
 
 ## Ways to Connect
 
@@ -10,7 +10,7 @@ The networking protocol (`crates/menyoo-mp-proto`, including the C99 cross-play 
 - **5 Clean Root Rows (`Main Menu -> Online`):** **`Host Session`** (non-blocking 4-tier waterfall auto-copying your invite code, switching to `Session Status` / `Copy Invite Code` / `Leave Session` when live), **`Join by Code`** (smart clipboard peek + unified 6-char code / `host:port CODE` / direct `IP:Port` prompt), **`Public & LAN Lobbies`** (live unified browser showing nearby `[LAN]` and `[PUBLIC]` rooms together), **`Players & Teleport (N)`** (1 compact row per player opening a clean action drawer), and **`Session Options`** (`Display Name`, `Public Lobby`, `Lobby Name`, `Max Players`, `Friendly Fire`, `World Traffic & NPCs`, `HUD & Chat`, `Party Modes`, `Advanced Network`). Everything (traffic, NPCs, missions, cutscenes, radio, weather, time) syncs 1:1 automatically — zero confusing mode switches!
 - **Three Built-In Official Public Relays (`US-West San Jose 147.224.15.4:27019`, `EU-Central Frankfurt 130.61.47.123:27019`, and `South America São Paulo 152.67.61.235:27019`, all with Alt STUN `:27020`):** Clicking **`Host Session`** on **`Auto`** probes all three DDoS-hardened US, EU, and South America relays in parallel and automatically picks the lowest-ping region (with transparent cross-region Room Code joining between US, EU, and South America players!), layered with zero-Tokio pure-`std` **UPnP IGD**, **NAT-PMP (RFC 6886)**, **RFC 5389 STUN**, **Global IPv6 Direct**, and **per-NIC `MYCB` v2 LAN/VPN/IPv6 multicast beacons** (advertising each adapter's own local IP so virtual VPN adapters never hide home Wi-Fi lobbies!).
 - **Custom & Community Relays:** Enter bare hostnames (e.g. `play.example.com`, auto-defaulting to `:27019`) or `host:port`, with dual-stack IPv4/IPv6 DNS matching and a 1-click **Recent Custom Relays** list (up to 5 saved endpoints under `Session Options -> Advanced Network`).
-- **Self-Hosted VPS or Windows Relay:** Deploy on Ubuntu 24.04 in 1 command with `sudo bash scripts/deploy-relay-ubuntu.sh --region us-east` (auto-downloads the zero-dependency static `menyoo-relay-linux-x86_64` ELF with built-in DDoS/griefing guards `--max-unauth-pps-per-ip` & `--max-rooms-per-ip`), or run `relay\menyoo-relay.exe --bind 0.0.0.0:27019 --region custom` on Windows. See [Relay Hosting Guide](RELAY_HOSTING.md).
+- **Self-Hosted VPS or Windows Relay:** Deploy on Ubuntu 24.04 in 1 command with `sudo bash scripts/deploy-relay-ubuntu.sh --region us-east` (auto-downloads the zero-dependency static `spofy-relay-linux-x86_64` ELF with built-in DDoS/griefing guards `--max-unauth-pps-per-ip` & `--max-rooms-per-ip`), or run `relay\spofy-relay.exe --bind 0.0.0.0:27019 --region custom` on Windows. See [Relay Hosting Guide](RELAY_HOSTING.md).
 
 ### 2. Direct LAN / VPN Host (No Room Code)
 - **Automatic Per-NIC LAN & VPN Discovery:** Every hosted session emits `MYCB` v2 beacons across every active IPv4 subnet (Wi-Fi, Ethernet, Radmin, ZeroTier) plus IPv6 multicast `ff02::1:27016`. Friends simply open **`Public & LAN Lobbies`** and click your `[LAN]` lobby in 1 click — zero IP typing needed!
@@ -18,16 +18,16 @@ The networking protocol (`crates/menyoo-mp-proto`, including the C99 cross-play 
 
 ### 3. Direct Internet / Port Forwarding & Firewall
 - Forward **UDP `7788`** (gameplay), **UDP `27016–27018`** (LAN/P2P discovery), and **UDP `27019–27020`** (self-hosted relay / Alt STUN), or connect directly over Global IPv6 `[addr]:7788` (or let built-in UPnP IGD / NAT-PMP map it automatically!).
-- **Windows Defender Firewall:** `Install-Menyoo.cmd` automatically configures the **`Menyoo DX12 Co-Op UDP`** inbound rule (`UDP 7788,27016-27020`, `Private` & `Domain` profiles) in `Online` / `Both` modes when elevated (or run **`Install-Menyoo.cmd`** -> **`[5]`** anytime; removed automatically on uninstall).
+- **Windows Defender Firewall:** `Install-Spofy.cmd` automatically configures the **`Spofy Co-Op UDP`** inbound rule (`UDP 7788,27016-27020`, `Private` & `Domain` profiles) in `Online` / `Both` modes when elevated (or run **`Install-Spofy.cmd`** -> **`[5]`** anytime; removed automatically on uninstall).
 
 ## Relay Server CLI
 
 ```powershell
 # Windows (default UDP port 27019)
-.\relay\menyoo-relay.exe --bind 0.0.0.0:27019 --region custom
+.\relay\spofy-relay.exe --bind 0.0.0.0:27019 --region custom
 
 # Dual-stack IPv4 + IPv6 with secondary STUN port and DDoS/abuse caps
-.\relay\menyoo-relay.exe --bind 0.0.0.0:27019 --bind-v6 [::]:27019 --stun-port 27020 --max-unauth-pps-per-ip 25 --max-rooms-per-ip 4 --region custom
+.\relay\spofy-relay.exe --bind 0.0.0.0:27019 --bind-v6 [::]:27019 --stun-port 27020 --max-unauth-pps-per-ip 25 --max-rooms-per-ip 4 --region custom
 ```
 
 For Ubuntu 24.04 systemd + UFW VPS deployment, see [Relay Hosting Guide](RELAY_HOSTING.md).
@@ -53,7 +53,7 @@ For Ubuntu 24.04 systemd + UFW VPS deployment, see [Relay Hosting Guide](RELAY_H
 - **Smooth Remote Players & Visible Peer Vehicles:** Remote characters and vehicles use immediate join state bursts, guaranteed-resident streaming fallback models with seamless hot-upgrade once custom models finish loading, stale-entity auto-recovery, unlocked doors with non-jackable friend drivers, backward-compatible door/hood/trunk open-state sync (preserved even after a friend parks and exits), and seamless natural **`F`** / **`Y`** / **`Triangle`** passenger entry and exit.
 - **Reliable PvP & Unkillable God Mode:** Host **`Friendly Fire`** state syncs cleanly to clients with reliable deduplicated hit packets and death/respawn state sync, while enabling **God Mode** blocks incoming PvP hits and lethal bypasses cleanly (unless **Fair Play** disables God Mode in that lobby).
 - **1:1 Automatic Shared World (ON by Default, Up to 64 Vehicles + 64 NPCs) & Personal Autonomy:** Creating or joining a lobby automatically enables shared traffic, nearby pedestrians (configurable **`Synced Vehicles Cap`** `0..=64` and **`Synced NPCs Cap`** `0..=64` — up to `128` total synced entities via MTU-safe `<= 1200 B` chunking in `Session Options`), time of day, and weather — while strictly keeping every player's **Wanted Level / Stars, Cash, Loadout, Health/Armor, and Personal Vehicles** completely independent in Free-Roam! Scattered Co-Op HUD widgets (session bar, minimap blips, killfeed, nametags, compass, chat, party pills) upload via multi-rect DX12 dirty regions instead of copying a full 4K frame.
-- **Zero-Drop Transport & Clean Disconnects:** `menyoo-relay` rate-limits per endpoint (`ip:port`, `1200 pps`, `60s` peer timeout), upgrades sessions seamlessly from relay to direct UDP (`0 ms` hop) with `< 2.5s` automatic fallback, and handles expired/closed rooms cleanly with zero error spam.
+- **Zero-Drop Transport & Clean Disconnects:** `spofy-relay` rate-limits per endpoint (`ip:port`, `1200 pps`, `60s` peer timeout), upgrades sessions seamlessly from relay to direct UDP (`0 ms` hop) with `< 2.5s` automatic fallback, and handles expired/closed rooms cleanly with zero error spam.
 - **Firewall & Connection Troubleshooting:** See [Troubleshooting Guide](TROUBLESHOOTING.md#4-co-op-quick-join-clipboard-paste--firewall), [Relay Hosting Guide](RELAY_HOSTING.md), and [Wire Protocol Reference](MP_WIRE_PROTOCOL.md).
 
 ## What Syncs Today vs. Kept Independent / Not Synced

@@ -57,16 +57,24 @@ Already installed the skill? Use `$install-spofy`. You can also review the [agen
 
 *These previews use the menu renderer at 1920 × 1080 with sample data. The example code is not a live invitation.*
 
+## Upgrading from Menyoo
+
+Close the game and runner. Move the old trainer DLL outside the runner before installing `mods\Spofy.dll`. Keep the old `menyooStuff` folder as a backup.
+
+The bundled installer imports missing settings, keybinds, favourites, teleports, saved outfits and startup preferences from `mods\menyooStuff`. Existing Spofy files take priority. For a manual upgrade, Spofy can read a neighbouring `menyooStuff\menyooConfig.ini`. New saves go to `Spofy\spofyConfig.ini`. Copy any custom previews, headers and vehicle saves separately. Review plugins and scripts before enabling them again.
+
+Server operators should keep their existing `server.toml` and `db_path`. Fresh servers default to `data/spofy_server.db`. See the [trainer UI notes](docs/trainer-ui.md) for display settings, diagnostics and the offline preview.
+
 ## Troubleshooting
 
 | Problem | First check |
 | --- | --- |
-| The menu stays closed | Check the active runner's `mods` folder, `open_key` in `menyooConfig.ini` and the load path in `menyoo_proxy.log`. |
+| The menu stays closed | Check the active runner's `mods` folder, `open_key` in `spofyConfig.ini` and the load path in `spofy_proxy.log`. |
 | A code fails to resolve | Check both client revisions, the code and the host's network status. Short codes depend on a reachable session lookup service. |
-| Movement stutters | Compare the player's ping with frame times in `mods\menyooStuff\menyoo_diagnostics.log`. Include the runner version, commit and reproduction steps in a report. Redact personal paths, IPs, codes and passwords. |
+| Movement stutters | Compare the player's ping with frame times in `mods\Spofy\spofy_diagnostics.log`. Include the runner version, commit and reproduction steps in a report. Redact personal paths, IPs, codes and passwords. |
 
 ## Project and rights
 
 Spofy Trainer + Online is an independent, unofficial community project. It is not affiliated with, sponsored by, endorsed by or approved by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names and marks belong to their respective owners. Spofy claims no rights to the game or its assets and is not intended to infringe anyone’s intellectual property. The game and runner are distributed separately.
 
-Based on [Menyoo DX12](https://github.com/joeplenty/menyoo-dx12) under the [MIT license](LICENSE). The [earlier development history](https://github.com/Makedonskiyy/Spofy/tree/history) is preserved. The names `MenyooDX12.dll` and `menyooStuff` remain for compatibility. [Inter](assets/fonts/Inter-OFL.txt) is bundled with the project.
+Based on [Menyoo DX12](https://github.com/joeplenty/menyoo-dx12) under the [MIT license](LICENSE). The [earlier development history](https://github.com/Makedonskiyy/Spofy/tree/history) is preserved. [Inter](assets/fonts/Inter-OFL.txt) is bundled with the project.

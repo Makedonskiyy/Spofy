@@ -30,8 +30,8 @@
 ## Проверка синхронизации
 
 ```powershell
-cargo test -p menyoo-dx12 --lib -- coop::schedule::world_tests hook::world_frame:: --nocapture --test-threads=1
-cargo test -p menyoo-mp-proto
+cargo test -p spofy-trainer --lib -- coop::schedule::world_tests hook::world_frame:: --nocapture --test-threads=1
+cargo test -p spofy-mp-proto
 ```
 
 В тесте на 10 секунд хост кодирует 26 машин и 16 пешеходов, а клиенты декодируют снимки. У последнего гостя пропадает один пакет с повторным состоянием стоящей машины. Ни один объект не превысил минимальный срок хранения в 2,5 с. В сценарии на пятерых последний игрок находился у пешеходов, поэтому они сохранили обычную частоту отправки для всей группы.
@@ -49,7 +49,7 @@ cargo test -p menyoo-mp-proto
 
 ```powershell
 $env:CARGO_PROFILE_TEST_DEBUG = '0'
-cargo test -p menyoo-dx12 --lib trainer::nearby:: -- --include-ignored --nocapture --test-threads=1
+cargo test -p spofy-trainer --lib trainer::nearby:: -- --include-ignored --nocapture --test-threads=1
 ```
 
 Тест использует 2 048 слотов в памяти, радиус 24 м и лимит 32 объекта на зону. Он сравнивает раздельные запросы с общим обходом, проверяет равенство списков и чередует порядок замеров. В таблице приведены медианы 31 повтора в неоптимизированном профиле Cargo на одном ПК.
@@ -75,6 +75,6 @@ cargo test -p menyoo-dx12 --lib trainer::nearby:: -- --include-ignored --nocaptu
 
 ## Изученные решения
 
-У [FasterMP](https://github.com/traidy2222/FasterMP) полезны [разделение этапов поиска и загрузки объектов](https://github.com/traidy2222/FasterMP/blob/main/docs/world/02-streaming.md) и [запуск работы по таймеру](https://github.com/traidy2222/FasterMP/commit/294ad512a156ff3030ea5ca9ac807a9d306d4873). Для Menyoo эти принципы реализованы локально в существующем цикле синхронизации. В форке [ElPistoleroDev/sixm](https://github.com/ElPistoleroDev/sixm/pull/28) есть отдельное изменение для диагностики выхода из машины.
+У [FasterMP](https://github.com/traidy2222/FasterMP) полезны [разделение этапов поиска и загрузки объектов](https://github.com/traidy2222/FasterMP/blob/main/docs/world/02-streaming.md) и [запуск работы по таймеру](https://github.com/traidy2222/FasterMP/commit/294ad512a156ff3030ea5ca9ac807a9d306d4873). Для Spofy эти принципы реализованы локально в существующем цикле синхронизации. В форке [ElPistoleroDev/sixm](https://github.com/ElPistoleroDev/sixm/pull/28) есть отдельное изменение для диагностики выхода из машины.
 
 [PlaySixM/server](https://github.com/PlaySixM/server) публикует установку и материалы по хостингу. [Журнал SixM](https://sixm.win/changelog/) описывает поведение пассажиров и общего мира. По этим материалам нельзя сравнить затраты CPU клиентских реализаций. Сторонние исходники и новые серверные зависимости в проект не добавлены.

@@ -1,11 +1,11 @@
-//! Cleanroom, self-validating 5-byte `CALL rel32` main-thread tick dispatcher for Menyoo PC.
+//! Cleanroom, self-validating 5-byte `CALL rel32` main-thread tick dispatcher for Spofy PC.
 //!
 //! Why a call-site hook instead of a 14-byte prologue detour?
 //! - ZERO stolen instructions & ZERO RIP-relative instruction relocation bugs!
 //! - Verifies the exact `0xE8` opcode + original `rel32` target before patching.
 //! - Allocates a tiny 33-byte Win64-aligned executable stub within ±1.8 GB of the call site:
 //!     `sub rsp, 0x28; mov rax, orig; call rax; mov rax, rust_tick; call rax; add rsp, 0x28; ret`
-//! - Drains Menyoo's thread-safe command queue directly on the title's own main simulation
+//! - Drains Spofy's thread-safe command queue directly on the title's own main simulation
 //!   thread (with valid engine TLS), handles async model-streaming vehicle spawn retries,
 //!   and runs all active trainer loops with ~10 ns idle overhead.
 
@@ -71,7 +71,7 @@ pub const LOOP_VEH_POWER: u64 = 1 << 27;
 pub const LOOP_FUN_GUN: u64 = 1 << 28;
 pub const LOOP_BODYGUARD_FOLLOW: u64 = 1 << 29;
 pub const LOOP_SPOONER_ATTACH: u64 = 1 << 30;
-// Schema v8.0 GTA & Classic Menyoo loops
+// Schema v8.0 GTA & Classic Spofy loops
 pub const LOOP_INF_CORES_SPECIAL: u64 = 1 << 31;
 pub const LOOP_VEH_INF_FUEL: u64 = 1 << 32;
 pub const LOOP_NO_WITNESSES: u64 = 1 << 33;
@@ -82,7 +82,7 @@ pub const LOOP_BULLETPROOF_IN_VEH: u64 = 1 << 37;
 pub const LOOP_VEH_CAR_JUMP: u64 = 1 << 38;
 pub const LOOP_VEH_SUPER_BRAKE: u64 = 1 << 39;
 pub const LOOP_VEH_STICKY_TIRES: u64 = 1 << 40;
-// Schema v9.0 Full Menyoo Remake loops
+// Schema v9.0 Full Spofy Remake loops
 pub const LOOP_VEH_RAINBOW_NEON: u64 = 1 << 41;
 pub const LOOP_VEH_AUTO_FLIP: u64 = 1 << 42;
 pub const LOOP_VEH_INVISIBLE: u64 = 1 << 43;
@@ -252,7 +252,7 @@ pub(crate) const NO_HIT_REACTIONS_FLAGS: &[(u32, bool)] = &[
 /// `eDamageProofFlags::DPF_NotDamagedByAnything` = 4 (verified from metadata).
 const DPF_NOT_DAMAGED_BY_ANYTHING: u32 = 4;
 
-/// Engine action queued from Menyoo UI/Hotkeys and executed safely on the main simulation thread.
+/// Engine action queued from Spofy UI/Hotkeys and executed safely on the main simulation thread.
 #[derive(Clone, Copy, Debug)]
 pub enum MainThreadCmd {
     ReplenishAndRepair,
@@ -365,7 +365,7 @@ pub enum MainThreadCmd {
     VehicleInstantStop,
     CleanActiveWeapon,
     CycleWeaponAmmoType,
-    // Schema v9.0 Full Menyoo Remake: Armed Defending/Attacking Peds, Gang Wars, Vehicle Wheel/Stunt, World Chaos & Spooner DB
+    // Schema v9.0 Full Spofy Remake: Armed Defending/Attacking Peds, Gang Wars, Vehicle Wheel/Stunt, World Chaos & Spooner DB
     SpawnPedEx {
         hash64: u64,
         /// 0 = Neutral, 1 = Armed Defending Bodyguard, 2 = Armed Hostile Attacker
@@ -510,7 +510,7 @@ pub enum MainThreadCmd {
     SpoonerToggleSelectedCollision,
     SpoonerDropPortal(u8),
     SpoonerStartPedTaskSequence(u8),
-    // `v4.2.9` (`@scortyshow`) Classic Menyoo Object Spooner (`F9`) Engine Commands
+    // `v4.2.9` (`@scortyshow`) Classic Spofy Object Spooner (`F9`) Engine Commands
     SpoonerSetCamActive(bool),
     SpoonerSetDrag {
         active: bool,
@@ -1066,9 +1066,9 @@ pub enum MainThreadCmd {
     TriggerAnimalWarnOrRoar,
     /// Applies the stored independent body height/muscle/fat profile for protagonist slot `0`, `1`, or `2` (`@doqabi`).
     ApplyProtagBodyProfileSlot(u8),
-    /// Captures the player's LIVE full MetaPed stack (hair, beard, makeup, tattoos, body details, clothing, accessories) + morphs and writes `menyooStuff/Outfits/<name>.json`.
+    /// Captures the player's LIVE full MetaPed stack (hair, beard, makeup, tattoos, body details, clothing, accessories) + morphs and writes `Spofy/Outfits/<name>.json`.
     SaveFullCurrentOutfit,
-    /// Auto-scans ALL live `CMetaVehicle` mod categories, plate & paint on the main thread, enriches the queued `SavedCustomVehicle`, and writes `menyooStuff/Vehicles/<name>.json` (`#51`).
+    /// Auto-scans ALL live `CMetaVehicle` mod categories, plate & paint on the main thread, enriches the queued `SavedCustomVehicle`, and writes `Spofy/Vehicles/<name>.json` (`#51`).
     SaveFullCurrentVehicle,
     /// Atomically applies a queued `SavedOutfit` via `OutfitComposer` (`kind = 3`) + deferred morph/scale settle.
     ApplySavedOutfitFull,
@@ -2445,7 +2445,7 @@ pub fn set_manual_trans_pad_toggle(enabled: bool) {
 
 /// Stage 2 (`GH #77`, `#1305`/`#1307`): Lock-free host-level `LB` / `L1` suppression bridge to
 /// `proxy/src/lib.rs::menyoo_proxy_set_suppress_lb`. Prevents `LB` from drawing a drive-by weapon
-/// while shifting down in Controller Manual Transmission Shift Mode, without blocking Menyoo's
+/// while shifting down in Controller Manual Transmission Shift Mode, without blocking Spofy's
 /// own snooped `LB` reader or menu-open navigation.
 #[cfg_attr(feature = "coop-standalone", allow(dead_code))]
 fn set_proxy_suppress_lb(active: bool) {
@@ -4575,7 +4575,7 @@ pub fn enrich_saved_vehicle_from_live(v: &mut trainer::SavedCustomVehicle) {
     if !owner_matches {
         return;
     }
-    if v.plate_text.trim().is_empty() || v.plate_text.eq_ignore_ascii_case("MENYOO") {
+    if v.plate_text.trim().is_empty() || v.plate_text.eq_ignore_ascii_case("SPOFY") {
         let live_plate = live_vehicle_plate_text();
         if !live_plate.trim().is_empty() {
             v.plate_text = live_plate;
@@ -4693,7 +4693,7 @@ static PENDING_APPLY_WEAPON_LOADOUT_REQ: Mutex<Option<trainer::SavedWeaponLoadou
 static SAVED_WEAPON_LOADOUT_WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 static LAST_SAVED_WEAPON_LOADOUT_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-/// Queues a live main-thread carried weapon capture & JSON save to `menyooStuff/Loadouts/<name>.json`.
+/// Queues a live main-thread carried weapon capture & JSON save to `Spofy/Loadouts/<name>.json`.
 pub fn queue_save_weapon_loadout(stuff_dir: std::path::PathBuf, name: String) {
     if let Ok(mut g) = PENDING_SAVE_WEAPON_LOADOUT_REQ.lock() {
         *g = Some((stuff_dir, name));
@@ -5015,7 +5015,7 @@ pub(crate) fn compute_master_cash_override_budget(cash_target: i64, savings_targ
 static CASH_CAP_TARGET_I64: AtomicI64 = AtomicI64::new(CASH_CAP_UNLOCKED_I64);
 /// Optional dedicated Phone Savings (`0x54A4FBDB`) cap override (`0` = follow `CASH_CAP_TARGET_I64`).
 static SAVINGS_CAP_TARGET_I64: AtomicI64 = AtomicI64::new(0);
-/// Persisted flag (`menyooConfig.ini` `[gameplay] keep_custom_cash_caps`): auto-apply custom Cash/Savings caps on boot.
+/// Persisted flag (`spofyConfig.ini` `[gameplay] keep_custom_cash_caps`): auto-apply custom Cash/Savings caps on boot.
 static KEEP_CUSTOM_CASH_CAPS_ON_BOOT: AtomicBool = AtomicBool::new(false);
 /// Exact verified `CURRENCY_CASH` leaf slot hashes belonging to Phone Savings (`0x54A4FBDB`):
 /// Ch1 `$5K` (`0x937A1270`), Ch2 `+$95K` (`0x788D0627`), Ch3 `+$400K` (`0xA4373F43`),
@@ -5185,7 +5185,7 @@ pub fn set_savings_cap_target(cap: i64) {
     SAVINGS_CAP_TARGET_I64.store(norm, Ordering::Relaxed);
 }
 
-/// Controls whether configured custom Cash / Phone Savings caps auto-apply on boot (`menyooConfig.ini`).
+/// Controls whether configured custom Cash / Phone Savings caps auto-apply on boot (`spofyConfig.ini`).
 #[inline]
 pub fn set_keep_custom_cash_caps(enable: bool) {
     KEEP_CUSTOM_CASH_CAPS_ON_BOOT.store(enable, Ordering::Relaxed);
@@ -6125,7 +6125,7 @@ pub(crate) fn combine_pause_menu_active(g_paused: bool, any_pause_uiapp_running:
 /// Pure Co-Op HUD suppression predicate (`v4.3.1` `#1862` / `#1863`):
 /// returns `true` on Pause Menu/Map, 2D loading screens, black screen fades (`>= 0.15` or faded-out),
 /// letterboxed scenes (`blend > 0.01` or UI HUD letterbox occlusion), and active cutscenes — while
-/// guaranteed `false` in normal unpaused 3D gameplay (and NEVER hiding the main `F7` Menyoo menu!).
+/// guaranteed `false` in normal unpaused 3D gameplay (and NEVER hiding the main `F7` Spofy menu!).
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub(crate) fn compute_should_suppress_coop_hud(
@@ -6204,7 +6204,7 @@ pub(crate) fn should_defer_pause_mission_action(
 
 /// Lock-free check whether Co-Op HUD overlays (pill, 3D nametags, minimap blips, party/story HUD,
 /// banners, killfeed, chat, compass, fallback strip) should hide on this Present frame.
-/// NEVER used to hide the main `F7` Menyoo menu itself!
+/// NEVER used to hide the main `F7` Spofy menu itself!
 pub fn should_suppress_coop_hud() -> bool {
     is_game_paused() || COOP_HUD_SUPPRESSED_LIVE.load(Ordering::Relaxed)
 }
@@ -7180,7 +7180,7 @@ static FUN_GUN_MODE: AtomicU32 = AtomicU32::new(0);
 static PED_DENSITY_BITS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 static VEH_DENSITY_BITS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 
-/// Seeds initial population density multipliers (`0.0..=3.0`) from `menyooConfig.ini`
+/// Seeds initial population density multipliers (`0.0..=3.0`) from `spofyConfig.ini`
 /// so persisted population settings take effect on the very first main-thread tick.
 pub fn set_initial_population(ped_density: f32, veh_density: f32) {
     let pd = if ped_density.is_finite() {
@@ -7863,7 +7863,7 @@ pub fn set_probe_input_bits(bits: u32) {
     PROBE_INPUT_BITS.store(bits, Ordering::Release);
 }
 
-/// Opt-in auto-install flag: `MENYOO_DX12_LIVE_HOOKS=1` (also installable live from Menyoo UI).
+/// Opt-in auto-install flag: `MENYOO_DX12_LIVE_HOOKS=1` (also installable live from Spofy UI).
 pub fn auto_install_env() -> bool {
     std::env::var("MENYOO_DX12_LIVE_HOOKS")
         .ok()
@@ -13046,7 +13046,7 @@ extern "system" fn menyoo_main_tick_trampoline() {
                 batch_len,
                 loops,
                 loops_ex,
-                "[MENYOO-PROF] TICK_SPIKE_GT_4MS"
+                "[SPOFY-PROF] TICK_SPIKE_GT_4MS"
             );
         }
     }
@@ -13058,7 +13058,7 @@ extern "system" fn menyoo_main_tick_trampoline() {
             text_ms,
             cmd_ms,
             wep_q_ms,
-            "[MENYOO-HOOK] SLOW_TICK"
+            "[SPOFY-HOOK] SLOW_TICK"
         );
     }
     MAIN_TICKS.store(tick, Ordering::Release);
@@ -15061,7 +15061,7 @@ fn uninstall_player_spatial_worker_null_guard() {
 
 /// Verified 19-byte RIP-free, branch-free prologue of `apply_ped_metaped_exprs` (`0x027ab9e0`):
 /// `push r15; push r14; push r13; push r12; push rsi; push rdi; push rbp; push rbx; sub rsp, 0xa8`.
-/// Guards BOTH Menyoo and the game's own native caller (`0x01182ebd`) against `0xC0000005` at
+/// Guards BOTH Spofy and the game's own native caller (`0x01182ebd`) against `0xC0000005` at
 /// `+0x27aba8b` (`mov al, [r15 + 0x3d]`) when `dh->vtable[0x120](dh)` returns NULL during early-
 /// chapter or non-MetaPed skin swaps.
 pub(crate) const APPLY_METAPED_EXPRS_PROLOGUE: [u8; 19] = [
@@ -19325,7 +19325,7 @@ fn is_manual_veh_spawn(post: Option<VehPostSpawn>) -> bool {
     matches!(post, None | Some(VehPostSpawn::SavedCustom))
 }
 
-/// Appends one concise crash-diagnostic breadcrumb line to `menyooStuff/menyoo_proxy.log`
+/// Appends one concise crash-diagnostic breadcrumb line to `Spofy/spofy_proxy.log`
 /// when `proxy_log_enabled` is ON (`0.00 ms` atomic fast-exit when OFF).
 fn log_veh_spawn_breadcrumb(msg: &str) {
     if !crate::proxy_log_enabled() {
@@ -19333,14 +19333,14 @@ fn log_veh_spawn_breadcrumb(msg: &str) {
     }
     let stuff = crate::config::resolve_stuff_dir();
     let _ = std::fs::create_dir_all(&stuff);
-    let path = stuff.join("menyoo_proxy.log");
+    let path = stuff.join("spofy_proxy.log");
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
     {
-        let _ = writeln!(f, "[Menyoo VehSpawn] {msg}");
+        let _ = writeln!(f, "[Spofy VehSpawn] {msg}");
         let _ = f.flush();
     }
 }
@@ -22291,7 +22291,7 @@ fn apply_clear_all_workout_cooldowns(base: u64, rvas: &RvaTable) -> usize {
     cleared
 }
 
-/// Pure `v4.1.1` (`GH #83`): maps Menyoo's `1..=5` Gym Fitness level onto the phone Fitness App's
+/// Pure `v4.1.1` (`GH #83`): maps Spofy's `1..=5` Gym Fitness level onto the phone Fitness App's
 /// live `ScriptCharacterPhysique` `(tier_0_to_3, workout_xp)` pair (`1 -> (0, 0)` Lv 1/4,
 /// `4 -> (3, 25)` Lv 4/4, `5 -> (3, 30)` Lv 4/4 + 100% full radial ring).
 #[inline]
@@ -22630,7 +22630,7 @@ fn dump_script_char_physique_live(base: u64, rvas: &RvaTable, tag: &str) {
         }
     };
     let stuff = crate::config::resolve_stuff_dir();
-    write_to(&stuff.join("menyoo_proxy.log"));
+    write_to(&stuff.join("spofy_proxy.log"));
     if let Ok(snap_dir) = std::env::var("MENYOO_SNAP_DIR")
         && !snap_dir.is_empty()
     {
@@ -22987,7 +22987,7 @@ pub(crate) fn should_apply_saved_veh_factory_preset_and_combo(
 /// override `paint_ids[0]` / `paint_ids[1]` AFTER preset paints are applied so custom RGB never
 /// gets clobbered by a preset ID, preset IDs never get overwritten by an untouched RGB slot, and
 /// garage-applied MetaVehicle paint mods (`0xfdb508cb` / `0x96853611`) are NEVER clobbered by
-/// Menyoo's untouched default neon-cyan (`[0, 210, 255]`) / hot-pink (`[255, 68, 168]`) placeholders!
+/// Spofy's untouched default neon-cyan (`[0, 210, 255]`) / hot-pink (`[255, 68, 168]`) placeholders!
 pub(crate) fn resolve_saved_veh_paint_overrides(v: &trainer::SavedCustomVehicle) -> (bool, bool) {
     const DEFAULT_PRI_PLACEHOLDER: [u8; 3] = [0, 210, 255];
     const DEFAULT_SEC_PLACEHOLDER: [u8; 3] = [255, 68, 168];
@@ -23003,7 +23003,7 @@ pub(crate) fn resolve_saved_veh_paint_overrides(v: &trainer::SavedCustomVehicle)
         .iter()
         .any(|&(c, ih)| c == META_SEC_PAINT_CAT && ih != 0);
     // Wave 7.5 (`wolfcloaked`): motorcycles & garage builds can store frame/fork/trim material
-    // swatches as `cat_hash == 0` items inside `v.mod_items`; never let untouched Menyoo default
+    // swatches as `cat_hash == 0` items inside `v.mod_items`; never let untouched Spofy default
     // neon-cyan / hot-pink placeholders clobber a garage build's authentic material finish!
     let has_raw_garage_mods = v.mod_items.iter().any(|&(c, ih)| c == 0 && ih != 0);
 
@@ -24375,7 +24375,7 @@ fn record_active_protag_body_profile_field(
 /// - `NoOp`: neither the incoming protagonist nor the outgoing session has any user body edits ->
 ///   touch ZERO engine scale/expression APIs so vanilla protagonist heights & torso meshes stay untouched!
 /// - `ResetOverrideStateOnly`: outgoing protagonist had active trainer overrides, incoming protagonist
-///   is unedited -> clear ONLY Menyoo's override atomics & skin-matrix hook; NEVER write `0.0` fat/muscle
+///   is unedited -> clear ONLY Spofy's override atomics & skin-matrix hook; NEVER write `0.0` fat/muscle
 ///   or `1.0` scale onto an unedited incoming protagonist!
 /// - `ApplyProfile`: incoming protagonist has explicit user edits -> apply ONLY those edited channels!
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31364,7 +31364,7 @@ fn apply_force_weather_with_precip(
 
 /// Captures the player's currently carried weapons (active weapon + 18 attach-point wheel slots first,
 /// followed by carried `CInventory` weapon items, deduplicated & filtered cleanly) and saves to
-/// `menyooStuff/Loadouts/<name>.json` (`Alucard`).
+/// `Spofy/Loadouts/<name>.json` (`Alucard`).
 fn apply_save_current_weapon_loadout(base: u64, rvas: &RvaTable) {
     let req = PENDING_SAVE_WEAPON_LOADOUT_REQ
         .lock()
@@ -35752,14 +35752,14 @@ fn apply_unlock_bank_and_workshops(base: u64, rvas: &RvaTable) {
     log_buckme_diag_snapshot(base, rvas, "UnlockBank");
 }
 
-/// Compact 5-line BuckMe diagnostic snapshot written to `menyooStuff/menyoo_proxy.log` ONLY on
+/// Compact 5-line BuckMe diagnostic snapshot written to `Spofy/spofy_proxy.log` ONLY on
 /// explicit `Repair` / `Unlock Bank` clicks when `proxy_log_enabled()` is ON (`#1438` Fix 5).
 fn log_buckme_diag_snapshot(base: u64, rvas: &RvaTable, tag: &str) {
     if !crate::proxy_log_enabled() || base <= 0x10000 {
         return;
     }
     use std::fmt::Write as _;
-    let mut out = format!("[Menyoo BuckMe:{tag}]\n");
+    let mut out = format!("[Spofy BuckMe:{tag}]\n");
     if rvas.g_unlock_mgr != 0
         && rvas.fn_unlock_mgr_lookup_ptr != 0
         && let Some(mgr) = trainer::safe_read::<u64>((base + rvas.g_unlock_mgr) as usize)
@@ -35859,7 +35859,7 @@ fn log_buckme_diag_snapshot(base: u64, rvas: &RvaTable, tag: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(stuff.join("menyoo_proxy.log"))
+        .open(stuff.join("spofy_proxy.log"))
     {
         use std::io::Write as _;
         let _ = write!(f, "{out}");
@@ -35910,7 +35910,7 @@ fn probe_slot_find_avails(base: u64, rvas: &RvaTable, inv: u64, slot_hash: u32) 
 
 /// Queries exact live engine `CInventory::GetMaxCapacity` and, when Checking (`0x545aa73a`) returns
 /// `-1` due to an unowned/capped `-1` leaf chain (`0x02ebe262..0x02ebe272`), probes `FindSlotsForItem`
-/// (`#1438` Fix 2) so Menyoo reports the real finite effective Checking limit (`bal + sum(avail)`)!
+/// (`#1438` Fix 2) so Spofy reports the real finite effective Checking limit (`bal + sum(avail)`)!
 fn query_effective_slot_max_capacity_with_avails(
     base: u64,
     rvas: &RvaTable,
@@ -39010,7 +39010,7 @@ fn try_add_cash_first_stack_delta(
     }
 }
 
-/// Appends a single concise cash-add diagnostic line to `menyooStuff/menyoo_proxy.log` when proxy
+/// Appends a single concise cash-add diagnostic line to `Spofy/spofy_proxy.log` when proxy
 /// logging is enabled so any remaining BuckMe edge case has full stack/tier/before-after telemetry.
 #[allow(clippy::too_many_arguments)]
 fn log_cash_add_diag(
@@ -39039,12 +39039,12 @@ fn log_cash_add_diag(
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(stuff.join("menyoo_proxy.log"))
+        .open(stuff.join("spofy_proxy.log"))
     {
         use std::io::Write as _;
         let _ = writeln!(
             f,
-            "[Menyoo Cash:Add] acct={account} inv={inv_id:#010x} req={req} clamped={clamped} cap={live_cap}(unlk={caps_unlocked}) tier={tier} before={before} after={after} tx={tx_opt:?} stacks={} first={first_desc}",
+            "[Spofy Cash:Add] acct={account} inv={inv_id:#010x} req={req} clamped={clamped} cap={live_cap}(unlk={caps_unlocked}) tier={tier} before={before} after={after} tx={tx_opt:?} stacks={} first={first_desc}",
             stacks.len()
         );
     }
@@ -40698,7 +40698,7 @@ fn finish_ped_spawn_now(
         mp_comp = format_args!("{mp_comp:#x}"),
         applied_oh = format_args!("{applied_oh:#x}"),
         spawn_pos = ?spawn_pos,
-        "[MENYOO-PED-SPAWN] dressed & verified visible"
+        "[SPOFY-PED-SPAWN] dressed & verified visible"
     );
 
     DIAG_LAST_SPAWNED_PED.store(new_ped, Ordering::Relaxed);
@@ -42260,7 +42260,7 @@ fn apply_recruit_closest_npc_as_bodyguard(
     true
 }
 
-/// Classic Menyoo Ped Riot Mode: nearby NPCs turn hostile to everyone, get armed & brawl each other!
+/// Classic Spofy Ped Riot Mode: nearby NPCs turn hostile to everyone, get armed & brawl each other!
 /// Caches already-flagged NPCs and budgets newly agitated peds to 4 per pass (zero 60-call spikes!).
 fn step_ped_riot(base: u64, rvas: &RvaTable) {
     let Some(player) = read_local_ped(base, rvas) else {
@@ -43217,7 +43217,7 @@ fn spawn_placed_prop_with_spec(
 }
 
 // ---------------------------------------------------------------------------
-// Schema v8.0 GTA Exclusive Systems & Classic Menyoo Live Helpers
+// Schema v8.0 GTA Exclusive Systems & Classic Spofy Live Helpers
 // ---------------------------------------------------------------------------
 
 // Active-only Infinite Stamina (PR `#202`): block finite negative deltas on the tracked local
@@ -43240,14 +43240,14 @@ fn log_inf_stamina_event(msg: &str) {
     }
     let stuff = crate::config::resolve_stuff_dir();
     let _ = std::fs::create_dir_all(&stuff);
-    let path = stuff.join("menyoo_proxy.log");
+    let path = stuff.join("spofy_proxy.log");
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
     {
-        let _ = writeln!(f, "[Menyoo InfStamina] {msg}");
+        let _ = writeln!(f, "[Spofy InfStamina] {msg}");
         let _ = f.flush();
     }
 }
@@ -44220,7 +44220,7 @@ fn apply_vehicle_instant_stop(base: u64, rvas: &RvaTable) {
     set_entity_velocity_native(base, rvas, veh, [0.0, 0.0, -0.3]);
 }
 
-/// Classic Menyoo Car Jump: press Spacebar / RB (`0x0800`) while driving to bunny-hop!
+/// Classic Spofy Car Jump: press Spacebar / RB (`0x0800`) while driving to bunny-hop!
 fn step_veh_car_jump(base: u64, rvas: &RvaTable) {
     let pressed = input_car_jump_held(); // Space or RB (0x0800)
     if !pressed {
@@ -44247,7 +44247,7 @@ fn step_veh_car_jump(base: u64, rvas: &RvaTable) {
     }
 }
 
-/// Classic Menyoo Instant Super Brake: press `X` or `LT + A` while driving to freeze momentum instantly!
+/// Classic Spofy Instant Super Brake: press `X` or `LT + A` while driving to freeze momentum instantly!
 fn step_veh_super_brake(base: u64, rvas: &RvaTable) {
     if !input_super_brake_held() {
         return;
@@ -44261,7 +44261,7 @@ fn step_veh_super_brake(base: u64, rvas: &RvaTable) {
     set_entity_velocity_native(base, rvas, veh, [0.0, 0.0, -0.35]);
 }
 
-/// Classic Menyoo Sticky Tires / Downforce Grip: applies smooth physics downward velocity bias
+/// Classic Spofy Sticky Tires / Downforce Grip: applies smooth physics downward velocity bias
 /// while accelerating (NEVER teleports `ped_pos_packed` into the road, and suppressed during
 /// Brake/Handbrake burnouts so standing burnouts never stall — `v4.2.8`!).
 fn step_veh_sticky_tires(base: u64, rvas: &RvaTable) {
@@ -44599,7 +44599,7 @@ fn apply_cycle_weapon_ammo_type(base: u64, rvas: &RvaTable) {
 }
 
 // ---------------------------------------------------------------------------
-// Schema v9.0 Classic Menyoo Vehicle Extras & World Chaos Helpers
+// Schema v9.0 Classic Spofy Vehicle Extras & World Chaos Helpers
 // ---------------------------------------------------------------------------
 
 fn apply_vehicle_invisible(base: u64, rvas: &RvaTable, invisible: bool) {
@@ -44815,7 +44815,7 @@ fn step_veh_auto_flip(base: u64, rvas: &RvaTable) {
     }
 }
 
-/// Classic Menyoo Force Push Shockwave: blasts all nearby vehicles & NPCs radially outward + skyward!
+/// Classic Spofy Force Push Shockwave: blasts all nearby vehicles & NPCs radially outward + skyward!
 fn apply_force_push_shockwave(base: u64, rvas: &RvaTable, radius: f32, strength: f32) {
     let Some(ped) = read_local_ped(base, rvas) else {
         return;
@@ -44850,7 +44850,7 @@ fn apply_force_push_shockwave(base: u64, rvas: &RvaTable, radius: f32, strength:
     }
 }
 
-/// Classic Menyoo Black Hole Vortex: pulls nearby vehicles & NPCs smoothly into a swirling vortex 18m ahead!
+/// Classic Spofy Black Hole Vortex: pulls nearby vehicles & NPCs smoothly into a swirling vortex 18m ahead!
 fn step_black_hole_vortex(base: u64, rvas: &RvaTable, tick: u64) {
     let Some(ped) = read_local_ped(base, rvas) else {
         return;
@@ -46502,7 +46502,7 @@ fn apply_vehicle_fuel_rate(base: u64, rvas: &RvaTable, rate: f32) {
     }
 }
 
-/// Classic Menyoo One-Click Max Upgrade:
+/// Classic Spofy One-Click Max Upgrade:
 /// - Safe on EVERY vehicle class (cars, bikes, quads, watercraft/boats, aircraft, trains, bicycles):
 ///   full silent repair + super-wash + full fuel + showroom gloss + saved custom RGB.
 /// - Automotive road mods (real MetaVehicle Nitrous `0x045f8274` + full nitrous charge +
@@ -46714,7 +46714,7 @@ fn apply_weapon_never_degrade(base: u64, rvas: &RvaTable, never_degrade: bool) {
     }
 }
 
-/// Classic Menyoo Drive On Water / Invisible Sky Highway: clamps vehicle Z >= `WATER_PLANE_Z`
+/// Classic Spofy Drive On Water / Invisible Sky Highway: clamps vehicle Z >= `WATER_PLANE_Z`
 /// so you glide smoothly over ocean, rivers, and canals without sinking!
 fn step_veh_drive_on_water(base: u64, rvas: &RvaTable) {
     let Some(veh) = read_current_vehicle(base, rvas) else {
@@ -46748,7 +46748,7 @@ fn step_veh_drive_on_water(base: u64, rvas: &RvaTable) {
     }
 }
 
-/// Classic Menyoo Drive On Walls / Super Downforce: pushes vehicle smoothly along `-up` via
+/// Classic Spofy Drive On Walls / Super Downforce: pushes vehicle smoothly along `-up` via
 /// real physics velocity instead of teleporting `ped_pos_packed` into the ground (`GH #129`).
 fn step_veh_super_downforce(base: u64, rvas: &RvaTable) {
     if !input_accel_held() {
@@ -46777,7 +46777,7 @@ fn step_veh_super_downforce(base: u64, rvas: &RvaTable) {
     }
 }
 
-/// Classic Menyoo Phantom Wedge / Ramp Plow: blasts oncoming vehicles in a 10m forward cone skyward & out of your lane!
+/// Classic Spofy Phantom Wedge / Ramp Plow: blasts oncoming vehicles in a 10m forward cone skyward & out of your lane!
 fn step_veh_ramp_plow(base: u64, rvas: &RvaTable) {
     let Some(veh) = read_current_vehicle(base, rvas) else {
         return;
@@ -47195,7 +47195,7 @@ fn triggerbot_tap_left_mouse() -> bool {
     }
 }
 
-/// Classic Menyoo Drunk Mode: gentle staggered lateral sway while walking on foot!
+/// Classic Spofy Drunk Mode: gentle staggered lateral sway while walking on foot!
 fn step_drunk_mode(base: u64, rvas: &RvaTable, tick: u64) {
     if read_current_vehicle(base, rvas).is_some() {
         return;
@@ -47221,7 +47221,7 @@ fn step_drunk_mode(base: u64, rvas: &RvaTable, tick: u64) {
     }
 }
 
-/// Classic Menyoo Super Swim: turbo forward velocity when holding Shift+W or Stick+A near/below water level!
+/// Classic Spofy Super Swim: turbo forward velocity when holding Shift+W or Stick+A near/below water level!
 fn step_super_swim(base: u64, rvas: &RvaTable) {
     if !input_forward_on_foot() || !input_sprint_held() || read_current_vehicle(base, rvas).is_some() {
         return;
@@ -50162,7 +50162,7 @@ fn apply_hair_color_direct_to_ped(
 }
 
 /// Reads the live ped's active `(primary_preset, secondary_preset)` hair color hashes (`#ticket-0019`):
-/// prefers Menyoo's active `PED_HAIR_COLOR_OVERRIDE` entry for `ped`, then falls back to inspecting
+/// prefers Spofy's active `PED_HAIR_COLOR_OVERRIDE` entry for `ped`, then falls back to inspecting
 /// live hair / facial-hair draw components (`[draw_comp + 0x1f0]` / `[draw_comp + 0x1f4]`).
 fn read_ped_live_hair_color_presets(base: u64, rvas: &RvaTable, ped: u64) -> (u32, u32) {
     if ped <= 0x10000 {
@@ -50809,7 +50809,7 @@ fn snapshot_orig_protag_appearance_before_swap(base: u64, rvas: &RvaTable, ped: 
 
 /// Pure policy gating `ORIG_PLAYER_SKIN_HASH64` updates and baseline appearance snapshots
 /// (`#38` follow-up `@sikrohytv125`):
-/// - While a Menyoo Model Swap is active (`model_swapped == true`) and `existing_orig != 0`
+/// - While a Spofy Model Swap is active (`model_swapped == true`) and `existing_orig != 0`
 ///   differs from `live_m64` (e.g. `Strip Protag A -> Swap to Protag B -> Strip Protag B`),
 ///   NEVER overwrite `existing_orig` or snapshot the swapped model so `Restore Original Character`
 ///   ALWAYS returns to the true original protagonist with their exact pre-strip appearance!
@@ -52358,7 +52358,7 @@ fn scan_metaped_detail_catalog_once(base: u64, rvas: &RvaTable) -> usize {
     if crate::proxy_log_enabled() && !log_lines.is_empty() {
         let stuff = crate::config::resolve_stuff_dir();
         let _ = std::fs::create_dir_all(&stuff);
-        let path = stuff.join("menyoo_proxy.log");
+        let path = stuff.join("spofy_proxy.log");
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
@@ -59311,7 +59311,7 @@ fn step_extended_loops_v11(base: u64, rvas: &RvaTable, ex: u64, tick: u64, menu_
         }
     }
 
-    // 2. Breathe Fire (classic Menyoo): breathes flame jets ahead while holding F or Xbox RB!
+    // 2. Breathe Fire (classic Spofy): breathes flame jets ahead while holding F or Xbox RB!
     if (ex & LOOP_EX_BREATHE_FIRE) != 0 && !menu_open && tick % 6 == 0 && input_breathe_fire_held()
         && let Some(ped) = read_local_ped(base, rvas)
         && let Some((_, pfwd, _, ppos)) = trainer::read_entity_basis_and_pos(ped, rvas)
@@ -59443,7 +59443,7 @@ fn step_extended_loops_v11(base: u64, rvas: &RvaTable, ex: u64, tick: u64, menu_
         }
     }
 
-    // 9. Classic Menyoo Animal / Ped Riding Loop: seats player atop mount and steers via WASD/Stick + Space/X!
+    // 9. Classic Spofy Animal / Ped Riding Loop: seats player atop mount and steers via WASD/Stick + Space/X!
     if (ex & LOOP_EX_ANIMAL_RIDE) != 0 {
         let mount = RIDDEN_PED_PTR.load(Ordering::Relaxed);
         if !trainer::is_entity_live_in_pool(base, rvas, rvas.ped_pool, mount) {
@@ -63589,7 +63589,7 @@ fn resolve_donor_look_for_copied_outfit(
 
 /// Captures the local player's COMPLETE live MetaPed appearance (body base/details, hair, beard,
 /// eyebrows, makeup, tattoos, clothing, and accessories) + live physique & granular morphs directly
-/// on the main thread and writes `menyooStuff/Outfits/<name>.json`!
+/// on the main thread and writes `Spofy/Outfits/<name>.json`!
 fn apply_save_full_current_outfit(base: u64, rvas: &RvaTable) {
     let req = PENDING_SAVE_FULL_OUTFIT_REQ
         .try_lock()
@@ -63604,14 +63604,14 @@ fn apply_save_full_current_outfit(base: u64, rvas: &RvaTable) {
     let Some(ped) = read_local_ped(base, rvas) else {
         append_save_path_diag_log(
             &stuff_dir,
-            &format!("[Menyoo SaveOutfit] skipped '{name}': no active local ped"),
+            &format!("[Spofy SaveOutfit] skipped '{name}': no active local ped"),
         );
         return;
     };
     if IS_ANIMAL_PLAYER.load(Ordering::Relaxed) || !ped_has_metaped(base, rvas, ped) {
         append_save_path_diag_log(
             &stuff_dir,
-            &format!("[Menyoo SaveOutfit] skipped '{name}': current ped has no MetaPed clothing component"),
+            &format!("[Spofy SaveOutfit] skipped '{name}': current ped has no MetaPed clothing component"),
         );
         return;
     }
@@ -63718,7 +63718,7 @@ fn apply_save_full_current_outfit(base: u64, rvas: &RvaTable) {
             append_save_path_diag_log(
                 &stuff_dir,
                 &format!(
-                    "[Menyoo SaveOutfit] saved '{}' ({count} parts) -> {}",
+                    "[Spofy SaveOutfit] saved '{}' ({count} parts) -> {}",
                     outfit.name,
                     stuff_dir.join("Outfits").display()
                 ),
@@ -63729,7 +63729,7 @@ fn apply_save_full_current_outfit(base: u64, rvas: &RvaTable) {
             append_save_path_diag_log(
                 &stuff_dir,
                 &format!(
-                    "[Menyoo SaveOutfit] FAILED '{}' in {}: {err}",
+                    "[Spofy SaveOutfit] FAILED '{}' in {}: {err}",
                     outfit.name,
                     stuff_dir.join("Outfits").display()
                 ),
@@ -63738,7 +63738,7 @@ fn apply_save_full_current_outfit(base: u64, rvas: &RvaTable) {
     }
 }
 
-/// Writes a single-line save diagnostic into `<stuff_dir>/menyoo_proxy.log` so saved vehicle &
+/// Writes a single-line save diagnostic into `<stuff_dir>/spofy_proxy.log` so saved vehicle &
 /// outfit JSON destinations (and any error/early-return reasons) are never silent (`#1446`).
 fn append_save_path_diag_log(stuff_dir: &std::path::Path, line: &str) {
     if !crate::proxy_log_enabled() {
@@ -63748,7 +63748,7 @@ fn append_save_path_diag_log(stuff_dir: &std::path::Path, line: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(stuff_dir.join("menyoo_proxy.log"))
+        .open(stuff_dir.join("spofy_proxy.log"))
     {
         use std::io::Write as _;
         let _ = writeln!(f, "{line}");
@@ -69774,13 +69774,13 @@ pub(crate) fn is_mission_replay_entry_confirmed(
     (replay_flags & 1) != 0 || active_matched || is_in_replay_sandbox
 }
 
-/// Appends one `[MENYOO-MISSION]` diagnostic line directly to `menyooStuff/menyoo_proxy.log` under
+/// Appends one `[SPOFY-MISSION]` diagnostic line directly to `Spofy/spofy_proxy.log` under
 /// `#[cfg(feature = "live-verify")]` so live 4K verification runs capture replay probe/exit receipts.
 #[cfg(feature = "live-verify")]
 fn log_mission_live_verify_line(line: &str) {
     let stuff = crate::config::resolve_stuff_dir();
     let _ = std::fs::create_dir_all(&stuff);
-    let path = stuff.join("menyoo_proxy.log");
+    let path = stuff.join("spofy_proxy.log");
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
@@ -69943,7 +69943,7 @@ fn is_in_mission_replay_sandbox(base: u64, rvas: &RvaTable) -> bool {
         };
         if LAST_PROBE_SIG.swap(sig, Ordering::Relaxed) != sig {
             log_mission_live_verify_line(&format!(
-                "[MENYOO-MISSION] PROBE_REPLAY_SANDBOX res={res:?}"
+                "[SPOFY-MISSION] PROBE_REPLAY_SANDBOX res={res:?}"
             ));
         }
     }
@@ -70008,11 +70008,11 @@ fn trigger_exit_replay_sandbox(base: u64, rvas: &RvaTable) -> bool {
                 gm = format_args!("{gm:#x}"),
                 m_state,
                 fail_1b2,
-                "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX"
+                "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX"
             );
             #[cfg(feature = "live-verify")]
             log_mission_live_verify_line(&format!(
-                "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX method=mark_game_mode_for_exit gm=0x{gm:x} m_state={m_state} fail_1b2={fail_1b2}"
+                "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX method=mark_game_mode_for_exit gm=0x{gm:x} m_state={m_state} fail_1b2={fail_1b2}"
             ));
             return true;
         }
@@ -70021,11 +70021,11 @@ fn trigger_exit_replay_sandbox(base: u64, rvas: &RvaTable) -> bool {
             gm = format_args!("{gm:#x}"),
             m_state,
             fail_1b2,
-            "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX falling back to LaunchGameMode(Story000)"
+            "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX falling back to LaunchGameMode(Story000)"
         );
         #[cfg(feature = "live-verify")]
         log_mission_live_verify_line(&format!(
-            "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX method=mark_game_mode_for_exit_fallback gm=0x{gm:x} m_state={m_state} fail_1b2={fail_1b2}"
+            "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX method=mark_game_mode_for_exit_fallback gm=0x{gm:x} m_state={m_state} fail_1b2={fail_1b2}"
         ));
     }
     if rvas.fn_launch_game_mode != 0 {
@@ -70042,22 +70042,22 @@ fn trigger_exit_replay_sandbox(base: u64, rvas: &RvaTable) -> bool {
             gm = format_args!("{gm:#x}"),
             ret,
             m_state,
-            "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX"
+            "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX"
         );
         #[cfg(feature = "live-verify")]
         log_mission_live_verify_line(&format!(
-            "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX method=launch_game_mode_story000 gm=0x{gm:x} ret={ret} m_state={m_state}"
+            "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX method=launch_game_mode_story000 gm=0x{gm:x} ret={ret} m_state={m_state}"
         ));
         return ret != 0 || m_state == 3;
     }
     crate::diagnostics::report_warning!("mission.missing_rvas",
         method = "none",
         m_state = 0u32,
-        "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX unavailable (missing GameMode RVAs)"
+        "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX unavailable (missing GameMode RVAs)"
     );
     #[cfg(feature = "live-verify")]
     log_mission_live_verify_line(
-        "[MENYOO-MISSION] EXIT_REPLAY_SANDBOX method=none unavailable (missing GameMode RVAs)",
+        "[SPOFY-MISSION] EXIT_REPLAY_SANDBOX method=none unavailable (missing GameMode RVAs)",
     );
     false
 }
@@ -70487,7 +70487,7 @@ fn invoke_direct_mission_replay(
                 exc = format_args!("{exc:#x}"),
                 addr = format_args!("{addr:#x}"),
                 cand_hash = format_args!("{cand_hash:#x}"),
-                "[MENYOO-MISSION] guarded VM exception in ResolveMissionGuidFromHash; falling back"
+                "[SPOFY-MISSION] guarded VM exception in ResolveMissionGuidFromHash; falling back"
             );
             return Err(11);
         }
@@ -70535,7 +70535,7 @@ fn invoke_direct_mission_replay(
             exc = format_args!("{exc:#x}"),
             addr = format_args!("{addr:#x}"),
             resolved_hash = format_args!("{resolved_hash:#x}"),
-            "[MENYOO-MISSION] guarded VM exception in StartReplayAsync; falling back"
+            "[SPOFY-MISSION] guarded VM exception in StartReplayAsync; falling back"
         );
         return Err(11);
     }
@@ -71280,7 +71280,7 @@ fn apply_abort_launched_mission(base: u64, rvas: &RvaTable) {
         tasks_cleared,
         aborted,
         tid,
-        "[MENYOO-MISSION] ABORT_CLEANUP"
+        "[SPOFY-MISSION] ABORT_CLEANUP"
     );
     if crate::coop::is_active() && crate::coop::is_world_sync_authority() {
         crate::coop::send_mission_retry_sync(0, 2);
@@ -72136,7 +72136,7 @@ fn apply_dispatch_pause_menu_mission_action(base: u64, rvas: &RvaTable, action: 
         DIAG_W6_LAST_PAUSE_RET.store(0, Ordering::Relaxed);
         tracing::info!(
             action,
-            "[MENYOO-MISSION] Deferred pause-menu mission action while world transition / loading is active"
+            "[SPOFY-MISSION] Deferred pause-menu mission action while world transition / loading is active"
         );
         return 0;
     }
@@ -75194,7 +75194,7 @@ pub const LSC_HIDDEN_KIT_PRESETS_CAT: u32 = 0xFFFF_4B17;
 
 static SHOW_HIDDEN_VEH_MODS: AtomicBool = AtomicBool::new(false);
 
-/// Returns whether "Show Hidden / Unfiltered Mod Categories" is enabled in `Menyoo Customs`.
+/// Returns whether "Show Hidden / Unfiltered Mod Categories" is enabled in `Spofy Customs`.
 pub fn show_hidden_veh_mods() -> bool {
     SHOW_HIDDEN_VEH_MODS.load(Ordering::Relaxed)
 }
@@ -75542,7 +75542,7 @@ pub(crate) fn should_preserve_single_item_veh_mod(cat_hash: u32, item_hash: u32)
 /// `#51` (`@GDim01` follow-up): Auto-scans ALL live `CMetaVehicle` mod categories (including
 /// uncurated custom materials, caliper paint, wheel kits/rims, interior mods, turbo & garage nitrous)
 /// plus live license plate & paint on the main thread, enriches the queued `SavedCustomVehicle`,
-/// and writes `menyooStuff/Vehicles/<name>.json`!
+/// and writes `Spofy/Vehicles/<name>.json`!
 fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
     let req = PENDING_SAVE_FULL_VEHICLE_REQ
         .try_lock()
@@ -75556,7 +75556,7 @@ fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
         append_save_path_diag_log(
             &stuff_dir,
             &format!(
-                "[Menyoo SaveVehicle] skipped '{}': no active/recent vehicle on foot",
+                "[Spofy SaveVehicle] skipped '{}': no active/recent vehicle on foot",
                 preset.name
             ),
         );
@@ -75767,7 +75767,7 @@ fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
                 preset.mod_items.push((cat_hash, cur_item));
             }
         }
-        // Wave 9 (`#51` `notBrxno`): preserve Menyoo-applied body/trim/wheel paint swatches (including
+        // Wave 9 (`#51` `notBrxno`): preserve Spofy-applied body/trim/wheel paint swatches (including
         // Metallic Black `pid = 0`!) recorded in `CACHED_VEH_EQUIPPED_PAINT` for `veh`.
         if let Ok(guard) = CACHED_VEH_EQUIPPED_PAINT.try_lock()
             && guard.0 == veh
@@ -75791,7 +75791,7 @@ fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
         // `#51` (`@GDim01` garage Nitrous capture): directly inspect BOTH `CVehicleModComp`'s live
         // installed-items array (`[mc + 0x304]` / `[mc + 0x308]`) AND its pending-add queue
         // (`[mc + 0x288]`) across all 3 retail `"Nitrous Boost"` item hashes, with secondary
-        // fallback to `ACTIVE_VEH_LSC_MODS` / bit 23 so garage or Menyoo Nitrous is ALWAYS saved!
+        // fallback to `ACTIVE_VEH_LSC_MODS` / bit 23 so garage or Spofy Nitrous is ALWAYS saved!
         if !preset
             .mod_items
             .iter()
@@ -75824,10 +75824,10 @@ fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
                 preset.mod_items.push((0, nh));
             }
         }
-        // `v4.3.2` (`GH #51`): Capture live license plate when blank or default `"MENYOO"`,
+        // `v4.3.2` (`GH #51`): Capture live license plate when blank or default `"SPOFY"`,
         // capture live extras bitmask (`1..=13`, mask `0x3FFE`) cleanly, and preserve custom RGB
         // including pure Black `[0, 0, 0]` via explicit `has_custom_*_rgb` flags!
-        if (preset.plate_text.trim().is_empty() || preset.plate_text.eq_ignore_ascii_case("MENYOO"))
+        if (preset.plate_text.trim().is_empty() || preset.plate_text.eq_ignore_ascii_case("SPOFY"))
             && let Some(live_plate) = read_vehicle_plate_text_live(base, rvas, veh)
             && !live_plate.trim().is_empty()
         {
@@ -75902,7 +75902,7 @@ fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
             append_save_path_diag_log(
                 &stuff_dir,
                 &format!(
-                    "[Menyoo SaveVehicle] saved '{}' ({mods_count} mods, livery={}) -> {}",
+                    "[Spofy SaveVehicle] saved '{}' ({mods_count} mods, livery={}) -> {}",
                     preset.name,
                     preset.livery,
                     stuff_dir.join("Vehicles").display()
@@ -75914,7 +75914,7 @@ fn apply_save_full_current_vehicle(base: u64, rvas: &RvaTable) {
             append_save_path_diag_log(
                 &stuff_dir,
                 &format!(
-                    "[Menyoo SaveVehicle] FAILED '{}' in {}: {err}",
+                    "[Spofy SaveVehicle] FAILED '{}' in {}: {err}",
                     preset.name,
                     stuff_dir.join("Vehicles").display()
                 ),
@@ -76532,7 +76532,7 @@ fn remove_vehicle_lsc_item(base: u64, rvas: &RvaTable, cat_hash: u32, item_hash:
     }
 }
 
-/// 1-click Reset Vehicle to Stock (`GH #51`): removes ONLY Menyoo-applied MetaVehicle mod items
+/// 1-click Reset Vehicle to Stock (`GH #51`): removes ONLY Spofy-applied MetaVehicle mod items
 /// tracked in `ACTIVE_VEH_LSC_MODS` and re-applies any recorded pre-edit factory stock items
 /// (NEVER blindly removing structural chassis/body/wheel/glass slots!), clears custom window tint
 /// & neon, and re-scans live mod slots.
@@ -87538,7 +87538,7 @@ fn is_engine_unset_shader_rgb_f(rgb_f: [f32; 3]) -> bool {
 
 /// `#601` §4 + `v4.2.8`: 2-Tier live vehicle paint RGB readback (`slot = 0` primary, `1` secondary,
 /// `2` pearl/tertiary, `3` wheel rim). Reads equipped MetaVehicle paint swatch FIRST on stock/garage
-/// vehicles (unless explicit Menyoo custom primary RGB was applied, including pitch-black `[0,0,0]`!),
+/// vehicles (unless explicit Spofy custom primary RGB was applied, including pitch-black `[0,0,0]`!),
 /// and filters out unset shader sentinel `[255, 0, 143]`.
 fn read_vehicle_slot_rgb_2tier(base: u64, rvas: &RvaTable, veh: u64, slot: u8) -> Option<[u8; 3]> {
     if veh <= 0x10000 {
@@ -90302,7 +90302,7 @@ fn spawn_coop_peer_ped_ex(
         mp_comp = format_args!("{mp_comp:#x}"),
         preferred_oh = format_args!("{preferred_oh:#x}"),
         applied_oh = format_args!("{applied_oh:#x}"),
-        "[MENYOO-COOP-SPAWN] peer ped registered & dressed"
+        "[SPOFY-COOP-SPAWN] peer ped registered & dressed"
     );
     // `v4.1.5`: Only mark remote player proxies damage-proof; world-sync NPCs MUST take local damage!
     if !is_world_sync {
@@ -90818,7 +90818,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         stop_and_delete_guest_anim_scene(base, rvas);
     }
 
-    // `v4.2.5`: Consume `menyooStuff/auto_join.json` whenever the player is live in 3D — works BOTH
+    // `v4.2.5`: Consume `Spofy/auto_join.json` whenever the player is live in 3D — works BOTH
     // on initial launch AND while already in-game / in another session (`Join Running Game`)!
     if crate::coop::has_pending_auto_join()
         && let Some(lp) = read_local_ped(base, rvas)
@@ -99681,7 +99681,7 @@ fn apply_gym_fitness_levels(
         // `GH #127` (`@LeeRox24`): drive ONLY native MetaPed expression keys + native metabolism
         // for Gym Fitness levels — do NOT call `apply_body_fat_muscle` here, which inflated GPU
         // skeleton bones (`BODY_SKEL_ACTIVE`) under fitted shirts and persisted `muscle=0.80`
-        // into `PROTAG_BODY_PROFILES` / `menyooConfig.ini` causing clipping on character switches!
+        // into `PROTAG_BODY_PROFILES` / `spofyConfig.ini` causing clipping on character switches!
         let (fat_w, fat_belly, mus_w, metab_norm) = map_gym_level_to_morph(f_lvl, m_lvl);
         let mus_def = map_gym_muscle_level_to_def(m_lvl);
         let eff_mus = effective_muscle_expr_value(mus_w, mus_def);
@@ -99839,7 +99839,7 @@ pub(crate) fn map_live_attrs_to_vanilla_gym_levels(
     )
 }
 
-/// `GH #136` (`@FlyZe998`): Clears all custom Menyoo body sculpts, morphs, height/scale overrides,
+/// `GH #136` (`@FlyZe998`): Clears all custom Spofy body sculpts, morphs, height/scale overrides,
 /// and outfit body locks, then rebuilds the protagonist's natural stat-driven native MetaPed body
 /// from live `SA_BodyWeight (14)` and `Muscle (29)` attributes (without skeleton inflation or locks).
 fn apply_restore_vanilla_body_from_stats(base: u64, rvas: &RvaTable) {
@@ -101931,7 +101931,7 @@ fn scan_human_npc_walk_styles(base: u64, rvas: &RvaTable, force: bool) -> usize 
     if should_log {
         let stuff = crate::config::resolve_stuff_dir();
         let _ = std::fs::create_dir_all(&stuff);
-        let path = stuff.join("menyoo_proxy.log");
+        let path = stuff.join("spofy_proxy.log");
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
@@ -109252,7 +109252,7 @@ fn destroy_native_blip_direct(base: u64, rvas: &RvaTable, handle: i32) {
 /// Enumerates ALL live Host mission/activity `fwuiBlip` entries (`[b+0x14a] == 0`,
 /// `([b+0x114] & 0x2023) == 3`, pool cap `4096`, up to 32) — includes script-owned (`+0x149 > 0`)
 /// PLUS area/radius, entity-attached, and nearby named mission blips while excluding user waypoint,
-/// Menyoo's own remote/Guest blips, and the 4 compass ring blips (`#1829` / `#1830`).
+/// Spofy's own remote/Guest blips, and the 4 compass ring blips (`#1829` / `#1830`).
 fn enumerate_host_mission_blips(
     base: u64,
     rvas: &RvaTable,
@@ -112020,7 +112020,7 @@ fn step_lock_custom_grooming(base: u64, rvas: &RvaTable, active: bool, tick: u64
 /// computes an exact orthonormal `(cam_right, cam_fwd, cam_up, cam_pos)` facing the player's upper
 /// body/face from `dist` metres in front (rotated horizontally by `yaw_off_deg`), shifted slightly
 /// along camera-left (`menu_right_shift`) so the character stands crisply to the RIGHT of the
-/// left-aligned Menyoo panel!
+/// left-aligned Spofy panel!
 pub(crate) fn compute_wardrobe_front_preview_cam(
     ped_fwd: [f32; 3],
     ped_pos: [f32; 3],
@@ -113440,12 +113440,12 @@ fn step_live_buckme_verify_probe(base: u64, rvas: &RvaTable, tick: u64) {
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
-                .open(stuff.join("menyoo_proxy.log"))
+                .open(stuff.join("spofy_proxy.log"))
             {
                 use std::io::Write as _;
                 let _ = writeln!(
                     f,
-                    "[Menyoo LiveVerify:BuckMe] ALL_PASS={all_pass} add={pass_add}({}->{}) t3={pass_t3}({}) spend={pass_spend}({}) lock_restore={pass_lock_restore}(floor={} dip={} restored={}) lock_earn={pass_lock_earn}(earned={}) wallet_pay0={pass_wallet_zero}(target={} zero={} restored={})",
+                    "[Spofy LiveVerify:BuckMe] ALL_PASS={all_pass} add={pass_add}({}->{}) t3={pass_t3}({}) spend={pass_spend}({}) lock_restore={pass_lock_restore}(floor={} dip={} restored={}) lock_earn={pass_lock_earn}(earned={}) wallet_pay0={pass_wallet_zero}(target={} zero={} restored={})",
                     st.init_chk,
                     st.after_add_chk,
                     st.after_tier3_chk,
@@ -113510,10 +113510,10 @@ fn log_v422_line(msg: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(stuff.join("menyoo_proxy.log"))
+        .open(stuff.join("spofy_proxy.log"))
     {
         use std::io::Write as _;
-        let _ = writeln!(f, "[Menyoo LiveVerify:V422] {msg}");
+        let _ = writeln!(f, "[Spofy LiveVerify:V422] {msg}");
     }
 }
 
@@ -114153,10 +114153,10 @@ fn log_v423_line(msg: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(stuff.join("menyoo_proxy.log"))
+        .open(stuff.join("spofy_proxy.log"))
     {
         use std::io::Write as _;
-        let _ = writeln!(f, "[Menyoo LiveVerify:V423] {msg}");
+        let _ = writeln!(f, "[Spofy LiveVerify:V423] {msg}");
     }
 }
 
@@ -114663,10 +114663,10 @@ fn log_v424_line(msg: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(stuff.join("menyoo_proxy.log"))
+        .open(stuff.join("spofy_proxy.log"))
     {
         use std::io::Write as _;
-        let _ = writeln!(f, "[Menyoo LiveVerify:V424] {msg}");
+        let _ = writeln!(f, "[Spofy LiveVerify:V424] {msg}");
     }
 }
 
@@ -114936,10 +114936,10 @@ fn log_v425_line(msg: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(stuff.join("menyoo_proxy.log"))
+        .open(stuff.join("spofy_proxy.log"))
     {
         use std::io::Write as _;
-        let _ = writeln!(f, "[Menyoo LiveVerify:V425] {msg}");
+        let _ = writeln!(f, "[Spofy LiveVerify:V425] {msg}");
     }
 }
 
@@ -117015,14 +117015,14 @@ mod tests {
         CALL_RANDOMIZE_CNT.store(0, Ordering::SeqCst);
 
         // Pass A: Live immediate apply (removes preset override, writes plate8, rebuilds & syncs all CSEs, clears dirty bit 0 while preserving bit 2!).
-        assert!(apply_vehicle_plate_text_on(fake_base, &pr, veh_buf.as_ptr() as u64, "menyoo!"));
+        assert!(apply_vehicle_plate_text_on(fake_base, &pr, veh_buf.as_ptr() as u64, "spofy!"));
         assert_eq!(CALL_REMOVED_HASH.load(Ordering::SeqCst), OVERRIDE_HASH);
-        assert_eq!(&mod_comp[0x120..0x128], b"MENYOO\0\0");
+        assert_eq!(&mod_comp[0x120..0x128], b"SPOFY\0\0\0");
         assert_eq!(CALL_SET_STR_LEN_BYTE.load(Ordering::SeqCst), 0x88);
         assert_eq!(CALL_REBUILD_CNT.load(Ordering::SeqCst), 1);
         assert_eq!(CALL_SYNC_CSE_CNT.load(Ordering::SeqCst), 1);
         assert_eq!(mod_comp[0x128], 0x04);
-        assert_eq!(last_vehicle_plate_diag().0, "MENYOO");
+        assert_eq!(last_vehicle_plate_diag().0, "SPOFY");
 
         // Pass B: Low-tag-only vis_owner (0x05 -> masked 0!) MUST skip get_veh_plate_data AND set dirty bit 0!
         let pd_calls_before = CALL_GET_PD_CNT.load(Ordering::SeqCst);
@@ -119591,7 +119591,7 @@ mod tests {
         assert_eq!(decode_entity_pop_type((6u32 << 18) | 0xFC03_FFFF), 6);
         assert_eq!(decode_entity_pop_type(0xFFFF_FFFF), 0xF);
 
-        // 2. Vehicle flags bit packing matches `menyoo-mp-proto` wire flags exactly.
+        // 2. Vehicle flags bit packing matches `spofy-mp-proto` wire flags exactly.
         let vf = pack_veh_flags_v4(true, true, true, true, true, true, 0b10_0101, true);
         assert_ne!(vf & crate::coop::VEH_FLAG_HEADLIGHTS, 0);
         assert_ne!(vf & crate::coop::VEH_FLAG_HIGH_BEAMS, 0);
@@ -122194,8 +122194,8 @@ mod tests {
         assert!(!should_preserve_single_item_veh_mod(0x1234_5678, 0x9999_8888)); // Stock chassis
 
         let mut cypher = trainer::SavedCustomVehicle::default();
-        cypher.primary_rgb = [0, 210, 255]; // Menyoo default placeholder
-        cypher.secondary_rgb = [255, 68, 168]; // Menyoo default placeholder
+        cypher.primary_rgb = [0, 210, 255]; // Spofy default placeholder
+        cypher.secondary_rgb = [255, 68, 168]; // Spofy default placeholder
         cypher.mod_items = vec![
             (0xfdb5_08cb, 0xcd48_3452), // Garage Primary Paint (e.g. Premium Metallic Phantom)
             (0x9685_3611, 0x7d72_166d), // Garage Secondary Paint
@@ -122894,8 +122894,8 @@ mod tests {
 
         // 3. [Wave 7.5 P0 #3 — wolfcloaked Motorcycle Swatches + Stage A 500-mod corrupted JSON stress]:
         let mut moto = trainer::SavedCustomVehicle::default();
-        moto.primary_rgb = [0, 210, 255];   // untouched Menyoo placeholder
-        moto.secondary_rgb = [255, 68, 168]; // untouched Menyoo placeholder
+        moto.primary_rgb = [0, 210, 255];   // untouched Spofy placeholder
+        moto.secondary_rgb = [255, 68, 168]; // untouched Spofy placeholder
         moto.mod_items = vec![(0, 0xfeed_0006)]; // 6/8 matte-black fork material swatch
         assert_eq!(resolve_saved_veh_paint_overrides(&moto), (false, false));
         // 500-mod corrupted cross-vehicle JSON stress: 490 foreign junk mods + 10 valid mods

@@ -156,7 +156,7 @@ impl MenyooState {
                         "Third-Person FOV",
                         tp_fov_lbl,
                         Action::AdjustThirdPersonFov,
-                        "Custom 3rd-person FOV (20-115 deg, 0 = Default; saved in menyooConfig.ini)!",
+                        "Custom 3rd-person FOV (20-115 deg, 0 = Default; saved in spofyConfig.ini)!",
                         true,
                     ));
                     items.push(MenuItem::option(
@@ -497,7 +497,7 @@ impl MenyooState {
                     "Auto-Hide HUD & Menu in Free Cam",
                     self.cfg.freecam_auto_hide_hud,
                     Action::ToggleFreeCamAutoHideHud,
-                    "Auto-closes Menyoo & hides game radar while flying, restoring HUD on exit.",
+                    "Auto-closes Spofy & hides game radar while flying, restoring HUD on exit.",
                     true,
                 ));
                 items.push(MenuItem::slider(
@@ -515,10 +515,10 @@ impl MenyooState {
                     true,
                 ));
                 items.push(MenuItem::toggle(
-                    "Q/E Up & Down (Classic Menyoo)",
+                    "Q/E Up & Down (Classic Spofy)",
                     self.cfg.detached_cam_qe_ud,
                     Action::ToggleDetachedCamQeUd,
-                    "Classic Menyoo layout: E/Q = Up/Down, Ctrl = Slow, Z/X = Roll (OFF = Q/E Roll).",
+                    "Classic Spofy layout: E/Q = Up/Down, Ctrl = Slow, Z/X = Roll (OFF = Q/E Roll).",
                     true,
                 ));
                 items.push(MenuItem::slider(
@@ -689,7 +689,7 @@ impl MenyooState {
                 items.push(MenuItem::toggle("Thermal Optics (FLIR)", self.cfg.vision_preset == 2, Action::QuirkToggleGatorVision, "Toggle FLIR thermal vision filter for night spotting", true));
                 items.push(MenuItem::sep("---News Ticker---"));
                 items.push(MenuItem::option("Post Breaking Headline", Action::QuirkMetroManHeadline, "Broadcasts a fresh breaking news ticker popup", true));
-                items.push(MenuItem::option("Open Key Reminder", Action::QuirkF8MuscleMemory, "Quick reminder of your configured Menyoo open key", true));
+                items.push(MenuItem::option("Open Key Reminder", Action::QuirkF8MuscleMemory, "Quick reminder of your configured Spofy open key", true));
             }
 
             SubmenuId::HudOptions => {
@@ -698,20 +698,20 @@ impl MenyooState {
                     2 => "Force OFF",
                     _ => "Default",
                 };
-                items.push(MenuItem::toggle("Display FPS Counter", self.cfg.display_fps, Action::ToggleDisplayFps, "Classic Menyoo FPS & frame-time counter (top-right)", true));
+                items.push(MenuItem::toggle("Display FPS Counter", self.cfg.display_fps, Action::ToggleDisplayFps, "Classic Spofy FPS & frame-time counter (top-right)", true));
                 items.push(MenuItem::toggle("Show FPS & Stats Bar", self.cfg.display_telemetry, Action::ToggleDisplayTelemetry, "Compact FPS, VRAM & RAM live HUD bar", true));
                 if !proxy {
                     items.push(MenuItem::slider("Host PerfMon", pm_label.into(), Action::CyclePerfmonWindow, "Show or hide the top-left Win32 PerfMon overlay", true));
                 }
                 items.push(MenuItem::toggle("Display Clock", self.cfg.display_clock, Action::ToggleDisplayClock, "Digital clock HUD in top-right", true));
-                items.push(MenuItem::toggle("Analogue Clock Face", self.cfg.display_analogue_clock, Action::ToggleAnalogueClock, "Classic Menyoo circular analogue watch face", true));
+                items.push(MenuItem::toggle("Analogue Clock Face", self.cfg.display_analogue_clock, Action::ToggleAnalogueClock, "Classic Spofy circular analogue watch face", true));
                 if has_trainer {
                     items.push(MenuItem::toggle("Digital Speedometer", self.cfg.display_speedo, Action::ToggleDisplaySpeedo, "Bottom-right MPH / KM/H speedometer gauge", true));
-                    items.push(MenuItem::slider("Speedometer Unit", if self.cfg.speedo_kph { "KM/H" } else { "MPH" }.into(), Action::ToggleSpeedoKph, "Switch digital speedometer between MPH and KM/H (saved in menyooConfig.ini)!", true));
+                    items.push(MenuItem::slider("Speedometer Unit", if self.cfg.speedo_kph { "KM/H" } else { "MPH" }.into(), Action::ToggleSpeedoKph, "Switch digital speedometer between MPH and KM/H (saved in spofyConfig.ini)!", true));
                     items.push(MenuItem::toggle("Speedometer In-Vehicle Only", self.cfg.speedo_in_vehicle_only, Action::ToggleSpeedoInVehicleOnly, "Hides the digital speedometer on foot and shows it automatically inside vehicles!", true));
                     items.push(MenuItem::toggle("Show Speedometer in 1P Driving", self.cfg.speedo_in_fp, Action::ToggleSpeedoInFp, "Automatically shows the digital speedometer while driving in First-Person!", true));
                     items.push(MenuItem::toggle("Compass Heading", self.cfg.display_compass, Action::ToggleCompass, "Top-center N/E/S/W compass strip", true));
-                    items.push(MenuItem::toggle("Display Coords (XYZH)", self.cfg.display_xyzh, Action::ToggleDisplayXyzh, "Classic Menyoo top-right X / Y / Z / Heading live readout", true));
+                    items.push(MenuItem::toggle("Display Coords (XYZH)", self.cfg.display_xyzh, Action::ToggleDisplayXyzh, "Classic Spofy top-right X / Y / Z / Heading live readout", true));
                     items.push(MenuItem::toggle(
                         "Expanded / Big Minimap",
                         self.big_minimap,
@@ -732,7 +732,7 @@ impl MenyooState {
                 items.push(MenuItem::toggle("Feed Notifications", self.cfg.show_notifications, Action::ToggleShowNotifications, "Show classic bottom-left feed popups", true));
                 items.push(MenuItem::toggle("Startup Welcome Toast", self.cfg.startup_toast, Action::ToggleStartupToast, "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)", true));
                 items.push(MenuItem::toggle("Instructional Buttons", self.cfg.show_instructional, Action::ToggleShowInstructional, "Show bottom-right Select / Back / Exit legend", true));
-                items.push(MenuItem::toggle("Show Description Bar", self.cfg.show_description_bar, Action::ToggleShowDescriptionBar, "Optional tooltip box under menu footer (OFF = pure 1:1 Menyoo)", true));
+                items.push(MenuItem::toggle("Show Description Bar", self.cfg.show_description_bar, Action::ToggleShowDescriptionBar, "Optional tooltip box under menu footer (OFF = pure 1:1 Spofy)", true));
             }
 
             _ => return None,

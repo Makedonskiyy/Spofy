@@ -7,10 +7,10 @@ impl MenyooState {
         let mut items = Vec::with_capacity(24);
         match sub {
             SubmenuId::Settings => {
-                let ui_style_lbl = if self.cfg.modern_ui { "Modern Revamp" } else { "Classic" };
+                let ui_style_lbl = if self.cfg.modern_ui { "Spofy" } else { "Compact" };
                 items.push(MenuItem::submenu("Display & 4K", SubmenuId::SettingsDisplay4K, "4K Menu Scale (75%-140%), Ultrawide Edge Scaling & HDR nits!", true));
                 items.push(MenuItem::submenu("Controls", SubmenuId::SettingsInput, "Open keybind, controller combo, glyphs, mouse & navigation settings!", true));
-                items.push(MenuItem::submenu("Themes", SubmenuId::SettingsThemes, "16 instant themes: Menyoo Classic Cyan, Neon & classic presets!", true));
+                items.push(MenuItem::submenu("Themes", SubmenuId::SettingsThemes, "16 instant themes: Spofy Classic Cyan, Neon & classic presets!", true));
                 items.push(MenuItem::submenu("Appearance", SubmenuId::SettingsAppearance, "Colours, fonts, position, gradients, banners, previews & tooltips!", true));
                 items.push(MenuItem::submenu("Sound", SubmenuId::SettingsSound, "Volume, mute, audio cue tester & custom WAV folder!", true));
                 #[cfg(not(feature = "coop-standalone"))]
@@ -25,10 +25,10 @@ impl MenyooState {
                     "Language",
                     crate::i18n::active_language_name(),
                     Action::CycleMenuLanguage,
-                    "Switch UI language live via menyooStuff/languages/*.json!",
+                    "Switch UI language live via Spofy/languages/*.json!",
                     true,
                 ));
-                items.push(MenuItem::slider("UI Style", ui_style_lbl.into(), Action::ToggleModernUi, "Switch between Modern Revamp glass cards and Classic Menyoo style!", true));
+                items.push(MenuItem::slider("UI Style", ui_style_lbl.into(), Action::ToggleModernUi, "Adjust the spacing between rows.", true));
                 items.push(MenuItem::toggle(
                     "Remember Last Page",
                     self.cfg.remember_last_menu,
@@ -36,7 +36,7 @@ impl MenyooState {
                     "Reopens Spofy at your exact last page & cursor row when closed with F7 / combo!",
                     true,
                 ));
-                items.push(MenuItem::option("Save Config", Action::SaveConfigNow, "Write menyooStuff/menyooConfig.ini immediately!", true));
+                items.push(MenuItem::option("Save Config", Action::SaveConfigNow, "Write Spofy/spofyConfig.ini immediately!", true));
                 #[cfg(not(feature = "coop-standalone"))]
                 if has_trainer {
                     items.push(MenuItem::toggle(
@@ -56,7 +56,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Reset Config",
                     Action::ResetMenuSettings,
-                    "Resets menu theme, colours & layout in menyooConfig.ini to defaults!",
+                    "Resets menu theme, colours & layout in spofyConfig.ini to defaults!",
                     true,
                 ));
                 #[cfg(not(feature = "coop-standalone"))]
@@ -69,14 +69,14 @@ impl MenyooState {
             }
 
             SubmenuId::SettingsAppearance => {
-                let ui_style_lbl = if self.cfg.modern_ui { "Modern Revamp" } else { "Classic" };
+                let ui_style_lbl = if self.cfg.modern_ui { "Spofy" } else { "Compact" };
                 items.push(MenuItem::sep("---Theme, Colours & Fonts---"));
-                items.push(MenuItem::submenu("Themes", SubmenuId::SettingsThemes, "16 instant themes: Menyoo Classic Cyan, Neon & classic presets!", true));
+                items.push(MenuItem::submenu("Themes", SubmenuId::SettingsThemes, "16 instant themes: Spofy Classic Cyan, Neon & classic presets!", true));
                 items.push(MenuItem::submenu("Menu Colours", SubmenuId::SettingsColours, "Customize every RGBA element + live swatch preview & Rainbow Mode!", true));
-                items.push(MenuItem::submenu("Menu Fonts", SubmenuId::SettingsFonts, "Switch Pricedown, Comprime, Chalet, HouseScript & Caps fonts!", true));
-                items.push(MenuItem::submenu("Menu Header Banner", SubmenuId::SettingsHeaderBanner, "Drop-in .png / .jpg custom menu header banners from menyooStuff/Headers/!", true));
+                items.push(MenuItem::submenu("Menu Fonts", SubmenuId::SettingsFonts, "Active custom font face or built-in fallback status.", true));
+                items.push(MenuItem::submenu("Menu Header Banner", SubmenuId::SettingsHeaderBanner, "Drop-in .png / .jpg custom menu header banners from Spofy/Headers/!", true));
                 items.push(MenuItem::submenu("Menu Position", SubmenuId::SettingsMenuPos, "Reposition the menu freely anywhere on screen!", true));
-                items.push(MenuItem::slider("UI Style", ui_style_lbl.into(), Action::ToggleModernUi, "Switch between Modern Revamp glass cards and Classic Menyoo style!", true));
+                items.push(MenuItem::slider("UI Style", ui_style_lbl.into(), Action::ToggleModernUi, "Adjust the spacing between rows.", true));
                 items.push(MenuItem::sep("---Layout & Visual Toggles---"));
                 items.push(MenuItem::toggle(
                     "Remember Last Page",
@@ -86,15 +86,12 @@ impl MenyooState {
                     true,
                 ));
                 items.push(MenuItem::toggle("Gradients", self.cfg.gradients, Action::ToggleGradients, "Classic header & background gradient shading!", true));
-                items.push(MenuItem::toggle("Titlebox Globe", self.cfg.titlebox_globe, Action::ToggleTitleboxGlobe, "Animated halftone globe inside the menu header!", true));
-                items.push(MenuItem::toggle("Thin Line Over Footer", self.cfg.thin_line_over_footer, Action::ToggleThinLine, "Crisp 1px pure white separator rule above option count bar!", true));
                 items.push(MenuItem::toggle("Centre Title", self.cfg.centre_title, Action::ToggleCentreTitle, "Center-align header title text!", true));
                 items.push(MenuItem::toggle("Centre Options", self.cfg.centre_options, Action::ToggleCentreOptions, "Center-align option row labels!", true));
                 items.push(MenuItem::toggle("Centre Breaks", self.cfg.centre_breaks, Action::ToggleCentreBreaks, "Center-align italic section dividers!", true));
-                items.push(MenuItem::toggle("Shop Header Banners", self.cfg.category_banners, Action::ToggleCategoryBanners, "Classic Armory & Apex Customs shop banners on shop submenus!", true));
                 items.push(MenuItem::toggle("Show Item Preview PNGs", self.cfg.show_previews, Action::ToggleShowPreviews, "Floating visual preview cards for Vehicles, Weapons, Peds & Props!", true));
                 items.push(MenuItem::toggle("Show Description Bar", self.cfg.show_description_bar, Action::ToggleShowDescriptionBar, "Optional tooltip box beneath footer (OFF = pure classic look)!", true));
-                items.push(MenuItem::toggle("Sync Spofy With Config File", self.cfg.sync_with_config, Action::ToggleSyncConfig, "Auto-save settings to menyooStuff/menyooConfig.ini every 30s!", true));
+                items.push(MenuItem::toggle("Sync Spofy With Config File", self.cfg.sync_with_config, Action::ToggleSyncConfig, "Auto-save settings to Spofy/spofyConfig.ini every 30s!", true));
             }
 
             SubmenuId::SettingsInput => {
@@ -260,9 +257,9 @@ impl MenyooState {
                 };
                 items.push(MenuItem::sep("---Startup Preset (Auto-Restore)---"));
                 items.push(MenuItem::option("Save Current Preset for Next Start", Action::SaveStartupPreset, "Saves LOD, density, weather/time, FOV & safe cheats to startup_preset.ini!", true));
-                items.push(MenuItem::option(&format!("Load Saved Preset Now ({preset_state})"), Action::LoadStartupPreset, "Immediately loads & applies menyooStuff/startup_preset.ini!", true));
+                items.push(MenuItem::option(&format!("Load Saved Preset Now ({preset_state})"), Action::LoadStartupPreset, "Immediately loads & applies Spofy/startup_preset.ini!", true));
                 items.push(MenuItem::toggle("Auto-Apply Preset on Game Start", self.cfg.startup_preset_auto_apply, Action::ToggleStartupPresetAutoApply, "Auto-applies startup_preset.ini once your live character spawns!", true));
-                items.push(MenuItem::option("Clear Saved Preset", Action::ClearStartupPreset, "Deletes menyooStuff/startup_preset.ini to launch with defaults.", true));
+                items.push(MenuItem::option("Clear Saved Preset", Action::ClearStartupPreset, "Deletes Spofy/startup_preset.ini to launch with defaults.", true));
                 if has_trainer {
                     items.push(MenuItem::toggle(
                         "Auto-Claim Spawned Vehicles",
@@ -307,7 +304,7 @@ impl MenyooState {
                     items.push(MenuItem::option(
                         "Clear All Persistent Pins",
                         Action::ClearPersistentOptions,
-                        "Unpins all [Persistent] toggles in menyooConfig.ini without touching presets.",
+                        "Unpins all [Persistent] toggles in spofyConfig.ini without touching presets.",
                         true,
                     ));
                 }
@@ -357,8 +354,8 @@ impl MenyooState {
                     "Opens the official backup Menyoo DX12 Fluxer server in your default browser!",
                     true,
                 ));
-                items.push(MenuItem::option("Reload Language Packs", Action::ReloadLanguages, "Rescans menyooStuff/languages/*.json live without restarting!", true));
-                items.push(MenuItem::option("Save Config", Action::SaveConfigNow, "Write menyooStuff/menyooConfig.ini immediately!", true));
+                items.push(MenuItem::option("Reload Language Packs", Action::ReloadLanguages, "Rescans Spofy/languages/*.json live without restarting!", true));
+                items.push(MenuItem::option("Save Config", Action::SaveConfigNow, "Write Spofy/spofyConfig.ini immediately!", true));
             }
 
             SubmenuId::SettingsDisplay4K => {
@@ -458,16 +455,16 @@ impl MenyooState {
             }
 
             SubmenuId::SettingsThemes => {
-                let ui_style_lbl = if self.cfg.modern_ui { "Modern Revamp" } else { "Classic" };
-                items.push(MenuItem::slider("UI Style", ui_style_lbl.into(), Action::ToggleModernUi, "Switch between Modern Revamp (rounded glass cards & pill highlights) and Classic MenyooSP", true));
-                items.push(MenuItem::option("Save Current Theme As... (.ini)", Action::OpenTextPrompt(TextPromptKind::SaveCustomTheme), "Export your custom colours & fonts to menyooStuff/Themes/", true));
+                let ui_style_lbl = if self.cfg.modern_ui { "Spofy" } else { "Compact" };
+                items.push(MenuItem::slider("UI Style", ui_style_lbl.into(), Action::ToggleModernUi, "Adjust the spacing between rows.", true));
+                items.push(MenuItem::option("Save Current Theme As... (.ini)", Action::OpenTextPrompt(TextPromptKind::SaveCustomTheme), "Export your custom colours & fonts to Spofy/Themes/", true));
                 if !self.custom_themes.is_empty() {
                     items.push(MenuItem::sep("---Saved Custom Themes---"));
                     for (idx, name) in self.custom_themes.iter().enumerate() {
                         items.push(MenuItem::option(
                             name,
                             Action::ApplyCustomTheme(idx),
-                            "Load custom theme from menyooStuff/Themes/",
+                            "Load custom theme from Spofy/Themes/",
                             true,
                         ));
                     }
@@ -504,7 +501,7 @@ impl MenyooState {
                         true,
                     ).with_preview(col));
                 }
-                items.push(MenuItem::toggle("Rainbow Mode", self.cfg.rainbow_mode, Action::ToggleRainbow, "Classic Menyoo smooth 20ms HSV rainbow titlebox cycle", true));
+                items.push(MenuItem::toggle("Rainbow Mode", self.cfg.rainbow_mode, Action::ToggleRainbow, "Classic Spofy smooth 20ms HSV rainbow titlebox cycle", true));
             }
 
             SubmenuId::SettingsColourEdit(target) => {
@@ -558,19 +555,19 @@ impl MenyooState {
                     "Custom Font File",
                     file_lbl,
                     Action::CycleCustomFont,
-                    "Cycle .ttf / .otf files in menyooStuff/Fonts/ (Left/Right applies live).",
+                    "Cycle .ttf / .otf files in Spofy/Fonts/ (Left/Right applies live).",
                     true,
                 ));
                 items.push(MenuItem::option(
                     "Enter Custom Font Path...",
                     Action::OpenTextPrompt(TextPromptKind::CustomFontPath),
-                    "Type or paste a filename in menyooStuff/Fonts/ or full .ttf/.otf path.",
+                    "Type or paste a filename in Spofy/Fonts/ or full .ttf/.otf path.",
                     true,
                 ));
                 items.push(MenuItem::option(
                     "Rescan Fonts Folder",
                     Action::RescanCustomFonts,
-                    "Scan menyooStuff/Fonts/ for newly added .ttf / .otf font files.",
+                    "Scan Spofy/Fonts/ for newly added .ttf / .otf font files.",
                     true,
                 ));
                 items.push(MenuItem::option(
@@ -611,32 +608,32 @@ impl MenyooState {
                 items.push(MenuItem::tag(
                     "Header Banner Status",
                     status_lbl,
-                    "Active custom header banner image or default Menyoo header status.",
+                    "Active custom header banner image or default Spofy header status.",
                     true,
                 ));
                 items.push(MenuItem::slider(
                     "Header Banner File",
                     file_lbl,
                     Action::CycleCustomHeader,
-                    "Cycle .png / .jpg banners in menyooStuff/Headers/ (Left/Right applies live).",
+                    "Cycle .png / .jpg banners in Spofy/Headers/ (Left/Right applies live).",
                     true,
                 ));
                 items.push(MenuItem::option(
                     "Enter Custom Header Path...",
                     Action::OpenTextPrompt(TextPromptKind::CustomHeaderPath),
-                    "Type or paste a filename in menyooStuff/Headers/ or full .png/.jpg path.",
+                    "Type or paste a filename in Spofy/Headers/ or full .png/.jpg path.",
                     true,
                 ));
                 items.push(MenuItem::option(
                     "Rescan Headers Folder",
                     Action::RescanCustomHeaders,
-                    "Scan menyooStuff/Headers/ for newly added .png / .jpg banner images.",
+                    "Scan Spofy/Headers/ for newly added .png / .jpg banner images.",
                     true,
                 ));
                 items.push(MenuItem::option(
                     "Reset to Default Header",
                     Action::ResetCustomHeader,
-                    "Clear custom_header_path and restore the default Menyoo menu header.",
+                    "Clear custom_header_path and restore the default Spofy menu header.",
                     true,
                 ));
             }
@@ -670,7 +667,7 @@ impl MenyooState {
                     true,
                 ));
                 items.push(MenuItem::slider("Sound Volume", format!("{}%", self.cfg.sound_volume), Action::AdjustSoundVolume, "Master menu audio volume (0% - 100%)", true));
-                items.push(MenuItem::option("Reload Custom WAVs", Action::ReloadCustomSounds, "Scan menyooStuff/Sounds/*.wav for custom Classic Sandbox rips", true));
+                items.push(MenuItem::option("Reload Custom WAVs", Action::ReloadCustomSounds, "Scan Spofy/Sounds/*.wav for custom Classic Sandbox rips", true));
                 items.push(MenuItem::sep("---Test Frontend Cues---"));
                 for cue in [
                     MenuSound::FocusIn,
@@ -760,19 +757,19 @@ impl MenyooState {
                     items.push(MenuItem::tag(
                         "keybinds.ini Status",
                         ini_lbl,
-                        "Bind ANY menu button/toggle or .ms macro in menyooStuff/keybinds.ini (Ctrl+F7 reloads).",
+                        "Bind ANY menu button/toggle or .ms macro in Spofy/keybinds.ini (Ctrl+F7 reloads).",
                         true,
                     ));
                     items.push(MenuItem::option(
                         "Reload keybinds.ini",
                         Action::ReloadKeybindsIni,
-                        "Hot-reloads menyooStuff/keybinds.ini immediately without restarting.",
+                        "Hot-reloads Spofy/keybinds.ini immediately without restarting.",
                         true,
                     ));
                     items.push(MenuItem::option(
                         "Create Sample keybinds.ini",
                         Action::CreateSampleKeybindsIni,
-                        "Writes a commented starter menyooStuff/keybinds.ini if one does not already exist.",
+                        "Writes a commented starter Spofy/keybinds.ini if one does not already exist.",
                         true,
                     ));
                 }
@@ -780,7 +777,7 @@ impl MenyooState {
                 items.push(MenuItem::option(
                     "Clear All Custom Keybinds",
                     Action::ResetCustomKeybinds,
-                    "Unbinds all 10 custom feature hotkeys and saves menyooConfig.ini!",
+                    "Unbinds all 10 custom feature hotkeys and saves spofyConfig.ini!",
                     true,
                 ));
             }
@@ -795,10 +792,10 @@ impl MenyooState {
                     items.push(MenuItem::submenu("Live Memory Scanner", SubmenuId::MemoryScanner, "Scan & edit Float32/Int32 values in live game RAM!", true));
                     items.push(MenuItem::submenu("Trainer Diagnostics", SubmenuId::RvaInspector, "Inspect hot-loaded memory bindings, pointers & main-thread hook!", true));
                 }
-                items.push(MenuItem::option("Hot-Reload Config (Ctrl+F7)", Action::HotReloadAll, "Reloads menyooConfig.ini, bindings, Favourites & WAV audio live!", true));
-                items.push(MenuItem::toggle("Proxy Diagnostic Log", self.cfg.proxy_log_enabled, Action::ToggleProxyLog, "Write startup & hook diagnostics to menyooStuff/menyoo_proxy.log!", true));
+                items.push(MenuItem::option("Hot-Reload Config (Ctrl+F7)", Action::HotReloadAll, "Reloads spofyConfig.ini, bindings, Favourites & WAV audio live!", true));
+                items.push(MenuItem::toggle("Proxy Diagnostic Log", self.cfg.proxy_log_enabled, Action::ToggleProxyLog, "Write startup & hook diagnostics to Spofy/spofy_proxy.log!", true));
                 if proxy {
-                    items.push(MenuItem::option("Save Screenshot (PNG)", Action::SaveOverlayScreenshot, "Captures full-res DX12 backbuffer PNG to menyooStuff/Screenshots/ (SDR & HDR)", true));
+                    items.push(MenuItem::option("Save Screenshot (PNG)", Action::SaveOverlayScreenshot, "Captures full-res DX12 backbuffer PNG to Spofy/Screenshots/ (SDR & HDR)", true));
                 } else {
                     items.push(MenuItem::option("Capture Frame + Targets (F8)", Action::TriggerShaderCapture, "Triggers Host shader_capture report + PNG dump", true));
                 }
@@ -937,7 +934,7 @@ impl MenyooState {
                 } else {
                     "Missing rvas.json".into()
                 };
-                items.push(MenuItem::tag("RVA Config", status, "Uses built-in embedded map + optional menyooStuff/rvas.json overrides", true));
+                items.push(MenuItem::tag("RVA Config", status, "Uses built-in embedded map + optional Spofy/rvas.json overrides", true));
                 items.push(MenuItem::toggle("Main-Thread Cheat Hook", hook::is_installed(), Action::ToggleMainHook, "Installs/uninstalls self-validating 5-byte CALL rel32 main-thread dispatcher", true));
                 items.push(MenuItem::tag("Main-Thread Ticks", format!("{} / {}", hook::tick_count(), hook::executed_count()), "Frames & executed cheat calls on game simulation thread", true));
                 items.push(MenuItem::option("Hot-Reload rvas.json (Ctrl+F7)", Action::HotReloadAll, "Reload RVAs, Favourites, Themes, INI & Sounds live", true));

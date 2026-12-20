@@ -21,8 +21,8 @@ pub(super) fn world_cadence(
     observers: &[[f32; 3]],
     candidates: &[super::WorldSyncPedCandidate],
     rtt: Option<u32>,
-) -> menyoo_mp_proto::WorldSyncCadence {
-    use menyoo_mp_proto::WorldSyncCadence::{Distant, Normal, Parked};
+) -> spofy_mp_proto::WorldSyncCadence {
+    use spofy_mp_proto::WorldSyncCadence::{Distant, Normal, Parked};
     if e.flags & !super::WORLD_ENT_FLAG_HAS_DRIVER != 0 || e.is_mission() {
         return Normal;
     }

@@ -52,6 +52,6 @@ Clone `https://github.com/Makedonskiyy/Spofy.git` into a new directory outside t
 
 ## Verify
 
-Compare `Get-FileHash -LiteralPath (Join-Path $runner 'mods\MenyooDX12.dll') -Algorithm SHA256` with the installer output. Check `mods\menyooStuff\languages`. Report the version or revision, path, hash, any preserved files and how to remove the DLL. The default key is F7. Do not start the game unless requested.
+Compare `Get-FileHash -LiteralPath (Join-Path $runner 'mods\Spofy.dll') -Algorithm SHA256` with the installer output. Check `mods\Spofy\languages`. Report the version or revision, path, hash, any preserved files and how to remove the DLL. The default key is F7. Do not start the game unless requested.
 
 If security software blocks a file, report the path and warning, check protection history and verify the source. Keep protection enabled and do not add exclusions or restore quarantined files. Report remaining files after any partial installation.

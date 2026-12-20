@@ -1,8 +1,8 @@
-//! Zero-dependency external language pack loader (`<menyooStuff>/languages/*.json`).
+//! Zero-dependency external language pack loader (`<Spofy>/languages/*.json`).
 //!
 //! Built-in English (`"en"`) short-circuits on a single relaxed `AtomicBool` load
 //! (`0.00 ms` overhead, zero locks, zero heap allocations). Any installed JSON language
-//! pack under `<menyooStuff>/languages/*.json` can be switched live without restarting.
+//! pack under `<Spofy>/languages/*.json` can be switched live without restarting.
 //!
 //! Expected JSON format:
 //! ```json
@@ -1223,7 +1223,7 @@ mod tests {
         let cases = [
             "Main Menu",
             "Search",
-            "Search every option across all Menyoo submenus instantly (or press Ctrl+F)!",
+            "Find an action or setting.",
             "Remember Last Page",
             "Reopens Spofy at your exact last page & cursor row when closed with F7 / combo!",
             "Repair Combat Focus",
@@ -1341,7 +1341,7 @@ mod tests {
             "Display Name",
             "Display Name Updated",
             "Search",
-            "Search every option across all Menyoo submenus instantly (or press Ctrl+F)!",
+            "Find an action or setting.",
             "Remember Last Page",
             "Reopens Spofy at your exact last page & cursor row when closed with F7 / combo!",
             "Repair Combat Focus",

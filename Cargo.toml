@@ -2,19 +2,19 @@
 members = [
     ".",
     "proxy",
-    "crates/menyoo-plugin-sdk",
-    "crates/menyoo-chaos-pack",
-    "crates/menyoo-mp-proto",
-    "crates/menyoo-relay",
-    "crates/menyoo-server",
-    "crates/menyoo-launcher",
+    "crates/spofy-plugin-sdk",
+    "crates/spofy-chaos-pack",
+    "crates/spofy-mp-proto",
+    "crates/spofy-relay",
+    "crates/spofy-server",
+    "crates/spofy-launcher",
     "examples/hello-plugin",
 ]
 default-members = [".", "proxy"]
 resolver = "3"
 
 [package]
-name = "menyoo-dx12"
+name = "spofy-trainer"
 version = "4.4.0"
 edition = "2024"
 rust-version = "1.88"
@@ -24,23 +24,23 @@ keywords = ["directx12", "dx12", "overlay", "mod-menu", "gamedev"]
 categories = ["graphics", "rendering", "gui"]
 
 [lib]
-name = "menyoo_dx12"
+name = "spofy_trainer"
 path = "src/lib.rs"
 
 [[bin]]
-name = "menyoo-preview"
+name = "spofy-preview"
 path = "src/main.rs"
 
 [features]
 default = ["coop"]
-coop = ["dep:menyoo-mp-proto", "dep:menyoo-relay", "dep:serde_json"]
+coop = ["dep:spofy-mp-proto", "dep:spofy-relay", "dep:serde_json"]
 coop-standalone = ["coop"]
 live-verify = []
 
 [dependencies]
 serde_json = { version = "1", optional = true }
-menyoo-mp-proto = { path = "crates/menyoo-mp-proto", optional = true }
-menyoo-relay = { path = "crates/menyoo-relay", optional = true }
+spofy-mp-proto = { path = "crates/spofy-mp-proto", optional = true }
+spofy-relay = { path = "crates/spofy-relay", optional = true }
 tracing = "0.1"
 zlib-rs = { version = "0.6", default-features = false, features = ["std"] }
 

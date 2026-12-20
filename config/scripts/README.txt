@@ -1,9 +1,9 @@
-MENYOO DX12 - Embedded Scripts & Macros Folder (menyooStuff\scripts\)
+SPOFY - Embedded Scripts & Macros Folder (Spofy\scripts\)
 =====================================================================
 
 HOW TO RUN SCRIPTS (ZERO COMPILER NEEDED):
 - Drop plain-text `*.ms` or `*.txt` script files into this folder.
-- Open Menyoo DX12 in-game -> Main Menu -> Scripts & Macros.
+- Open Spofy in-game -> Main Menu -> Scripts & Macros.
 - Select any script to execute it tick-by-tick on the main thread (non-blocking).
 - Use `Stop All Scripts` to abort immediately or `Reload Scripts` after editing files.
 - When no script is running, the script engine adds 0.00 ms overhead.

@@ -64,12 +64,12 @@ Sobald eine [stabile Version](https://github.com/Makedonskiyy/Spofy/releases) ve
 ## 4. Prüfsumme mit der Ausgabe des Installers vergleichen
 
 ```powershell
-Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\MenyooDX12.dll') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorithm SHA256
 ```
 
-Starte das Spiel über den Launcher. Drücke **F7** oder **RB/R1 + Steuerkreuz nach unten**. Erstelle unter **Online** eine private Sitzung und teile den Code. Dein Mitspieler braucht dieselbe Version und tritt per Code bei. Bleibt das Menü geschlossen, prüfe `mods\menyooStuff\menyoo_proxy.log`.
+Starte das Spiel über den Launcher. Drücke **F7** oder **RB/R1 + Steuerkreuz nach unten**. Erstelle unter **Online** eine private Sitzung und teile den Code. Dein Mitspieler braucht dieselbe Version und tritt per Code bei. Bleibt das Menü geschlossen, prüfe `mods\Spofy\spofy_proxy.log`.
 
-**Update oder Deinstallation.** Schließe beide Programme und verschiebe `mods\MenyooDX12.dll` aus dem Launcher-Ordner. Behalte `menyooStuff` für Einstellungen und Übersetzungen. Für ein Update wiederhole die Installation mit der neuen Version.
+**Update oder Deinstallation.** Schließe beide Programme und verschiebe `mods\Spofy.dll` aus dem Launcher-Ordner. Behalte `Spofy` für Einstellungen und Übersetzungen. Für ein Update wiederhole die Installation mit der neuen Version.
 
 > [!WARNING]
 > Falls der Virenschutz eine Datei blockiert, halte an und prüfe Schutzverlauf und Dateiquelle. Lass den Schutz eingeschaltet.

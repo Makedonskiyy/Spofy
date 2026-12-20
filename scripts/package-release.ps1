@@ -97,57 +97,57 @@ if (-not $SkipBuild) {
     Push-Location $RepoRoot
     $prevRustFlags = $env:RUSTFLAGS
     try {
-        $remapFlags = "--remap-path-prefix=$($env:USERPROFILE)=/src --remap-path-prefix=$($RepoRoot)=/menyoo"
+        $remapFlags = "--remap-path-prefix=$($env:USERPROFILE)=/src --remap-path-prefix=$($RepoRoot)=/spofy"
         $env:RUSTFLAGS = if ($prevRustFlags) { "$prevRustFlags $remapFlags" } else { $remapFlags }
         $generatedArtifacts = New-Object System.Collections.ArrayList
 
 if (-not $OnlineOnly) {
-            & cargo build --release --bin menyoo-preview
-            if ($LASTEXITCODE -ne 0) { throw "cargo build --release --bin menyoo-preview failed" }
-            & cargo build --release -p menyoo-relay --bin menyoo-relay
-            if ($LASTEXITCODE -ne 0) { throw "cargo build --release -p menyoo-relay failed" }
+            & cargo build --release --bin spofy-preview
+            if ($LASTEXITCODE -ne 0) { throw "cargo build --release --bin spofy-preview failed" }
+            & cargo build --release -p spofy-relay --bin spofy-relay
+            if ($LASTEXITCODE -ne 0) { throw "cargo build --release -p spofy-relay failed" }
             if ($BuildAllModes) {
                 $varRoot = Join-Path $RepoRoot "target\release\variants"
                 New-Item -ItemType Directory -Path "$varRoot\trainer", "$varRoot\online", "$varRoot\both" -Force | Out-Null
-                & cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
+                & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (trainer proxy-dxgi) failed" }
                 Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\trainer\dxgi.dll" -Force
-                & cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
+                & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (online proxy-dxgi) failed" }
                 Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\online\dxgi.dll" -Force
-                & cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop,proxy-version --lib -- -C link-arg=/DEBUG:NONE
+                & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop,proxy-version --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (both proxy-version) failed" }
                 Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\both\version.dll" -Force
-                & cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop,proxy-asi --lib -- -C link-arg=/DEBUG:NONE
+                & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop,proxy-asi --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (both proxy-asi) failed" }
-                Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\both\MenyooDX12.dll" -Force
-                & cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
+                Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\both\Spofy.dll" -Force
+                & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (both proxy-dxgi) failed" }
                 Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varRoot\both\dxgi.dll" -Force
             } else {
-                & cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
-                if ($LASTEXITCODE -ne 0) { throw "cargo rustc --release -p menyoo-dx12-proxy failed" }
+                & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
+                if ($LASTEXITCODE -ne 0) { throw "cargo rustc --release -p spofy-trainer-proxy failed" }
             }
-            if (Test-Path -LiteralPath "$RepoRoot\crates\menyoo-chaos-pack\Cargo.toml" -PathType Leaf) {
-                & cargo rustc --release -p menyoo-chaos-pack --lib -- -C link-arg=/DEBUG:NONE
-                if ($LASTEXITCODE -ne 0) { throw "cargo rustc --release -p menyoo-chaos-pack failed" }
+            if (Test-Path -LiteralPath "$RepoRoot\crates\spofy-chaos-pack\Cargo.toml" -PathType Leaf) {
+                & cargo rustc --release -p spofy-chaos-pack --lib -- -C link-arg=/DEBUG:NONE
+                if ($LASTEXITCODE -ne 0) { throw "cargo rustc --release -p spofy-chaos-pack failed" }
             }
         }
         if ($PackageOnlineStandalone -or $OnlineOnly) {
             if ($OnlineOnly -and (-not $OnlineDll)) {
                 $varOnline = Join-Path $RepoRoot "target\release\variants\online"
                 New-Item -ItemType Directory -Path $varOnline -Force | Out-Null
-                & cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
+                & cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib -- -C link-arg=/DEBUG:NONE
                 if ($LASTEXITCODE -ne 0) { throw "cargo rustc (online proxy-dxgi) failed" }
                 Copy-Item -LiteralPath "$RepoRoot\target\release\dxgi.dll" -Destination "$varOnline\dxgi.dll" -Force
             }
-            if (Test-Path -LiteralPath "$RepoRoot\crates\menyoo-server\Cargo.toml" -PathType Leaf) {
-                & cargo build --release -p menyoo-server --bin menyoo-server
-                if ($LASTEXITCODE -ne 0) { throw "cargo build --release -p menyoo-server failed" }
+            if (Test-Path -LiteralPath "$RepoRoot\crates\spofy-server\Cargo.toml" -PathType Leaf) {
+                & cargo build --release -p spofy-server --bin spofy-server
+                if ($LASTEXITCODE -ne 0) { throw "cargo build --release -p spofy-server failed" }
             }
-            if (Test-Path -LiteralPath "$RepoRoot\crates\menyoo-launcher\Cargo.toml" -PathType Leaf) {
-                & cargo build --release -p menyoo-launcher --bin menyoo-online-launcher
-                if ($LASTEXITCODE -ne 0) { throw "cargo build --release -p menyoo-launcher failed" }
+            if (Test-Path -LiteralPath "$RepoRoot\crates\spofy-launcher\Cargo.toml" -PathType Leaf) {
+                & cargo build --release -p spofy-launcher --bin spofy-online-launcher
+                if ($LASTEXITCODE -ne 0) { throw "cargo build --release -p spofy-launcher failed" }
             }
         }
     } finally {
@@ -164,10 +164,10 @@ $stage   = Join-Path $OutDir $pkgName
 $zipPath = Join-Path $OutDir "$pkgName.zip"
 
 Remove-Item $stage, $zipPath -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Path "$stage\scripts", "$stage\config", "$stage\config\languages", "$stage\config\scripts", "$stage\menyooStuff\Previews", "$stage\menyooStuff\Headers", "$stage\menyooStuff\Outfits", "$stage\menyooStuff\Vehicles", "$stage\menyooStuff\Loadouts", "$stage\menyooStuff\Spooner", "$stage\menyooStuff\Maps", "$stage\menyooStuff\Sounds", "$stage\menyooStuff\Fonts", "$stage\menyooStuff\Screenshots", "$stage\menyooStuff\plugins", "$stage\menyooStuff\languages", "$stage\menyooStuff\scripts" -Force | Out-Null
+New-Item -ItemType Directory -Path "$stage\scripts", "$stage\config", "$stage\config\languages", "$stage\config\scripts", "$stage\Spofy\Previews", "$stage\Spofy\Headers", "$stage\Spofy\Outfits", "$stage\Spofy\Vehicles", "$stage\Spofy\Loadouts", "$stage\Spofy\Spooner", "$stage\Spofy\Maps", "$stage\Spofy\Sounds", "$stage\Spofy\Fonts", "$stage\Spofy\Screenshots", "$stage\Spofy\plugins", "$stage\Spofy\languages", "$stage\Spofy\scripts" -Force | Out-Null
 
 @'
-SPOFY - Custom Menu Header Banners (menyooStuff\Headers\)
+SPOFY - Custom Menu Header Banners (Spofy\Headers\)
 ===============================================================
 
 Drop any .png or .jpg/.jpeg banner image directly into this folder.
@@ -175,17 +175,17 @@ Recommended size: ~420x110 px (or any wide ~3.8:1 aspect ratio image;
 higher-resolution banners such as 840x220 or 1260x330 scale cleanly).
 
 HOW TO USE:
-1. Copy your .png or .jpg file into `menyooStuff\Headers\`.
+1. Copy your .png or .jpg file into `Spofy\Headers\`.
 2. In-game, open: Settings -> Appearance -> Menu Header Banner.
 3. Cycle `Header Banner File` Left/Right to preview and apply live
    (or click `Rescan Headers Folder` if you added a file while running).
 
 NOTE: When a custom header banner is active, `SPOFY` stays
 credited in the menu footer bar.
-'@ | Set-Content -LiteralPath "$stage\menyooStuff\Headers\README.txt" -Encoding ASCII
+'@ | Set-Content -LiteralPath "$stage\Spofy\Headers\README.txt" -Encoding ASCII
 
 @'
-SPOFY - Plugins & Scripts Quick-Start Guide (menyooStuff\plugins\)
+SPOFY - Plugins & Scripts Quick-Start Guide (Spofy\plugins\)
 ========================================================================
 
 Want to add your own actions, macros, HUDs, or submenus to Spofy?
@@ -196,9 +196,9 @@ OPTION A: ZERO-COMPILE .ms SCRIPTS (30 Seconds -- Notepad Only!)
 ------------------------------------------------------------------------
 No compiler or coding tools needed!
 1. Open Notepad and save a plain text file inside:
-     menyooStuff\scripts\my_script.ms
+     Spofy\scripts\my_script.ms
 2. Paste any commands you want (one per line):
-     # My First Menyoo Script
+     # My First Spofy Script
      notify My Script | Hello from Notepad!
      god_mode on
      never_wanted on
@@ -212,7 +212,7 @@ No compiler or coding tools needed!
      notify My Script | Done!
 3. Press Ctrl + F7 in-game to hot-reload scripts, then open:
      Main Menu -> Scripts & Macros -> my_script.ms
-   (See menyooStuff\scripts\demo_stunt_boost.ms for a live example.
+   (See Spofy\scripts\demo_stunt_boost.ms for a live example.
     Supported commands: notify, wait, teleport, spawn_vehicle, spawn_ped,
     give_item, equip_item, set_weather, set_time, set_time_scale, god_mode,
     never_wanted, rainbomizer_traffic, rainbomizer_peds, repeat N ... end.)
@@ -220,24 +220,24 @@ No compiler or coding tools needed!
 ------------------------------------------------------------------------
 OPTION B: NATIVE 64-BIT .dll PLUGINS (Rust or C/C++, SDK v5 — v1-v4 compatible)
 ------------------------------------------------------------------------
-Drop any compiled 64-bit Windows *.dll into this folder (menyooStuff\plugins\).
+Drop any compiled 64-bit Windows *.dll into this folder (Spofy\plugins\).
 Spofy auto-loads every *.dll here on startup (when [plugins] enabled = true
-in menyooStuff\menyooConfig.ini) and exposes their submenus under:
+in Spofy\spofyConfig.ini) and exposes their submenus under:
   Main Menu -> Plugins
 
 Hot-reload / unload anytime without restarting:
   Main Menu -> Plugins -> Reload Plugins  /  Unload All Plugins
-Diagnostics log to: menyooStuff\plugins.log  (0.00 ms overhead when empty!)
+Diagnostics log to: Spofy\plugins.log  (0.00 ms overhead when empty!)
 
 B1. Build the Rust Template (Recommended -- Safe SDK v5):
   1. Clone https://github.com/Makedonskiyy/Spofy and install Rust (https://rustup.rs/).
-  2. Edit `examples/hello-plugin/src/lib.rs` (uses `crates/menyoo-plugin-sdk` v5:
+  2. Edit `examples/hello-plugin/src/lib.rs` (uses `crates/spofy-plugin-sdk` v5:
      nested submenus, actions/toggles/sliders, live feature queries, lossless 64-bit
      action dispatch, JSON capability discovery, world/spawn/script APIs, 2D HUD overlays).
      Full reference: docs\PLUGIN_SDK.md.
   3. Build & drop in:
        cargo build --release -p hello-plugin
-     Copy `target\release\hello_plugin.dll` -> `menyooStuff\plugins\`.
+     Copy `target\release\hello_plugin.dll` -> `Spofy\plugins\`.
 
 B2. Build a 25-Line C / C++ Plugin (Zero SDK Dependencies -- C-ABI v3):
   Save as `my_plugin.c` (export `menyoo_plugin_init`; optional `menyoo_plugin_tick`
@@ -262,7 +262,7 @@ B2. Build a 25-Line C / C++ Plugin (Zero SDK Dependencies -- C-ABI v3):
         bool     (*teleport_player)(float x, float y, float z);
         uint32_t (*register_submenu)(const char* title, const char* desc);
         uint32_t (*add_action)(uint32_t sub, const char* lbl, const char* desc, void (*cb)(uintptr_t), uintptr_t ud);
-        /* Followed by add_toggle, add_slider + 10 SDK v2 + 4 SDK v3 callbacks (see crates/menyoo-plugin-sdk/src/lib.rs) */
+        /* Followed by add_toggle, add_slider + 10 SDK v2 + 4 SDK v3 callbacks (see crates/spofy-plugin-sdk/src/lib.rs) */
     } MenyooPluginApi;
 
     static const MenyooPluginApi* G = NULL;
@@ -280,14 +280,14 @@ B2. Build a 25-Line C / C++ Plugin (Zero SDK Dependencies -- C-ABI v3):
   Compile (x64):
     MSVC:  cl /LD /O2 my_plugin.c
     MinGW: gcc -shared -O2 my_plugin.c -o my_plugin.dll
-  Then copy `my_plugin.dll` into `menyooStuff\plugins\` and press Reload Plugins!
+  Then copy `my_plugin.dll` into `Spofy\plugins\` and press Reload Plugins!
 
 SECURITY NOTE: Only load plugin DLLs from authors you trust -- native DLLs run in-process.
-'@ | Set-Content -LiteralPath "$stage\menyooStuff\plugins\README.txt" -Encoding ASCII
+'@ | Set-Content -LiteralPath "$stage\Spofy\plugins\README.txt" -Encoding ASCII
 
-Copy-Item "$RepoRoot\Install-Menyoo.cmd"               "$stage\Install-Menyoo.cmd" -Force
-Copy-Item "$RepoRoot\scripts\Update-Menyoo.cmd"        "$stage\Update-Menyoo.cmd" -Force
-Copy-Item "$RepoRoot\scripts\Update-Menyoo.cmd"        "$stage\scripts\Update-Menyoo.cmd" -Force
+Copy-Item "$RepoRoot\Install-Spofy.cmd"               "$stage\Install-Spofy.cmd" -Force
+Copy-Item "$RepoRoot\scripts\Update-Spofy.cmd"        "$stage\Update-Spofy.cmd" -Force
+Copy-Item "$RepoRoot\scripts\Update-Spofy.cmd"        "$stage\scripts\Update-Spofy.cmd" -Force
 @"
 @echo off
 title Spofy - Universal Uninstaller
@@ -298,7 +298,7 @@ if errorlevel 1 (
 )
 echo.
 pause
-"@ | Set-Content -LiteralPath "$stage\Uninstall-Menyoo.cmd" -Encoding ASCII
+"@ | Set-Content -LiteralPath "$stage\Uninstall-Spofy.cmd" -Encoding ASCII
 Copy-Item "$RepoRoot\scripts\install.ps1"              "$stage\scripts\install.ps1" -Force
 if (Test-Path -LiteralPath "$RepoRoot\scripts\deploy-relay-ubuntu.sh" -PathType Leaf) {
     Copy-Item -LiteralPath "$RepoRoot\scripts\deploy-relay-ubuntu.sh" -Destination "$stage\scripts\deploy-relay-ubuntu.sh" -Force
@@ -306,7 +306,7 @@ if (Test-Path -LiteralPath "$RepoRoot\scripts\deploy-relay-ubuntu.sh" -PathType 
 if (Test-Path -LiteralPath "$RepoRoot\scripts\deploy-server-ubuntu.sh" -PathType Leaf) {
     Copy-Item -LiteralPath "$RepoRoot\scripts\deploy-server-ubuntu.sh" -Destination "$stage\scripts\deploy-server-ubuntu.sh" -Force
 }
-Set-Content -LiteralPath "$stage\menyooStuff\version.txt" -Value $Version -Encoding ASCII
+Set-Content -LiteralPath "$stage\Spofy\version.txt" -Value $Version -Encoding ASCII
 $primaryDll = if ($BothDll -and (Test-Path -LiteralPath $BothDll -PathType Leaf)) {
     $BothDll
 } elseif (Test-Path -LiteralPath "$RepoRoot\target\release\variants\both\dxgi.dll" -PathType Leaf) {
@@ -319,18 +319,18 @@ Copy-Item -LiteralPath $primaryDll -Destination "$stage\dxgi.dll" -Force
 # Stage clean single-role modular binaries in bins/ without duplicating root dxgi.dll into bins/both/dxgi.dll!
 # - Root dxgi.dll               -> both (coop,proxy-dxgi: ONLY dxgi.dll exports)
 # - bins/both/version.dll       -> both (coop,proxy-version: ONLY version.dll exports)
-# - bins/both/MenyooDX12.dll    -> both (coop,proxy-asi: ZERO Windows system DLL exports)
+# - bins/both/Spofy.dll    -> both (coop,proxy-asi: ZERO Windows system DLL exports)
 # - bins/trainer/dxgi.dll       -> trainer (proxy-dxgi)
 # - bins/online/dxgi.dll        -> online (coop-standalone,proxy-dxgi)
 $variantFiles = @(
     @{ Rel = "trainer\dxgi.dll";       Src = if ($TrainerDll)        { $TrainerDll }        else { "$RepoRoot\target\release\variants\trainer\dxgi.dll" } },
     @{ Rel = "online\dxgi.dll";        Src = if ($OnlineDll)         { $OnlineDll }         else { "$RepoRoot\target\release\variants\online\dxgi.dll" } },
     @{ Rel = "both\version.dll";       Src = if ($BothVersionDll)    { $BothVersionDll }    else { "$RepoRoot\target\release\variants\both\version.dll" } },
-    @{ Rel = "both\MenyooDX12.dll";    Src = if ($BothAsiDll)        { $BothAsiDll }        else { "$RepoRoot\target\release\variants\both\MenyooDX12.dll" } },
+    @{ Rel = "both\Spofy.dll";    Src = if ($BothAsiDll)        { $BothAsiDll }        else { "$RepoRoot\target\release\variants\both\Spofy.dll" } },
     @{ Rel = "trainer\version.dll";    Src = if ($TrainerVersionDll) { $TrainerVersionDll } else { "$RepoRoot\target\release\variants\trainer\version.dll" } },
-    @{ Rel = "trainer\MenyooDX12.dll"; Src = if ($TrainerAsiDll)     { $TrainerAsiDll }     else { "$RepoRoot\target\release\variants\trainer\MenyooDX12.dll" } },
+    @{ Rel = "trainer\Spofy.dll"; Src = if ($TrainerAsiDll)     { $TrainerAsiDll }     else { "$RepoRoot\target\release\variants\trainer\Spofy.dll" } },
     @{ Rel = "online\version.dll";     Src = if ($OnlineVersionDll)  { $OnlineVersionDll }  else { "$RepoRoot\target\release\variants\online\version.dll" } },
-    @{ Rel = "online\MenyooDX12.dll";  Src = if ($OnlineAsiDll)      { $OnlineAsiDll }      else { "$RepoRoot\target\release\variants\online\MenyooDX12.dll" } }
+    @{ Rel = "online\Spofy.dll";  Src = if ($OnlineAsiDll)      { $OnlineAsiDll }      else { "$RepoRoot\target\release\variants\online\Spofy.dll" } }
 )
 $stagedVariants = @()
 foreach ($vf in $variantFiles) {
@@ -349,13 +349,13 @@ if ($stagedVariants.Count -gt 0) {
     Write-Host "[Bundle] Staged single-role binaries in bins/: $($stagedVariants -join ', ')" -ForegroundColor Green
 }
 
-# Stage optional Chaos & Fun Pack addon strictly in addons/ (NEVER auto-installed into menyooStuff/plugins/!).
-$resolvedChaosDll = if ($ChaosPackDll) { $ChaosPackDll } else { "$RepoRoot\target\release\menyoo_chaos_pack.dll" }
+# Stage optional Chaos & Fun Pack addon strictly in addons/ (NEVER auto-installed into Spofy/plugins/!).
+$resolvedChaosDll = if ($ChaosPackDll) { $ChaosPackDll } else { "$RepoRoot\target\release\spofy_chaos_pack.dll" }
 if ($resolvedChaosDll -and (Test-Path -LiteralPath $resolvedChaosDll -PathType Leaf)) {
     New-Item -ItemType Directory -Path "$stage\addons" -Force | Out-Null
-    Copy-Item -LiteralPath $resolvedChaosDll -Destination "$stage\addons\menyoo_chaos_pack.dll" -Force
+    Copy-Item -LiteralPath $resolvedChaosDll -Destination "$stage\addons\spofy_chaos_pack.dll" -Force
     @'
-SPOFY - Optional Chaos & Fun Pack Addon (menyoo_chaos_pack.dll)
+SPOFY - Optional Chaos & Fun Pack Addon (spofy_chaos_pack.dll)
 =====================================================================
 
 This official MIT plugin bundles optional novelty/chaos toys kept out of the
@@ -363,26 +363,26 @@ clean Core Trainer by default (Superpowers, Gravity / Portal / Launch Guns,
 Rope Tether, Car Fly, Horn Boost, World Chaos, Riot Mode & Rainbomizer).
 
 HOW TO INSTALL (OPT-IN):
-  - Automatic: Run Install-Menyoo.cmd ([1] Trainer or [3] Both) and answer 'Y'
+  - Automatic: Run Install-Spofy.cmd ([1] Trainer or [3] Both) and answer 'Y'
     when asked to install the optional Chaos & Fun Pack addon (or pass -WithChaosPack).
-  - Manual: Copy `menyoo_chaos_pack.dll` into your runner's `menyooStuff\plugins\`
+  - Manual: Copy `spofy_chaos_pack.dll` into your runner's `Spofy\plugins\`
     folder and press Ctrl + F7 (or Plugins -> Reload Plugins) in-game.
 
 HOW TO REMOVE:
-  - Delete `menyooStuff\plugins\menyoo_chaos_pack.dll` anytime.
+  - Delete `Spofy\plugins\spofy_chaos_pack.dll` anytime.
 '@ | Set-Content -LiteralPath "$stage\addons\README.txt" -Encoding ASCII
-    Write-Host "[Bundle] Staged optional Chaos & Fun Pack addon in addons/menyoo_chaos_pack.dll (opt-in only)." -ForegroundColor Green
+    Write-Host "[Bundle] Staged optional Chaos & Fun Pack addon in addons/spofy_chaos_pack.dll (opt-in only)." -ForegroundColor Green
 }
 
-Copy-Item "$RepoRoot\target\release\menyoo-preview.exe" "$stage\menyoo-preview.exe" -Force
-if (Test-Path -LiteralPath "$RepoRoot\target\release\menyoo-relay.exe" -PathType Leaf) {
+Copy-Item "$RepoRoot\target\release\spofy-preview.exe" "$stage\spofy-preview.exe" -Force
+if (Test-Path -LiteralPath "$RepoRoot\target\release\spofy-relay.exe" -PathType Leaf) {
     New-Item -ItemType Directory -Path "$stage\relay" -Force | Out-Null
-    Copy-Item -LiteralPath "$RepoRoot\target\release\menyoo-relay.exe" -Destination "$stage\relay\menyoo-relay.exe" -Force
+    Copy-Item -LiteralPath "$RepoRoot\target\release\spofy-relay.exe" -Destination "$stage\relay\spofy-relay.exe" -Force
     if (Test-Path -LiteralPath "$RepoRoot\scripts\deploy-relay-ubuntu.sh" -PathType Leaf) {
         Copy-Item -LiteralPath "$RepoRoot\scripts\deploy-relay-ubuntu.sh" -Destination "$stage\relay\deploy-relay-ubuntu.sh" -Force
     }
     @'
-SPOFY / SPOFY ONLINE - Standalone UDP Relay Server (menyoo-relay)
+SPOFY / SPOFY ONLINE - Standalone UDP Relay Server (spofy-relay)
 ========================================================================
 
 Zero-dependency UDP rendezvous, STUN / NAT hole-punching & fallback relay
@@ -396,35 +396,35 @@ To host your own Ubuntu 24.04 VPS relay in 1 command:
   sudo bash deploy-relay-ubuntu.sh --region us-east
 
 To host on Windows:
-  .\menyoo-relay.exe --bind 0.0.0.0:27019 --region custom
+  .\spofy-relay.exe --bind 0.0.0.0:27019 --region custom
 
 See docs\RELAY_HOSTING.md and docs\MULTIPLAYER.md for full details.
 '@ | Set-Content -LiteralPath "$stage\relay\README.txt" -Encoding ASCII
-    Write-Host "[Bundle] Bundled standalone room-code relay server in relay/menyoo-relay.exe (+ deploy-relay-ubuntu.sh)." -ForegroundColor Green
+    Write-Host "[Bundle] Bundled standalone room-code relay server in relay/spofy-relay.exe (+ deploy-relay-ubuntu.sh)." -ForegroundColor Green
 }
-Copy-Item "$RepoRoot\config\menyooConfig.example.ini"  "$stage\config\menyooConfig.example.ini" -Force
-Copy-Item "$RepoRoot\config\menyooConfig.example.ini"  "$stage\menyooStuff\menyooConfig.example.ini" -Force
+Copy-Item "$RepoRoot\config\spofyConfig.example.ini"  "$stage\config\spofyConfig.example.ini" -Force
+Copy-Item "$RepoRoot\config\spofyConfig.example.ini"  "$stage\Spofy\spofyConfig.example.ini" -Force
 if (Test-Path -LiteralPath "$RepoRoot\config\keybinds.example.ini" -PathType Leaf) {
     Copy-Item -LiteralPath "$RepoRoot\config\keybinds.example.ini" -Destination "$stage\config\keybinds.example.ini" -Force
-    Copy-Item -LiteralPath "$RepoRoot\config\keybinds.example.ini" -Destination "$stage\menyooStuff\keybinds.example.ini" -Force
+    Copy-Item -LiteralPath "$RepoRoot\config\keybinds.example.ini" -Destination "$stage\Spofy\keybinds.example.ini" -Force
 }
 Copy-Item "$RepoRoot\config\rvas.example.json"         "$stage\config\rvas.example.json" -Force
-Copy-Item "$RepoRoot\config\rvas.example.json"         "$stage\menyooStuff\rvas.example.json" -Force
+Copy-Item "$RepoRoot\config\rvas.example.json"         "$stage\Spofy\rvas.example.json" -Force
 if (Test-Path -LiteralPath "$RepoRoot\config\names.example.json") {
     Copy-Item "$RepoRoot\config\names.example.json"    "$stage\config\names.example.json" -Force
-    Copy-Item "$RepoRoot\config\names.example.json"    "$stage\menyooStuff\names.example.json" -Force
+    Copy-Item "$RepoRoot\config\names.example.json"    "$stage\Spofy\names.example.json" -Force
 }
 if (Test-Path -LiteralPath "$RepoRoot\config\languages" -PathType Container) {
     Copy-TreeLiteral "$RepoRoot\config\languages" "$stage\config\languages"
-    Copy-TreeLiteral "$RepoRoot\config\languages" "$stage\menyooStuff\languages"
+    Copy-TreeLiteral "$RepoRoot\config\languages" "$stage\Spofy\languages"
 }
 if (Test-Path -LiteralPath "$RepoRoot\config\scripts" -PathType Container) {
     Copy-TreeLiteral "$RepoRoot\config\scripts" "$stage\config\scripts"
-    Copy-TreeLiteral "$RepoRoot\config\scripts" "$stage\menyooStuff\scripts"
+    Copy-TreeLiteral "$RepoRoot\config\scripts" "$stage\Spofy\scripts"
 }
 if (Test-Path -LiteralPath "$RepoRoot\examples\scripts" -PathType Container) {
     Copy-TreeLiteral "$RepoRoot\examples\scripts" "$stage\config\scripts"
-    Copy-TreeLiteral "$RepoRoot\examples\scripts" "$stage\menyooStuff\scripts"
+    Copy-TreeLiteral "$RepoRoot\examples\scripts" "$stage\Spofy\scripts"
     Copy-TreeLiteral "$RepoRoot\examples\scripts" "$stage\examples\scripts"
 }
 foreach ($docName in @("ADDONS_AND_CUSTOMIZATION_GUIDE.md", "INSTALL.md", "FEATURES.md", "MULTIPLAYER.md", "DEDICATED_SERVERS.md", "LUA_SCRIPTING.md", "PLUGIN_SDK.md", "RELAY_HOSTING.md", "MP_WIRE_PROTOCOL.md", "TROUBLESHOOTING.md")) {
@@ -451,9 +451,9 @@ if ($RvasPath) {
     if ($nzCount -lt 10) {
         throw "Refusing to bundle empty rvas.json ($nzCount non-zero entries): $RvasPath"
     }
-    Copy-Item -LiteralPath $RvasPath -Destination "$stage\menyooStuff\rvas.json" -Force
+    Copy-Item -LiteralPath $RvasPath -Destination "$stage\Spofy\rvas.json" -Force
     Copy-Item -LiteralPath $RvasPath -Destination "$stage\config\rvas.json" -Force
-    Write-Host "[Bundle] Bundled rvas.json ($nzCount active RVAs) in menyooStuff/ and config/." -ForegroundColor Green
+    Write-Host "[Bundle] Bundled rvas.json ($nzCount active RVAs) in Spofy/ and config/." -ForegroundColor Green
 }
 $resolvedNamesPath = $NamesPath
 if (-not $resolvedNamesPath) {
@@ -516,17 +516,17 @@ if ($resolvedNamesPath -and ($resolvedNamesPath -ine "none")) {
     if ($namesCount -lt 10) {
         throw "Refusing to bundle empty names.json ($namesCount entries): $resolvedNamesPath"
     }
-    Copy-Item -LiteralPath $resolvedNamesPath -Destination "$stage\menyooStuff\names.json" -Force
+    Copy-Item -LiteralPath $resolvedNamesPath -Destination "$stage\Spofy\names.json" -Force
     Copy-Item -LiteralPath $resolvedNamesPath -Destination "$stage\config\names.json" -Force
-    Write-Host "[Bundle] Bundled names.json ($namesCount catalog names, incl. v3.6.x/v3.7.x updater compat) in menyooStuff/ and config/." -ForegroundColor Green
+    Write-Host "[Bundle] Bundled names.json ($namesCount catalog names, incl. v3.6.x/v3.7.x updater compat) in Spofy/ and config/." -ForegroundColor Green
 }
 # Never bundle generic AI fallback PNGs (assets\Previews).
-# Always bundle NovoLokoLabs's real vehicle & weapon portrait cards (menyooStuff\Cards\) by default
+# Always bundle NovoLokoLabs's real vehicle & weapon portrait cards (Spofy\Cards\) by default
 # unless the caller explicitly passes -CardsPackZip "none".
 
 $resolvedCardsZip = $CardsPackZip
 if (-not $resolvedCardsZip) {
-    $defaultCardsZip = Join-Path $RepoRoot "dist\Menyoo-DX12-InfoCards-Pack-v1.0.zip"
+    $defaultCardsZip = Join-Path $RepoRoot "dist\Spofy-InfoCards-Pack-v1.0.zip"
     if (Test-Path -LiteralPath $defaultCardsZip -PathType Leaf) {
         $resolvedCardsZip = $defaultCardsZip
     }
@@ -535,7 +535,7 @@ if ($resolvedCardsZip -and ($resolvedCardsZip -ine "none")) {
     if (-not (Test-Path -LiteralPath $resolvedCardsZip -PathType Leaf)) {
         throw "CardsPackZip not found: $resolvedCardsZip"
     }
-    $cardsStageDir = Join-Path $stage "menyooStuff\Cards"
+    $cardsStageDir = Join-Path $stage "Spofy\Cards"
     New-Item -ItemType Directory -Path $cardsStageDir -Force | Out-Null
     $cardsStageFull = (Resolve-Path -LiteralPath $cardsStageDir).Path.TrimEnd('\', '/')
     $cardFiles = 0
@@ -545,7 +545,7 @@ if ($resolvedCardsZip -and ($resolvedCardsZip -ine "none")) {
         foreach ($entry in $cz.Entries) {
             $normName = $entry.FullName.Replace('\', '/').TrimStart('/')
             if ($normName.EndsWith('/')) { continue }
-            if ($normName -notmatch '^(?i)menyooStuff/Cards/(.+)$') { continue }
+            if ($normName -notmatch '^(?i)Spofy/Cards/(.+)$') { continue }
             $subRel = $Matches[1]
             if ($subRel -match '(^|/)\.\.(/|$)') { continue }
             if ($subRel -ieq 'README.txt') { continue }
@@ -567,7 +567,7 @@ if ($resolvedCardsZip -and ($resolvedCardsZip -ine "none")) {
         throw "CardsPackZip contained too few portrait card PNGs ($cardPngs): $resolvedCardsZip"
     }
     @'
-SPOFY - Vehicle & Weapon Portrait Info Cards (menyooStuff\Cards\)
+SPOFY - Vehicle & Weapon Portrait Info Cards (Spofy\Cards\)
 =======================================================================
 
 Contributed by NovoLokoLabs (600 vehicle PNGs + 207 weapon PNGs, 100% offline).
@@ -581,7 +581,7 @@ anytime in-game under: Settings -> Show Item Preview PNGs.
 - Original image creators retain their respective rights.
 '@ | Set-Content -LiteralPath (Join-Path $cardsStageFull "README.txt") -Encoding ASCII
     $cardFiles++
-    Write-Host "[Bundle] Bundled $cardPngs Portrait Info Cards ($cardFiles files) in menyooStuff/Cards/ from $(Split-Path -Leaf $resolvedCardsZip)." -ForegroundColor Green
+    Write-Host "[Bundle] Bundled $cardPngs Portrait Info Cards ($cardFiles files) in Spofy/Cards/ from $(Split-Path -Leaf $resolvedCardsZip)." -ForegroundColor Green
 }
 
 Copy-Item -LiteralPath "$RepoRoot\LICENSE"             -Destination "$stage\LICENSE" -Force
@@ -595,37 +595,37 @@ SPOFY ($Version) - All-In-One Quick Start (No Rust Needed!)
 
 EASIEST WAY (Automatic 3-Mode Installer):
 1. Unzip this entire folder anywhere on your PC.
-2. Double-click Install-Menyoo.cmd and pick your mode:
+2. Double-click Install-Spofy.cmd and pick your mode:
      [1] Spofy Trainer   (Solo mod menu)
      [2] Spofy Online Co-Op   (Pure 1:1 Shared World Co-Op)
      [3] Both                  (Trainer + Online Co-Op)
 3. Select the folder that contains your Windows DirectX 12 engine or game .exe
    (NOT a game data folder, and NOT a desktop GUI launcher root -- if you pick
-   a desktop launcher folder, Install-Menyoo.cmd warns you and installs safely
-   into mods\MenyooDX12.dll + mods\menyooStuff\ or redirects to engines\*\bin\
+   a desktop launcher folder, Install-Spofy.cmd warns you and installs safely
+   into mods\Spofy.dll + mods\Spofy\ or redirects to engines\*\bin\
    instead of dropping dxgi.dll beside the launcher!).
 
 1-CLICK AUTO-UPDATER:
-- Double-click Update-Menyoo.cmd anytime (here or inside your runner folder) to check GitHub Releases and update while preserving your chosen mode and 100% of your configs, saves, outfits, loadouts, scripts, plugins & chained DLLs!
+- Double-click Update-Spofy.cmd anytime (here or inside your runner folder) to check GitHub Releases and update while preserving your chosen mode and 100% of your configs, saves, outfits, loadouts, scripts, plugins & chained DLLs!
 
 OR MANUAL DRAG-AND-DROP:
-- Copy BOTH `dxgi.dll` AND the entire `menyooStuff` folder into the same folder as your DirectX 12 engine/game .exe (do NOT drop `dxgi.dll` beside a desktop GUI launcher EXE -- use `mods\MenyooDX12.dll` + `mods\menyooStuff\` or the actual `engines\*\bin\` folder instead)!
-- Release ZIPs bundle `menyooStuff\menyooConfig.example.ini` instead of `menyooConfig.ini`, so extracting over an existing install never wipes your settings or keybinds. On a fresh install, `Install-Menyoo.cmd` seeds `menyooConfig.ini` from the example template, or Menyoo creates it automatically on first launch.
-- Already using OptiScaler, ReShade, or another `dxgi.dll` mod? Run Install-Menyoo.cmd and pick [1] Install as version.dll (keeps your existing dxgi.dll untouched!). NEVER rename dxgi.dll to a random DLL name (Windows checks export tables, so random names will not load; only dxgi.dll, version.dll, or mods\MenyooDX12.dll for mods\/ASI loaders work!).
+- Copy BOTH `dxgi.dll` AND the entire `Spofy` folder into the same folder as your DirectX 12 engine/game .exe (do NOT drop `dxgi.dll` beside a desktop GUI launcher EXE -- use `mods\Spofy.dll` + `mods\Spofy\` or the actual `engines\*\bin\` folder instead)!
+- Release ZIPs bundle `Spofy\spofyConfig.example.ini` instead of `spofyConfig.ini`, so extracting over an existing install never wipes your settings or keybinds. On a fresh install, `Install-Spofy.cmd` seeds `spofyConfig.ini` from the example template, or Spofy creates it automatically on first launch.
+- Already using OptiScaler, ReShade, or another `dxgi.dll` mod? Run Install-Spofy.cmd and pick [1] Install as version.dll (keeps your existing dxgi.dll untouched!). NEVER rename dxgi.dll to a random DLL name (Windows checks export tables, so random names will not load; only dxgi.dll, version.dll, or mods\Spofy.dll for mods\/ASI loaders work!).
 
 TO UNINSTALL:
-- Double-click Uninstall-Menyoo.cmd right here in this folder (auto-detects installed engine folders and cleanly removes dxgi.dll, menyooStuff & Uninstall-Menyoo.cmd without touching game files or saves!).
+- Double-click Uninstall-Spofy.cmd right here in this folder (auto-detects installed engine folders and cleanly removes dxgi.dll, Spofy & Uninstall-Spofy.cmd without touching game files or saves!).
 
 IN-GAME:
 - Press F7 (or RB + D-Pad Down / R1 + D-Pad Down on controller; customizable or toggleable in Settings) to open/close.
 - Press F6 to warp straight to your map waypoint (Shift+F6 opens Waypoint Manager).
 - Press Ctrl + F7 to hot-reload config, rvas.json, names.json, languages & scripts live.
-- Troubleshooting: check menyooStuff\menyoo_proxy.log right after launching!
+- Troubleshooting: check Spofy\spofy_proxy.log right after launching!
 - Discord: https://discord.gg/P5yrCNCDFT
 "@ | Set-Content -LiteralPath "$stage\README.txt" -Encoding ASCII
 
-if (Test-Path -LiteralPath "$stage\menyooStuff\menyooConfig.ini") {
-    throw "Refusing to bundle menyooStuff\menyooConfig.ini inside Release ZIP (would overwrite existing user settings on manual extract; bundle menyooConfig.example.ini only)."
+if (Test-Path -LiteralPath "$stage\Spofy\spofyConfig.ini") {
+    throw "Refusing to bundle Spofy\spofyConfig.ini inside Release ZIP (would overwrite existing user settings on manual extract; bundle spofyConfig.example.ini only)."
 }
 if (Test-Path -LiteralPath "$stage\bins\both\dxgi.dll") {
     throw "Refusing to bundle redundant duplicate bins\both\dxgi.dll (root dxgi.dll is already the combined proxy-dxgi build)."
@@ -639,8 +639,8 @@ Write-Host "Packaged POSIX Release ZIP: $zipPath ($szMB MB, $entryCount entries,
 
 $shouldPackageOnline = $PackageOnlineStandalone -or $OnlineOnly
 if (-not $shouldPackageOnline -and $BuildAllModes) {
-    $autoLauncher = if ($LauncherExe) { $LauncherExe } else { "$RepoRoot\target\release\menyoo-online-launcher.exe" }
-    $autoServer   = if ($ServerExe)   { $ServerExe }   else { "$RepoRoot\target\release\menyoo-server.exe" }
+    $autoLauncher = if ($LauncherExe) { $LauncherExe } else { "$RepoRoot\target\release\spofy-online-launcher.exe" }
+    $autoServer   = if ($ServerExe)   { $ServerExe }   else { "$RepoRoot\target\release\spofy-server.exe" }
     if ((Test-Path -LiteralPath $autoLauncher -PathType Leaf) -and (Test-Path -LiteralPath $autoServer -PathType Leaf)) {
         $shouldPackageOnline = $true
     }
@@ -651,25 +651,25 @@ if ($shouldPackageOnline) {
     $onlineStage   = Join-Path $OutDir $onlinePkgName
     $onlineZipPath = Join-Path $OutDir "$onlinePkgName.zip"
 
-    $resolvedLauncher = if ($LauncherExe) { $LauncherExe } else { "$RepoRoot\target\release\menyoo-online-launcher.exe" }
-    $resolvedServer   = if ($ServerExe)   { $ServerExe }   else { "$RepoRoot\target\release\menyoo-server.exe" }
+    $resolvedLauncher = if ($LauncherExe) { $LauncherExe } else { "$RepoRoot\target\release\spofy-online-launcher.exe" }
+    $resolvedServer   = if ($ServerExe)   { $ServerExe }   else { "$RepoRoot\target\release\spofy-server.exe" }
     $resolvedOnlineDll = if ($OnlineDll)  { $OnlineDll }   else { "$RepoRoot\target\release\variants\online\dxgi.dll" }
 
     if (-not (Test-Path -LiteralPath $resolvedLauncher -PathType Leaf)) {
-        throw "Spofy Online launcher binary not found: $resolvedLauncher (build with: cargo build --release -p menyoo-launcher --bin menyoo-online-launcher)"
+        throw "Spofy Online launcher binary not found: $resolvedLauncher (build with: cargo build --release -p spofy-launcher --bin spofy-online-launcher)"
     }
     if (-not (Test-Path -LiteralPath $resolvedServer -PathType Leaf)) {
-        throw "Spofy Online server binary not found: $resolvedServer (build with: cargo build --release -p menyoo-server --bin menyoo-server)"
+        throw "Spofy Online server binary not found: $resolvedServer (build with: cargo build --release -p spofy-server --bin spofy-server)"
     }
     if (-not (Test-Path -LiteralPath $resolvedOnlineDll -PathType Leaf)) {
-        throw "Spofy Online zero-cheats dxgi.dll not found: $resolvedOnlineDll (build with: cargo rustc --release -p menyoo-dx12-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib)"
+        throw "Spofy Online zero-cheats dxgi.dll not found: $resolvedOnlineDll (build with: cargo rustc --release -p spofy-trainer-proxy --no-default-features --features coop-standalone,proxy-dxgi --lib)"
     }
 
     Remove-Item $onlineStage, $onlineZipPath -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Path "$onlineStage\bins\online", "$onlineStage\resources", "$onlineStage\docs", "$onlineStage\scripts" -Force | Out-Null
 
-    Copy-Item -LiteralPath $resolvedLauncher  -Destination "$onlineStage\menyoo-online-launcher.exe" -Force
-    Copy-Item -LiteralPath $resolvedServer    -Destination "$onlineStage\menyoo-server.exe" -Force
+    Copy-Item -LiteralPath $resolvedLauncher  -Destination "$onlineStage\spofy-online-launcher.exe" -Force
+    Copy-Item -LiteralPath $resolvedServer    -Destination "$onlineStage\spofy-server.exe" -Force
     Copy-Item -LiteralPath $resolvedOnlineDll -Destination "$onlineStage\bins\online\dxgi.dll" -Force
 
     foreach ($resName in @("freeroam-core", "rp-starter")) {
@@ -687,8 +687,8 @@ if ($shouldPackageOnline) {
     if (Test-Path -LiteralPath "$RepoRoot\scripts\deploy-server-ubuntu.sh" -PathType Leaf) {
         Copy-Item -LiteralPath "$RepoRoot\scripts\deploy-server-ubuntu.sh" -Destination "$onlineStage\scripts\deploy-server-ubuntu.sh" -Force
     }
-    if (Test-Path -LiteralPath "$RepoRoot\scripts\Update-Menyoo-Online.cmd" -PathType Leaf) {
-        Copy-Item -LiteralPath "$RepoRoot\scripts\Update-Menyoo-Online.cmd" -Destination "$onlineStage\Update-Menyoo-Online.cmd" -Force
+    if (Test-Path -LiteralPath "$RepoRoot\scripts\Update-Spofy-Online.cmd" -PathType Leaf) {
+        Copy-Item -LiteralPath "$RepoRoot\scripts\Update-Spofy-Online.cmd" -Destination "$onlineStage\Update-Spofy-Online.cmd" -Force
     }
     Copy-Item -LiteralPath "$RepoRoot\LICENSE" -Destination "$onlineStage\LICENSE" -Force
     Copy-Item -LiteralPath "$RepoRoot\assets\fonts\Inter-OFL.txt" -Destination "$onlineStage\Inter-OFL.txt" -Force
@@ -698,10 +698,10 @@ SPOFY ONLINE ($Version) - Standalone Server Browser & Dedicated Server
 =======================================================================
 
 WHAT IS INSIDE:
-- menyoo-online-launcher.exe  Desktop Server Browser, Character & Host Launcher
-- menyoo-server.exe           Dedicated Multiplayer Server (SQLite + Lua 5.4)
+- spofy-online-launcher.exe  Desktop Server Browser, Character & Host Launcher
+- spofy-server.exe           Dedicated Multiplayer Server (SQLite + Lua 5.4)
 - bins\online\dxgi.dll        Online-Only client DLL (zero trainer cheats)
-- Update-Menyoo-Online.cmd    1-click updater (preserves profile, server.toml, DB & Lua resources)
+- Update-Spofy-Online.cmd    1-click updater (preserves profile, server.toml, DB & Lua resources)
 - resources\freeroam-core\    Example freeroam Lua resource (/tp, /car, /pay, /inv)
 - resources\rp-starter\       Example roleplay Lua resource (paycheck, /shop, /buy, /me)
 - docs\DEDICATED_SERVERS.md   Dedicated server setup, server.toml & SQLite guide
@@ -709,14 +709,14 @@ WHAT IS INSIDE:
 
 QUICK START (PLAYERS):
 1. Extract this entire folder anywhere on your PC.
-2. Open `menyoo-online-launcher.exe`.
+2. Open `spofy-online-launcher.exe`.
 3. In the `Settings` tab, select your DirectX 12 runner `.exe` (and choose
    `dxgi.dll` or `version.dll` coexistence if you already use another DXGI mod).
 4. Open the `Servers` tab, pick a server, and click `Join`.
 
 QUICK START (SERVER HOSTS):
-- Windows (GUI): Open the `Host` tab inside `menyoo-online-launcher.exe` and click `Start Server`.
-- Windows (CLI): Run `.\menyoo-server.exe` once to generate `server.toml`, edit it, and run again.
+- Windows (GUI): Open the `Host` tab inside `spofy-online-launcher.exe` and click `Start Server`.
+- Windows (CLI): Run `.\spofy-server.exe` once to generate `server.toml`, edit it, and run again.
 - Ubuntu Linux:  Run `sudo bash scripts/deploy-server-ubuntu.sh` (see `docs\DEDICATED_SERVERS.md`).
 
 Community & support: https://discord.gg/P5yrCNCDFT

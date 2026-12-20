@@ -76,10 +76,10 @@ function Get-SpofyPackage([string]$Stage) {
     try {
         # Only extract the mods build and translations. Never use an archive path as a destination.
         foreach ($entry in $zip.Entries) {
-            if ($entry.FullName -ceq "$root/bins/both/MenyooDX12.dll") {
-                $name = 'MenyooDX12.dll'
+            if ($entry.FullName -ceq "$root/bins/both/Spofy.dll") {
+                $name = 'Spofy.dll'
                 $limit = 128MB
-            } elseif ($entry.FullName -cmatch ("^" + [regex]::Escape($root) + '/menyooStuff/languages/([a-z]{2}-[A-Z]{2}\.json)$')) {
+            } elseif ($entry.FullName -cmatch ("^" + [regex]::Escape($root) + '/Spofy/languages/([a-z]{2}-[A-Z]{2}\.json)$')) {
                 $name = $Matches[1]
                 $limit = 8MB
             } else { continue }
@@ -96,9 +96,9 @@ function Build-SpofyPackage([string]$Stage) {
     $target = Join-Path $root 'target\spofy-runner'
     Push-Location -LiteralPath $root
     try {
-        & cargo build --release --target x86_64-pc-windows-msvc --target-dir $target -p menyoo-dx12-proxy --no-default-features --features 'coop,proxy-asi' --lib
+        & cargo build --release --target x86_64-pc-windows-msvc --target-dir $target -p spofy-trainer-proxy --no-default-features --features 'coop,proxy-asi' --lib
         if ($LASTEXITCODE -ne 0) { throw 'Spofy build failed.' }
-        Copy-Item -LiteralPath (Join-Path $target 'x86_64-pc-windows-msvc\release\dxgi.dll') -Destination (Join-Path $Stage 'MenyooDX12.dll')
+        Copy-Item -LiteralPath (Join-Path $target 'x86_64-pc-windows-msvc\release\dxgi.dll') -Destination (Join-Path $Stage 'Spofy.dll')
         Get-ChildItem -LiteralPath 'config\languages' -File -Filter '*.json' | Copy-Item -Destination $Stage
     } finally { Pop-Location }
 }
@@ -117,9 +117,9 @@ $mods = Join-Path $runner 'mods'
 if ($game -eq $mods -or $game.StartsWith($mods + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'The game data folder cannot be inside the mods directory.'
 }
-$stuff = Join-Path $mods 'menyooStuff'
+$stuff = Join-Path $mods 'Spofy'
 $languages = Join-Path $stuff 'languages'
-$dll = Join-Path $mods 'MenyooDX12.dll'
+$dll = Join-Path $mods 'Spofy.dll'
 Assert-SpofyTarget
 $action = if ($BuildFromSource) { 'Build Spofy from source and install' } else { 'Fetch verified Spofy release and install' }
 if (!$PSCmdlet.ShouldProcess($dll, $action)) { return }
@@ -128,7 +128,7 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ('Spofy-' + [guid]::NewGuid().ToSt
 $null = New-Item -ItemType Directory -Path $stage
 try {
     if ($BuildFromSource) { Build-SpofyPackage $stage } else { Get-SpofyPackage $stage }
-    $binary = Join-Path $stage 'MenyooDX12.dll'
+    $binary = Join-Path $stage 'Spofy.dll'
     $hash = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash
     $packs = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.json')
     if ($packs.Name -notcontains 'ru-RU.json' -or $packs.Name -notcontains 'en-US.json') { throw 'Incomplete language packs.' }
@@ -137,6 +137,21 @@ try {
     foreach ($pack in $packs) {
         $dest = Join-Path $languages $pack.Name
         if (!(Test-Path -LiteralPath $dest)) { [IO.File]::Copy($pack.FullName, $dest, $false) }
+    }
+    # Only import known data files from the same runner. Never load old code.
+    $legacy = Join-Path $mods 'menyooStuff'
+    if (Test-Path -LiteralPath $legacy -PathType Container) {
+        $legacy = Resolve-SpofyDirectory $legacy
+        foreach ($name in @('menyooConfig.ini','keybinds.ini','Favourites.ini','MenuFavourites.tsv','teleports.json','saved_outfits.json','startup_preset.ini')) {
+            $sourceFile = Join-Path $legacy $name
+            $newName = if ($name -eq 'menyooConfig.ini') { 'spofyConfig.ini' } else { $name }
+            $destination = Join-Path $stuff $newName
+            if ((Test-Path -LiteralPath $sourceFile -PathType Leaf) -and
+                !(Test-Path -LiteralPath $destination) -and
+                !((Get-Item -LiteralPath $sourceFile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                [IO.File]::Copy($sourceFile, $destination, $false)
+            }
+        }
     }
     # Publish the DLL last and never overwrite another mod.
     $pending = Join-Path $mods ([IO.Path]::GetRandomFileName() + '.tmp')

@@ -1,4 +1,4 @@
--- rp-starter: Official roleplay starter Lua 5.4 resource for menyoo-server.
+-- rp-starter: Official roleplay starter Lua 5.4 resource for spofy-server.
 -- Demonstrates periodic tick paychecks, SQLite-backed shop purchases, /me, /ooc, and admin tools.
 
 local DEFAULT_SHOP = {

@@ -1,4 +1,4 @@
-# Menyoo Online. Сетевой цикл и проверка изменений
+# Spofy Online. Сетевой цикл и проверка изменений
 
 Клиент использует прежние MYCP v3 и MYRL. Короткий код комнаты по-прежнему разрешает реле. После знакомства клиенты могут передавать движение напрямую. Без общего каталога два новых участника из разных сетей не узнают адреса друг друга по одному короткому коду. В режиме с выделенным сервером трафик проходит через него.
 
@@ -17,9 +17,9 @@
 Из корня репозитория в консоли MSVC с Cargo можно выполнить
 
 ```powershell
-cargo check --tests -p menyoo-dx12 -p menyoo-mp-proto -p menyoo-relay -p menyoo-server
-cargo test -p menyoo-dx12 --lib coop:: -- --test-threads=1
-cargo test -p menyoo-mp-proto -p menyoo-relay -p menyoo-server --lib --no-fail-fast -- --test-threads=1
+cargo check --tests -p spofy-trainer -p spofy-mp-proto -p spofy-relay -p spofy-server
+cargo test -p spofy-trainer --lib coop:: -- --test-threads=1
+cargo test -p spofy-mp-proto -p spofy-relay -p spofy-server --lib --no-fail-fast -- --test-threads=1
 ```
 
 В тесте движения скорость равна 30 м/с, частота отправки 40 Гц, отображения 60 Гц. Задержка в одну сторону составляет 60 мс с добавкой 0–9 мс. Один снимок потерян. После прогрева проверяется перемещение за кадр от 0,2 до 0,8 м. Это синтетическая проверка интерполяции.
@@ -28,4 +28,4 @@ cargo test -p menyoo-mp-proto -p menyoo-relay -p menyoo-server --lib --no-fail-f
 
 ## Ориентиры
 
-[VI-MP](https://github.com/VI-MP/VI-MP/pull/383) показывает чередование объектов при исчерпании бюджета. [ReVIved-MP](https://github.com/ReVIvedMP/ReVIved-MP/blob/main/crates/revived-net/tests/snapshot_batches.rs) проверяет порядок снимков отдельных игроков. В [VI-Engine](https://github.com/elaaabozak/VI-Engine/releases/tag/v1.4.0-Multiplayer-Testing) разделены роли водителя и пассажира. Реализация Menyoo написана под свой протокол, исходные модули этих проектов не включены.
+[VI-MP](https://github.com/VI-MP/VI-MP/pull/383) показывает чередование объектов при исчерпании бюджета. [ReVIved-MP](https://github.com/ReVIvedMP/ReVIved-MP/blob/main/crates/revived-net/tests/snapshot_batches.rs) проверяет порядок снимков отдельных игроков. В [VI-Engine](https://github.com/elaaabozak/VI-Engine/releases/tag/v1.4.0-Multiplayer-Testing) разделены роли водителя и пассажира. Реализация Spofy написана под свой протокол, исходные модули этих проектов не включены.
