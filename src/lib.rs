@@ -343,6 +343,7 @@ static PAD_REBIND_WAIT_RELEASE: AtomicBool = AtomicBool::new(true);
 /// Tracks whether controller `B`/`Circle` (`0x0008`) or `Back`/`View` (`0x0002`) was already held
 /// when a `text_prompt` (e.g. Search) opened so ONLY a fresh rising edge cancels the popup cleanly!
 static PAD_TEXT_PROMPT_CANCEL_WAIT_RELEASE: AtomicBool = AtomicBool::new(false);
+static PAD_TEXT_PREVIOUS: AtomicU32 = AtomicU32::new(0);
 /// First single button pressed during live 2-button controller open combo capture (`#48`).
 static PAD_REBIND_FIRST_BIT: AtomicU32 = AtomicU32::new(0);
 /// Guarantees `PAD_TIMER.prev_open` is cleared on focus loss / hot-unplug even if `try_lock` contended (`#19`).
@@ -2148,7 +2149,18 @@ impl PressTimer {
                 let _ = state.toggle_current_favourite_ex(via_controller);
             }
             if shortcuts.grab && !self.prev_grab {
-                let _ = state.fav_toggle_grab(via_controller);
+                if via_controller && state.current_sub != menu::SubmenuId::Favourites
+                    && state.pending_confirm.is_none() && state.text_prompt.is_none()
+                {
+                    state.using_controller = true;
+                    if state.online_open() {
+                        state.open_text_prompt(menu::TextPromptKind::CoopPlayerName);
+                    } else {
+                        state.trigger_global_menu_search();
+                    }
+                } else {
+                    let _ = state.fav_toggle_grab(via_controller);
+                }
             }
             if shortcuts.esc_drop && !self.prev_esc_drop && state.fav_grab_idx.is_some() {
                 let _ = state.fav_cancel_grab(false);
@@ -6078,6 +6090,24 @@ fn feed_gamepad_buttons_inner(buttons: u32, pad_connected: bool) -> bool {
     const LB_BTN: u32 = 0x400;
     const RB_BTN: u32 = 0x800;
 
+    // Keep virtual stick directions out of shortcut chords and rebind capture.
+    // Use the dominant axis so a diagonal cannot move a row and edit it at once.
+    let buttons = if pad_connected
+        && (BRIDGE.menu_open.load(Ordering::Relaxed) || TEXT_PROMPT_ACTIVE.load(Ordering::Acquire))
+        && !AWAITING_REBIND_ACTIVE.load(Ordering::Acquire)
+        && buttons == 0
+    {
+        let x = f32::from_bits(BRIDGE.pad_lx_bits.load(Ordering::Relaxed));
+        let y = f32::from_bits(BRIDGE.pad_ly_bits.load(Ordering::Relaxed));
+        if x.abs().max(y.abs()) < 0.6 || !x.is_finite() || !y.is_finite() {
+            0
+        } else if x.abs() > y.abs() {
+            if x < 0.0 { LEFT } else { RIGHT }
+        } else if y > 0.0 { UP } else { DOWN }
+    } else {
+        buttons
+    };
+
     let combo_on = config::pad_open_combo_enabled();
     let (combo_mask, trigger_bit) = active_pad_combo_spec();
     let mod_bits = combo_mask & !trigger_bit;
@@ -6129,6 +6159,8 @@ fn feed_gamepad_buttons_inner(buttons: u32, pad_connected: bool) -> bool {
         pt.deferred_rb_tainted = (raw & RB_BTN != 0) && rb_in;
     };
 
+    // Sample before dispatch so holding Select to open a prompt never types into it.
+    let text_edges = buttons & !PAD_TEXT_PREVIOUS.swap(buttons, Ordering::Relaxed);
     // During active `text_prompt` / `awaiting_rebind` (and its post-exit grace window), completely
     // suppress controller navigation & toggle chords so nothing leaks behind the modal!
     // Exceptions:
@@ -6185,19 +6217,25 @@ fn feed_gamepad_buttons_inner(buttons: u32, pad_connected: bool) -> bool {
                 if !cancel_held {
                     PAD_TEXT_PROMPT_CANCEL_WAIT_RELEASE.store(false, Ordering::Release);
                 }
-            } else if cancel_held {
+            } else if cancel_held || text_edges & 0x0ff4 != 0 {
                 let mut pt = PAD_TIMER.lock().unwrap_or_else(|e| e.into_inner());
                 let mut rt = runtime().lock().unwrap_or_else(|e| e.into_inner());
                 if rt.state.text_prompt.is_some() {
-                    rt.state.handle_text_input(None, false, false, true);
-                    PREV_TEXT_PROMPT_OPEN.store(false, Ordering::Relaxed);
-                    if let Ok(mut rep) = BACKSPACE_REPEAT.lock() {
-                        *rep = (None, None);
+                    if cancel_held {
+                        rt.state.handle_text_input(None, false, false, true);
+                    } else {
+                        rt.state.pad_text(text_edges & 0x0ff4);
                     }
                     sync_capture_flags(&rt.state);
-                    arm_pad_capture_close_latch();
-                    PAD_CAPTURE_NAV_HELD.store(buttons & PAD_CAPTURE_BUTTONS_MASK, Ordering::Relaxed);
-                    PAD_TEXT_PROMPT_CANCEL_WAIT_RELEASE.store(true, Ordering::Release);
+                    if rt.state.text_prompt.is_none() {
+                        PREV_TEXT_PROMPT_OPEN.store(false, Ordering::Relaxed);
+                        if let Ok(mut rep) = BACKSPACE_REPEAT.lock() {
+                            *rep = (None, None);
+                        }
+                        arm_pad_capture_close_latch();
+                        PAD_CAPTURE_NAV_HELD.store(buttons & PAD_CAPTURE_BUTTONS_MASK, Ordering::Relaxed);
+                        PAD_TEXT_PROMPT_CANCEL_WAIT_RELEASE.store(true, Ordering::Release);
+                    }
                 }
                 PAD_TOGGLE_CHORD_ACTIVE.store(false, Ordering::Relaxed);
                 clear_pending_pad_open_combo_edges();

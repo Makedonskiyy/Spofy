@@ -59,6 +59,7 @@ pub(super) fn surface_key(
     }
     let hover = |r: Rect| mouse.is_some_and(|p| r.hit(p));
     if let Some(p) = &s.text_prompt {
+        s.panel.keys.hash(&mut h);
         (
             &p.title,
             &p.hint,

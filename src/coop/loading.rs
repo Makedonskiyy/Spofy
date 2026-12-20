@@ -262,7 +262,7 @@ pub(crate) fn applied(generation: u64, pending_models: bool) {
     }
 }
 pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
-    if !visible() || rt.mode != COOP_MODE_CLIENT {
+    if !visible() || rt.mode == COOP_MODE_OFF {
         return;
     }
     let mut lock = JOIN.lock().unwrap();
@@ -270,7 +270,13 @@ pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
     if j.generation != Some(current_session_gen()) || j.ready_at.is_some() {
         return;
     }
-    if !rt.is_dedicated_server {
+    if rt.mode == COOP_MODE_HOST {
+        // The relay elected us while the join screen was open. Our own world
+        // is authoritative now. Do not report a successful join to an empty room.
+        if !rt.peers.iter().any(|p| p.has_valid_pose) {
+            return;
+        }
+    } else if !rt.is_dedicated_server {
         if !rt.host_state_seen {
             return;
         }
@@ -308,9 +314,9 @@ pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
 }
 
 pub(crate) fn cancel() {
-    end(false);
+    end(None);
 }
-fn end(timeout: bool) {
+fn end(error: Option<(&'static str, &'static str)>) {
     let session = {
         let mut lock = JOIN.lock().unwrap();
         let Some(j) = lock.take() else { return };
@@ -323,8 +329,8 @@ fn end(timeout: bool) {
     if let Some(g) = session {
         queue_despawns(leave_lobby_if_gen(g));
     }
-    if timeout {
-        let msg = "World synchronization timed out".to_owned();
+    if let Some((en, ru)) = error {
+        let msg = if crate::i18n::active_language().starts_with("ru") { ru } else { en }.to_owned();
         set_conn_error(Some(msg.clone()));
         push_async_toast("Spofy Online".into(), msg);
     }
@@ -351,9 +357,25 @@ pub(crate) fn poll() -> bool {
         VISIBLE.store(false, Ordering::Release);
         return true;
     }
-    if j.started.elapsed() > Duration::from_secs(40) {
+    if j.generation.is_some() && j.ready_at.is_none()
+        && COOP_MODE.load(Ordering::Acquire) == COOP_MODE_HOST
+        && COOP_PEER_COUNT.load(Ordering::Acquire) == 0
+    {
         drop(lock);
-        end(true);
+        crate::diagnostics::event("net.join_host_left");
+        end(Some(("Host left during join. Ask for a new code.", "Хост вышел при входе. Запросите новый код.")));
+    } else if j.started.elapsed() > Duration::from_secs(40) {
+        let stage = j.stage;
+        drop(lock);
+        let (code, en, ru) = match stage {
+            Stage::Connect => ("net.join_relay_timeout", "Relay did not answer", "Релей не ответил"),
+            Stage::Host => ("net.join_host_timeout", "No game data from host", "Нет игровых данных от хоста"),
+            Stage::Position => ("net.join_position_timeout", "Failed to reach host", "Не удалось переместиться к хосту"),
+            Stage::Traffic => ("net.join_traffic_timeout", "Incomplete traffic snapshot", "Не все данные трафика получены"),
+            Stage::Apply | Stage::Ready => ("net.join_apply_timeout", "World could not be applied", "Не удалось применить данные мира"),
+        };
+        crate::diagnostics::event(code);
+        end(Some((en, ru)));
     }
     false
 }

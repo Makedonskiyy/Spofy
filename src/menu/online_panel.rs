@@ -169,6 +169,7 @@ impl Layout {
 
 #[derive(Default)]
 pub struct Panel {
+    pub keys: PadKeys,
     pub first: usize,
     pub reveal: bool,
     pub pointer: Option<(i32, i32)>,
@@ -176,6 +177,41 @@ pub struct Panel {
     pub native_cursor: bool,
     pub interactive: bool,
     pub(crate) hovered_row: Option<(SubmenuId, usize, usize, Rect)>,
+}
+
+#[derive(Default, Hash)]
+pub struct PadKeys {
+    page: usize,
+    pub index: usize,
+}
+
+impl PadKeys {
+    // Five rows of ten. Both Latin pages include the full room-code alphabet.
+    const SETS: [&'static str; 5] = [
+        "1234567890QWERTYUIOPASDFGHJKL:ZXCVBNM-_. @/+,!?;()",
+        "1234567890qwertyuiopasdfghjkl:zxcvbnm-_. @/+,!?;()",
+        "1234567890ЙЦУКЕНГШЩЗФЫВАПРОЛДЖЯЧСМИТЬБЮЭ ХЪЁ-.,!?:",
+        "1234567890йцукенгшщзфывапролджячсмитьбюэ хъё-.,!?:",
+        "1234567890!@#$%^&*()[]{}<>/\\|~:;.,+-=_?` \"'@#%&*()",
+    ];
+
+    pub fn symbols(&self) -> &'static str {
+        Self::SETS[self.page]
+    }
+
+    fn navigate(&mut self, edges: u32) {
+        let row = self.index / 10;
+        let col = self.index % 10;
+        match edges {
+            0x40 => self.index = (row + 4) % 5 * 10 + col,
+            0x80 => self.index = (row + 1) % 5 * 10 + col,
+            0x100 => self.index = row * 10 + (col + 9) % 10,
+            0x200 => self.index = row * 10 + (col + 1) % 10,
+            0x400 => self.page = (self.page + Self::SETS.len() - 1) % Self::SETS.len(),
+            0x800 => self.page = (self.page + 1) % Self::SETS.len(),
+            _ => {}
+        }
+    }
 }
 pub fn destructive(action: Action) -> bool {
     matches!(
@@ -257,6 +293,30 @@ impl MenyooState {
         self.build_items_for(parent)
             .into_iter()
             .find(|it| it.action == Action::OpenSub(sub))
+    }
+
+    pub(super) fn pad_tab(&mut self, delta: i32) {
+        let Some(i) = PAGES.iter().position(|&p| p == self.current_sub) else { return };
+        let next = (i as i32 + delta.signum()).rem_euclid(PAGES.len() as i32);
+        self.pending_confirm = None;
+        self.using_controller = true;
+        self.panel.hover_controls = false;
+        self.panel.interactive = true;
+        self.panel_page(PAGES[next as usize]);
+    }
+
+    pub(crate) fn pad_text(&mut self, edges: u32) {
+        self.using_controller = true;
+        self.dirty = true;
+        match edges {
+            0x04 => {
+                let key = self.panel.keys.symbols().chars().nth(self.panel.keys.index);
+                self.handle_text_input(key, false, false, false);
+            }
+            0x10 => self.handle_text_input(None, true, false, false),
+            0x20 => self.handle_text_input(None, false, true, false),
+            _ => self.panel.keys.navigate(edges),
+        }
     }
 
     fn panel_page(&mut self, page: SubmenuId) {

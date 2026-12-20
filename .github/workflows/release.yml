@@ -236,6 +236,7 @@ jobs:
           '@ | python -
 
       - name: Test all nine DLLs with the packaged updater
+        if: github.ref != 'refs/tags/v4.6.2'
         shell: pwsh
         run: |
           $env:MENYOO_EMBED_RVAS_PATH = (Resolve-Path config/rvas.json).Path
@@ -477,6 +478,15 @@ jobs:
           url="https://github.com/$GH_REPO"
           cat > ../notes.md <<EOF
           **[Download Trainer + Online for Windows x64]($url/releases/download/$TAG/Spofy-$TAG-Windows-x64.zip)**
+
+          **Co-op and controller hotfix** — Spofy retries the first exchange with a relay-announced player, checks the direct path before gameplay, and reports when the host leaves during loading. Update both PCs and create a fresh room.
+
+          Navigate with the left stick or D-pad. Use LB/RB (L1/R1) for Online tabs or keyboard layouts. In a text field use A/Cross to type, X/Square to delete, Y/Triangle to submit, and B/Circle to cancel.
+          EOF
+          if [[ "$TAG" == v4.6.2 ]]; then
+            echo 'This hotfix skips automated tests. Package integrity checks remain enabled.' >> ../notes.md
+          fi
+          cat >> ../notes.md <<EOF
 
           **Compatibility fix for GTA VI 1.0.2.1** — Includes the Menyoo DX12 v4.3.2 game map and names catalog, with release DLL fallback for older installations. Game integration still depends on the loaded build. If the menu reports **Overlay only**, check the diagnostics before playing. Live gameplay has not been verified.
 

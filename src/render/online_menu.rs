@@ -571,8 +571,28 @@ impl MenyooRenderer {
         }
     }
 
-    // Text prompts accept Enter from the keyboard, and B/Circle cancels.
-    // Other dialogs and menu rows also accept A/Cross.
+    pub(super) fn pad_keyboard(&mut self, s: &MenyooState) {
+        let x = (self.canvas.logical_w() as i32 - 700) / 2;
+        let ps = state_use_playstation_glyphs(s);
+        let ru = s.cfg.language.starts_with("ru");
+        self.panel_fill(Rect(x, 750, 700, 310), 18., RAIL);
+        for (i, ch) in s.panel.keys.symbols().chars().take(50).enumerate() {
+            let r = Rect(x + 22 + (i % 10) as i32 * 66, 766 + (i / 10) as i32 * 48, 61, 43);
+            let active = i == s.panel.keys.index;
+            self.panel_fill(r, 8., if active { ACCENT } else { LIT });
+            let mut utf8 = [0; 4];
+            let key: &str = if ch == ' ' { if ru { "Пробел" } else { "Space" } } else { ch.encode_utf8(&mut utf8) };
+            self.panel_center(key, r, if ch == ' ' { 14 } else { 21 }, if active { BG } else { INK });
+        }
+        let hint = match (ps, ru) {
+            (true, true) => "Крест  Ввод    Квадрат  Стереть    Треугольник  Готово    Круг  Назад    L1/R1  Язык",
+            (true, false) => "Cross  Type    Square  Delete    Triangle  Done    Circle  Back    L1/R1  Layout",
+            (false, true) => "A  Ввод     X  Стереть     Y  Готово     B  Назад     LB/RB  Раскладка",
+            (false, false) => "A  Type     X  Delete     Y  Done     B  Back     LB/RB  Layout",
+        };
+        self.panel_center(hint, Rect(x + 10, 1008, 680, 42), if ps { 14 } else { 17 }, INK);
+    }
+
     fn panel_key(&mut self, s: &MenyooState, x: i32, y: i32, back: bool) -> i32 {
         if s.using_controller && (back || s.text_prompt.is_none()) {
             let cx = x + 17;
@@ -1093,7 +1113,12 @@ impl MenyooRenderer {
             (g.cancel, true, c.cancel, INK),
             (g.submit, false, submit, BG),
         ] {
-            if s.cfg.show_instructional {
+            if s.using_controller && input.is_some() && !back {
+                let key = if state_use_playstation_glyphs(s) { "△" } else { "Y" };
+                self.panel_center(key, Rect(r.0 + 8, r.1, 38, r.3), 20, color);
+                r.0 += 42;
+                r.2 -= 42;
+            } else if s.cfg.show_instructional {
                 let w = self.panel_key(s, r.0 + 14, r.cy(), back) + 18;
                 r.0 += w;
                 r.2 -= w + 6;
@@ -1380,7 +1405,19 @@ impl MenyooRenderer {
                 x += self.panel_text(c.select, x, 1018, 240, 19, false, SUB) + 32;
             }
             x += self.panel_key(s, x, 1018, true) + 12;
-            self.panel_text(&tr("Back"), x, 1018, 240, 19, false, SUB);
+            x += self.panel_text(&tr("Back"), x, 1018, 240, 19, false, SUB) + 28;
+            if s.using_controller {
+                let hint = match (state_use_playstation_glyphs(s), s.cfg.language.starts_with("ru")) {
+                    (true, true) => "L1 / R1   Вкладки     Квадрат   Имя",
+                    (true, false) => "L1 / R1   Tabs     Square   Name",
+                    (false, true) => "LB / RB   Вкладки     X   Имя",
+                    (false, false) => "LB / RB   Tabs     X   Name",
+                };
+                let space = g.info + g.detail_width - x - 110;
+                if space > 100 {
+                    self.panel_text(hint, x, 1018, space, 18, false, SUB);
+                }
+            }
         }
         let n = items.iter().filter(|v| !v.is_break).count();
         let idx = items.iter().take(sel + 1).filter(|v| !v.is_break).count();
@@ -1397,6 +1434,9 @@ impl MenyooRenderer {
         }
         if modal {
             self.panel_modal(s, current, &c, &g, mouse, phase);
+            if s.using_controller && s.text_prompt.is_some() {
+                self.pad_keyboard(s);
+            }
         }
         self.canvas.commit_dirty_region();
         self.panel_cache.draw_cursor(&mut self.canvas, software);

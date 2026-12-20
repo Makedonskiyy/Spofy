@@ -4985,11 +4985,14 @@ impl MenyooRenderer {
         let inline_coop_chat = state
             .text_prompt
             .as_ref()
-            .filter(|p| p.kind == TextPromptKind::CoopChat);
+            .filter(|p| p.kind == TextPromptKind::CoopChat && !state.using_controller);
         if let Some(ref prompt) = state.text_prompt
-            && prompt.kind != TextPromptKind::CoopChat
+            && (prompt.kind != TextPromptKind::CoopChat || state.using_controller)
         {
             self.draw_text_prompt(prompt, &state.cfg, &state.stuff_dir, phase);
+            if state.using_controller {
+                self.pad_keyboard(state);
+            }
             self.canvas.commit_dirty_region();
         }
 

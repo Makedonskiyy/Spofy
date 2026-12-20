@@ -6978,6 +6978,7 @@ impl MenyooState {
                 self.walk_style_search.clone(),
             ),
         };
+        self.panel.keys = Default::default();
         self.text_prompt = Some(TextPrompt {
             kind,
             title: title.into(),
@@ -10447,6 +10448,10 @@ impl MenyooState {
     /// `delta` positions (clamped cleanly to `0..len-1`) while keeping selection locked on it.
     pub fn nav_page(&mut self, delta: i32, via_controller: bool) {
         if self.text_prompt.is_some() || self.pending_rebind.is_some() || delta == 0 {
+            return;
+        }
+        if via_controller && self.online_open() {
+            self.pad_tab(delta);
             return;
         }
         if let Some(grab_i) = self.fav_grab_idx {

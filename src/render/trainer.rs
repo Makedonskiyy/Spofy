@@ -266,7 +266,7 @@ impl MenyooRenderer {
                     mix_rgba(BLACK, BLUE, hover * 0.35, 230),
                 );
                 self.line_text(
-                    &tr("Search"),
+                    if state_use_playstation_glyphs(state) { "□" } else { "X" },
                     bx + 4,
                     by + bh / 2,
                     bw - 8,

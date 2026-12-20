@@ -1632,6 +1632,8 @@ struct PendingPunchMeta {
     public_addr: SocketAddr,
     lan_addr: Option<SocketAddr>,
     nat_type: u8,
+    checks: routes::Checks,
+    confirmed: Option<(SocketAddr, Instant, u16)>,
     last_tx_ms: u64,
     burst_count: u8,
 }
@@ -12649,6 +12651,11 @@ fn upsert_pending_punch_locked(
         .find(|m| m.peer_id == peer_id)
     {
         if let Some(sa) = public_addr {
+            if sa != meta.public_addr {
+                meta.checks = Default::default();
+                meta.confirmed = None;
+                meta.burst_count = 0;
+            }
             meta.public_addr = sa;
         }
         if let Some(lan) = lan_addr {
@@ -12661,6 +12668,8 @@ fn upsert_pending_punch_locked(
         && rt.pending_punch_targets.len() < usize::from(MAX_LOBBY_PLAYERS)
     {
         rt.pending_punch_targets.push(PendingPunchMeta {
+            checks: Default::default(),
+            confirmed: None,
             peer_id,
             public_addr: sa,
             lan_addr,
@@ -14238,6 +14247,8 @@ fn join_room_by_code_with_secret(
                 let _ = sock.send_to(&hello, target_sa);
             }
             seed_punch_targets.push(PendingPunchMeta {
+                checks: Default::default(),
+                confirmed: None,
                 peer_id: ep.peer_id,
                 public_addr: sa,
                 lan_addr: None,
@@ -17248,11 +17259,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                         Some((room_code, peer_id, flags, max_players, name));
                                 }
                                 RelayMessage::RoomJoined {
+                                    room_code,
                                     host_peer_id,
                                     public_addr,
                                     peers,
                                     ..
-                                } if from_expected_ctrl => {
+                                } if from_expected_ctrl && room_code == network.room_code => {
                                     rejoined_room = Some(host_peer_id);
                                     observed_public_update = Some(public_addr);
                                     need_punch_sync_broadcast = true;
@@ -17271,7 +17283,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                         }
                                     }
                                 }
-                                RelayMessage::PeerIntro { peer, .. } if from_expected_ctrl => {
+                                RelayMessage::PeerIntro { room_code, peer, .. }
+                                    if from_expected_ctrl && room_code == network.room_code => {
                                     tracing::info!(
                                         "[COOP] PeerIntro {} {} (id={:#x})",
                                         peer.platform.badge(),
@@ -17299,11 +17312,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                     }
                                 }
                                 RelayMessage::PunchSync {
+                                    room_code,
                                     nat_type,
                                     sender_peer_id,
                                     local_lan_addr,
                                     ..
-                                } if from_expected_ctrl => {
+                                } if from_expected_ctrl && room_code == network.room_code => {
                                     if sender_peer_id != 0 && sender_peer_id != local_pid {
                                         let lan_sa = local_lan_addr
                                             .to_socket_addr()
@@ -17456,6 +17470,15 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     }
     ice::drive(&mut rt, now, &ice_offers);
     for (src, nonce, stamp, arrival) in direct_samples {
+        // A relay introduction can precede the first decoded gameplay packet.
+        // Only a matching reply from the announced endpoint unlocks direct admission.
+        if let Some(meta) = rt.pending_punch_targets.iter_mut().find(|m| m.public_addr == src)
+            && let Some(ms) = meta.checks.confirm(src, nonce, stamp, arrival)
+        {
+            meta.confirmed = Some((src, now, ms));
+            crate::diagnostics::event("net.bootstrap_confirmed");
+            continue;
+        }
         let periodic = nonce == rt.ping_nonce;
         for peer in &mut rt.peers {
             if !ice::negotiated(peer)
@@ -17490,6 +17513,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         && new_host_id != rt.host_peer_id
     {
         rt.host_peer_id = new_host_id;
+        rt.pending_punch_targets.retain(|p| p.peer_id != prev_host_id);
+        crate::diagnostics::event("net.host_migrated");
         rt.baseline = Default::default();
         rt.host_state_seen = false;
         rt.last_keyframe = None;
@@ -17570,6 +17595,8 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         refresh_status_cache_from_rt(&rt);
     }
     for (removed_id, banned) in relay_removed_peers {
+        rt.pending_punch_targets.retain(|p| p.peer_id != removed_id);
+        punch_targets.retain(|(id, ..)| *id != removed_id);
         if let Some(idx) = rt.peers.iter().position(|p| p.peer_id == removed_id) {
             let dead = rt.peers.remove(idx);
             let why = if banned {
@@ -17813,6 +17840,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         {
             continue;
         }
+        let mut bootstrap_rtt = None;
         if !via_relay && rt.relay_addr.is_some() {
             let verified = rt.peers.iter().any(|p| p.direct_verified && p.addr == src
                 && routes::matches_sender(&packet, p.peer_id));
@@ -17833,8 +17861,21 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         let _ = send_udp_locked(&rt, &ping, src);
                     }
                 }
-                // The initial roster and all gameplay stay on relay until a round trip succeeds.
-                continue;
+                // Never infer membership from a raw HELLO. Require both the
+                // relay roster and a fresh challenge on that exact endpoint.
+                if rt.peers.iter().any(|p| p.peer_id == state.peer_id)
+                    || !matches!(state.kind, PKT_HELLO | PKT_STATE)
+                {
+                    continue;
+                }
+                let Some((_, _, ms)) = rt.pending_punch_targets.iter()
+                    .find(|m| m.peer_id == state.peer_id && m.public_addr == src)
+                    .and_then(|m| m.confirmed)
+                    .filter(|(addr, at, _)| *addr == src && now.saturating_duration_since(*at) < Duration::from_secs(3))
+                else { continue };
+                bootstrap_rtt = Some(ms);
+                need_immediate_state_tx = true;
+                crate::diagnostics::event("net.bootstrap_direct");
             }
         }
         match packet {
@@ -17843,6 +17884,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     continue;
                 }
                 if pkt.kind == PKT_BYE {
+                    rt.pending_punch_targets.retain(|p| p.peer_id != pkt.peer_id);
                     // Direct LAN Client: if the Host itself sent `PKT_BYE` (host left or kicked us),
                     // tear down the session cleanly so we don't sit orphaned!
                     let from_direct_host = rt.mode == COOP_MODE_CLIENT
@@ -18126,6 +18168,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                 // distinct peers legitimately share the server/host relay `SocketAddr` (`v4.2.8` P0-7).
                 if existing_idx.is_none()
                     && !via_relay
+                    && !has_relay
                     && !rt.is_dedicated_server
                     && rt.mode == COOP_MODE_HOST
                 {
@@ -18616,7 +18659,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     rt.peers.push(RemotePeer {
                         peer_id: pkt.peer_id,
                         addr: src,
-                        direct_verified: !via_relay && !has_relay,
+                        direct_verified: !via_relay && (!has_relay || bootstrap_rtt.is_some()),
                         name: pkt.name,
                         platform: pkt.platform,
                         ped_model: pkt.ped_model,
@@ -18714,7 +18757,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         rx_lost: 0,
                         kills: 0,
                         deaths: 0,
-                        rtt_ms: 0,
+                        rtt_ms: bootstrap_rtt.unwrap_or(0),
                         pending_direct_ping: None,
                         joined_at: now,
                         last_rx: now,
@@ -18731,7 +18774,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         punch_lan_addr: punch_meta.as_ref().and_then(|m| m.lan_addr),
                         peer_nat_type: punch_meta.as_ref().map_or(NAT_UNKNOWN, |m| m.nat_type),
                         last_punch_tx_ms: punch_meta.as_ref().map_or(0, |m| m.last_tx_ms),
-                        punch_burst_count: punch_meta.as_ref().map_or(0, |m| m.burst_count),
+                        punch_burst_count: 0,
                     });
                     let join_peer_id = pkt.peer_id;
                     let join_peer_name = rt
@@ -21610,6 +21653,51 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         let local_nat = detected_nat_type();
         let local_pub = rt.local_public_addr;
         let mut scheduled_punches: Vec<SocketAddr> = Vec::new();
+        // ICE is driven by RemotePeer, which doesn't exist yet if the first
+        // forwarded HELLO was lost. Retry only relay-announced endpoints.
+        let mut bootstrap = Vec::new();
+        {
+            let CoopRuntime { peers, pending_punch_targets, .. } = &mut *rt;
+            for meta in pending_punch_targets {
+                if meta.burst_count >= 12 || peers.iter().any(|p| p.peer_id == meta.peer_id) {
+                    continue;
+                }
+                let interval = if meta.burst_count < 4 { 300 } else { 1_200 };
+                if meta.burst_count > 0 && now_ms.saturating_sub(meta.last_tx_ms) < interval {
+                    continue;
+                }
+                meta.last_tx_ms = now_ms;
+                meta.burst_count += 1;
+                let addr = meta.public_addr;
+                if addr.port() == 0 || addr.ip().is_unspecified() || addr.ip().is_multicast() {
+                    continue;
+                }
+                let nonce = meta.checks.begin(addr, now_ms);
+                bootstrap.push((meta.peer_id, addr, nonce, meta.burst_count));
+            }
+        }
+        for (id, addr, nonce, attempt) in bootstrap {
+            if let Some(nonce) = nonce {
+                let ping = RelayMessage::Ping { nonce, client_ms: now_ms }.encode();
+                let _ = send_udp_locked(&rt, &ping, addr);
+            }
+            scheduled_punches.push(addr);
+            if matches!(attempt, 1 | 4 | 8 | 12) {
+                crate::diagnostics::value("net.bootstrap_attempt", u64::from(attempt));
+                send_punch_sync_locked(&mut rt, id, now_ms);
+                let hello = CoopPacket {
+                    kind: PKT_HELLO,
+                    peer_id: rt.local_peer_id,
+                    name: rt.player_name.clone(),
+                    platform: PlatformTag::PcWindows,
+                    room_code: rt.room_code,
+                    pos: local.pos,
+                    tx_stamp_ms: now_ms as u32,
+                    ..CoopPacket::default()
+                }.encode();
+                let _ = send_relay_subset(&rt, &hello, &[id]);
+            }
+        }
         for peer in &mut rt.peers {
             if peer.direct_verified {
                 let timeout = routes::timeout_ms(peer.rtt_ms, peer.net_jitter.jitter_ms(), peer.observed_tx_ms);
