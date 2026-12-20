@@ -116,3 +116,16 @@ If CI fails, fix the problem on main first. A failed build before publication ca
 Spofy Trainer + Online is an independent, unofficial community project. It is not affiliated with, sponsored by, endorsed by or approved by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names and marks belong to their respective owners. Spofy claims no rights to the game or its assets and is not intended to infringe anyone’s intellectual property. The game and runner are distributed separately.
 
 Based on [Menyoo DX12](https://github.com/joeplenty/menyoo-dx12) under the [MIT license](LICENSE). The [earlier development history](https://github.com/Makedonskiyy/Spofy/tree/history) is preserved. [Inter](assets/fonts/Inter-OFL.txt) is bundled with the project.
+
+---
+
+<div align="center">
+
+### Spofy on GitHub
+
+[![GitHub stars](https://img.shields.io/github/stars/Makedonskiyy/Spofy?style=for-the-badge&logo=github&logoColor=white&label=Stars&labelColor=111827&color=1878ed)](https://github.com/Makedonskiyy/Spofy/stargazers)
+[![Total downloads of release files](https://img.shields.io/github/downloads/Makedonskiyy/Spofy/total?style=for-the-badge&logo=files&logoColor=white&label=Release%20downloads&labelColor=111827&color=1878ed)](https://github.com/Makedonskiyy/Spofy/releases)
+
+<sub>Downloads count individual files across all releases, including updates and checksums.</sub>
+
+</div>
