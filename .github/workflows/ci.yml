@@ -95,4 +95,4 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Run server, relay & protocol tests
-        run: cargo test -p spofy-mp-proto -p spofy-relay -p spofy-server
+        run: cargo test -p spofy-mp-proto -p spofy-relay -p spofy-server -- --test-threads=1

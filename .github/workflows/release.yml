@@ -2,103 +2,150 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release version tag (e.g. v4.3.1; defaults to current ref)"
-        required: false
-        default: ""
-      publish_release:
-        description: "Publish / update GitHub Release (default false for manual dry-runs)"
-        type: boolean
-        required: false
-        default: false
+    tags: ['v*.*.*']
+  workflow_dispatch: {} # Build and verify only. A manual run cannot publish.
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  build-windows:
-    name: Build Windows x64 Release Archives
-    runs-on: windows-latest
+  prepare:
+    name: Validate version and reuse main CI
+    if: github.event_name == 'workflow_dispatch' || (github.ref_type == 'tag' && !github.event.deleted && !github.event.forced)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Resolve release version
-        id: ver
-        shell: pwsh
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $v = "${{ inputs.tag }}".Trim()
-          if (-not $v) {
-              if ("${{ github.ref }}".StartsWith("refs/tags/")) {
-                  $v = "${{ github.ref_name }}".Trim()
-              } else {
-                  $v = "v0.0.0-snapshot"
-              }
-          }
-          if (-not ($v -match '^v[0-9]+\.[0-9]+\.[0-9]+')) {
-              throw "Release tag must start with vMAJOR.MINOR.PATCH (got '$v')"
-          }
-          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Release version: $v"
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag="$GITHUB_REF_NAME"
+            latest=$(gh release view --json tagName --jq .tagName)
+            python scripts/release-version.py "$tag" "$latest"
+          else
+            tag=$(python -c 'import tomllib; print("v"+tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')
+            python scripts/release-version.py "$tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Require a green main push for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1"
+          for attempt in {1..60}; do
+            run=$(gh api "$endpoint" --jq '.workflow_runs[0]')
+            if [[ -z "$run" || "$run" == null ]]; then
+              if (( attempt >= 4 )); then
+                echo "::error::Push this commit to main and let CI pass first."
+                exit 1
+              fi
+            elif [[ $(jq -r .status <<<"$run") == completed ]]; then
+              jq -r .html_url <<<"$run"
+              jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .conclusion == "success"' <<<"$run"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::CI has not completed. Retry this job after CI passes."
+          exit 1
 
-      - name: Match the published tag to the in-game version
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+  windows:
+    name: Windows x64 / ${{ matrix.job }}
+    needs: prepare
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {job: trainer, features: proxy-dxgi, file: trainer/dxgi.dll}
+          - {job: online, features: 'coop-standalone,proxy-dxgi', file: online/dxgi.dll}
+          - {job: combined, features: 'coop,proxy-dxgi', file: both/dxgi.dll}
+          - {job: version, features: 'coop,proxy-version', file: both/version.dll}
+          - {job: mods, features: 'coop,proxy-asi', file: both/Spofy.dll}
+          - {job: tools}
+          - {job: hosting}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-${{ matrix.job }}
+      - name: Build one Windows component
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ steps.ver.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          COMPONENT: ${{ matrix.job }}
+          FEATURES: ${{ matrix.features }}
+          DLL: ${{ matrix.file }}
         run: |
-          $metadata = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
-          $client = $metadata.packages | Where-Object { $_.name -eq 'spofy-trainer' }
-          if (-not $client.version -or $env:RELEASE_TAG -cne "v$($client.version)") {
-              throw "Release tag must match the embedded Spofy client version v$($client.version)."
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python scripts/release-version.py $env:TAG
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/src --remap-path-prefix=$env:GITHUB_WORKSPACE=/spofy"
+          New-Item -ItemType Directory -Path parts -Force | Out-Null
+          if ($env:COMPONENT -eq 'tools') {
+            cargo build --release --bin spofy-preview
+            cargo rustc --release -p spofy-chaos-pack --lib -- -C link-arg=/DEBUG:NONE
+            Copy-Item target/release/spofy-preview.exe,target/release/spofy_chaos_pack.dll parts/
+          } elseif ($env:COMPONENT -eq 'hosting') {
+            cargo build --release -p spofy-server -p spofy-launcher -p spofy-relay --bins
+            Copy-Item target/release/spofy-server.exe,target/release/spofy-online-launcher.exe,target/release/spofy-relay.exe parts/
+          } else {
+            cargo rustc --release -p spofy-trainer-proxy --no-default-features --features $env:FEATURES --lib -- -C link-arg=/DEBUG:NONE
+            $dest = "parts/variants/$env:DLL"
+            New-Item -ItemType Directory -Path (Split-Path $dest) -Force | Out-Null
+            Copy-Item target/release/dxgi.dll $dest
           }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-${{ matrix.job }}
+          path: parts/
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
-      - name: Verify config/rvas.example.json has zero non-zero RVAs
-        shell: pwsh
-        run: |
-          @'
-          import json, sys
-          with open('config/rvas.example.json', 'r', encoding='utf-8') as f:
-              data = json.load(f)
-          bad = []
-          for sec in ('globals', 'offsets', 'functions', 'hooks'):
-              for k, v in (data.get(sec) or {}).items():
-                  s = str(v).strip()
-                  val = int(s, 0) if s else 0
-                  if val != 0:
-                      bad.append(f'{sec}.{k}={v}')
-          if bad:
-              print('ERROR: non-zero entries in config/rvas.example.json:', bad[:20])
-              sys.exit(1)
-          print('OK: config/rvas.example.json has 0 non-zero RVAs')
-          '@ | python -
-
-      - name: Run workspace test suite
-        shell: pwsh
-        run: cargo test --workspace -- --test-threads=1
-
-      - name: Build single-role proxies, launcher, server, relay, chaos pack & ZIPs
+  package-windows:
+    name: Package Windows and verify the updater
+    needs: [prepare, windows]
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: python scripts/release-version.py "$RELEASE_TAG"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: part-*
+          merge-multiple: true
+          path: target/release
+      - name: Assemble both ZIPs from existing binaries
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\scripts\package-release.ps1 `
-            -Version "${{ steps.ver.outputs.version }}" `
-            -OutDir ".\release-dist" `
-            -BuildAllModes `
-            -PackageOnlineStandalone `
-            -NamesPath "none" `
-            -CardsPackZip "none"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\scripts\package-release.ps1 -Version $env:RELEASE_TAG -OutDir ".\release-dist" -SkipBuild -PackageOnlineStandalone -NamesPath none -CardsPackZip none
 
       - name: Verify single-role PE export isolation
         shell: pwsh
@@ -152,25 +199,25 @@ jobs:
           print(f'PE EXPORTS VERIFIED: dxgi={len(dxgi_exp)}, version={len(ver_exp)}, asi={len(asi_exp)}')
           '@ | python -
 
-      - name: Test the packaged client with the in-game updater
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+      - name: Test all five DLLs with the packaged updater
         shell: pwsh
-        env:
-          RELEASE_TAG: ${{ steps.ver.outputs.version }}
         run: |
           $env:SPOFY_RELEASE_ZIP = (Resolve-Path "release-dist/Spofy-$env:RELEASE_TAG-Windows-x64.zip").Path
-          cargo test --workspace --lib verify_release_update -- --ignored --test-threads=1 --nocapture
+          cargo test -p spofy-trainer --lib verify_release_update -- --ignored --test-threads=1 --nocapture
 
-      - name: Upload Windows release archives
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: windows-x64-zips
-          path: |
-            release-dist/Spofy-*-Windows-x64.zip
-            release-dist/Spofy-Online-*-Windows-x64.zip
+          name: dist-windows
+          path: release-dist/Spofy-*-Windows-x64.zip
+          retention-days: 1
+          compression-level: 0
           if-no-files-found: error
+          overwrite: true
 
   build-linux-musl:
+    needs: prepare
+    env:
+      VER: ${{ needs.prepare.outputs.tag }}
     name: Build Linux Static musl (${{ matrix.arch }})
     runs-on: ubuntu-latest
     strategy:
@@ -197,18 +244,7 @@ jobs:
         with:
           key: linux-${{ matrix.target }}
 
-      - name: Resolve release version
-        id: ver
-        run: |
-          v="${{ inputs.tag }}"
-          if [ -z "$v" ]; then
-            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-              v="${{ github.ref_name }}"
-            else
-              v="v0.0.0-snapshot"
-            fi
-          fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - run: python scripts/release-version.py "$VER"
 
       - name: Install native musl toolchain (x86_64)
         if: ${{ !matrix.use_zig }}
@@ -223,10 +259,6 @@ jobs:
       - name: Install cargo-zigbuild
         if: ${{ matrix.use_zig }}
         uses: taiki-e/install-action@cargo-zigbuild
-
-      - name: Run server & relay tests (host x86_64)
-        if: ${{ !matrix.use_zig }}
-        run: cargo test -p spofy-mp-proto -p spofy-relay -p spofy-server
 
       - name: Build static musl spofy-server & spofy-relay (x86_64)
         if: ${{ !matrix.use_zig }}
@@ -248,7 +280,6 @@ jobs:
       - name: Package static musl tarballs
         run: |
           set -euo pipefail
-          VER="${{ steps.ver.outputs.version }}"
           ARCH="${{ matrix.arch }}"
           TGT="${{ matrix.target }}"
           BIN_DIR="target/${TGT}/release"
@@ -284,56 +315,106 @@ jobs:
           done
 
       - name: Upload Linux musl packages and deployment binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: linux-${{ matrix.arch }}-musl
+          name: dist-linux-${{ matrix.arch }}
+          retention-days: 1
+          overwrite: true
           path: |
             linux-dist/*.tar.gz
             linux-dist/spofy-*-linux-${{ matrix.arch }}
           if-no-files-found: error
 
-  publish-release:
-    name: Generate SHA256SUMS & Publish Release
-    needs: [build-windows, build-linux-musl]
+  verify:
+    name: Verify the complete download set
+    needs: [prepare, package-windows, build-linux-musl]
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          path: release-assets
+          pattern: dist-*
+          path: assets
           merge-multiple: true
-
-      - name: Generate and verify unified SHA256SUMS.txt
-        run: |
+      - run: |
           set -euo pipefail
-          cd release-assets
-          rm -f SHA256SUMS.txt
-          LC_ALL=C sha256sum $(ls -1 | LC_ALL=C sort) > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          cd assets
+          files=("Spofy-$TAG-Windows-x64.zip" "Spofy-Online-$TAG-Windows-x64.zip")
+          for arch in x86_64 aarch64; do
+            for bin in spofy-server spofy-relay; do
+              stem="$bin-$TAG-linux-$arch-musl"
+              raw="$bin-linux-$arch"
+              files+=("$stem.tar.gz" "$raw")
+              tar -xOzf "$stem.tar.gz" "$stem/$bin" | cmp - "$raw"
+            done
+          done
+          diff -u <(printf '%s\n' "${files[@]}" | sort) <(ls -1A | sort)
+          for f in *.zip; do unzip -tq "$f"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-
-      - name: Upload SHA256SUMS.txt artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: release-checksums
-          path: release-assets/SHA256SUMS.txt
+          name: verified
+          path: assets/
+          retention-days: 1
+          compression-level: 0
           if-no-files-found: error
+          overwrite: true
 
-      - name: Create or update GitHub Release (explicit workflow_dispatch opt-in only)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+  publish:
+    name: Publish stable release and check updater metadata
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [prepare, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: spofy-publish
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified
+          path: assets
+      - name: Publish only a new verified tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
-          VER="${{ inputs.tag }}"
-          if [ -z "$VER" ]; then
-            VER="${{ github.ref_name }}"
-          fi
-          if gh release view "$VER" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$VER" release-assets/* --repo "${{ github.repository }}" --clobber
-          else
-            gh release create "$VER" release-assets/* --target "$GITHUB_SHA" \
-              --repo "${{ github.repository }}" \
-              --title "Spofy Trainer + Online ${VER}" \
-              --generate-notes
-          fi
+          cd assets
+          sha256sum -c SHA256SUMS.txt
+          [[ $(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha) == "$GITHUB_SHA" ]]
+          latest=$(gh release view --json tagName --jq .tagName)
+          [[ "$TAG" != "$latest" && $(printf '%s\n' "$latest" "$TAG" | sort -V | tail -1) == "$TAG" ]]
+          url="https://github.com/$GH_REPO"
+          cat > ../notes.md <<EOF
+          **[Download Trainer + Online for Windows x64]($url/releases/download/$TAG/Spofy-$TAG-Windows-x64.zip)**
+
+          Extract the full ZIP and run Install-Spofy.cmd. Existing clients can choose **Install** in Spofy and restart the game.
+
+          [Installation guides]($url/blob/$TAG/README.md#installation) / [Standalone Online and dedicated servers]($url/blob/$TAG/docs/DEDICATED_SERVERS.md) / [Relay hosting]($url/blob/$TAG/docs/RELAY_HOSTING.md)
+
+          Linux x86-64 and ARM64 packages are for hosting. Verify your downloads with SHA256SUMS.txt.
+          EOF
+          gh release create "$TAG" ./* --verify-tag --latest --title "Spofy Trainer + Online $TAG" --notes-file ../notes.md --generate-notes
+          for attempt in {1..6}; do
+            gh api "repos/$GH_REPO/releases/latest" > ../latest.json
+            if python - "$TAG" "../latest.json" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          tag, metadata = sys.argv[1:]
+          release = json.loads(pathlib.Path(metadata).read_text())
+          assert release["tag_name"] == tag and not release["draft"] and not release["prerelease"]
+          files = {f.name: f for f in pathlib.Path(".").iterdir()}
+          assert len(release["assets"]) == len(files) == 11
+          root = f"https://github.com/{os.environ['GH_REPO']}/releases/download/{tag}"
+          for asset in release["assets"]:
+              f = files.pop(asset["name"])
+              assert asset["browser_download_url"] == f"{root}/{f.name}"
+              assert asset["size"] == f.stat().st_size
+              assert asset["digest"] == "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest()
+          PY
+            then exit 0; fi
+            sleep 5
+          done
+          exit 1
