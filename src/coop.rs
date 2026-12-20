@@ -25555,9 +25555,8 @@ mod tests {
             pos: [0.0; 3],
             ..CoopPacket::default()
         };
-        let _ = mock_host.send_to(&zero_hello.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(8));
-        let act0 = tick_network_and_peers(&local);
+        mock_host.send_to(&zero_hello.encode(), csrc).expect("send loopback packet");
+        let act0 = tick_received_frame(&local);
         assert_eq!(act0.peers.len(), 1);
         assert!(!act0.peers[0].has_valid_pose);
 
@@ -25570,9 +25569,8 @@ mod tests {
             heading_deg: 90.0,
             ..CoopPacket::default()
         };
-        let _ = mock_host.send_to(&valid_hello.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(8));
-        let act_bf = tick_network_and_peers(&local);
+        mock_host.send_to(&valid_hello.encode(), csrc).expect("send loopback packet");
+        let act_bf = tick_received_frame(&local);
         assert!(act_bf.peers[0].has_valid_pose, "valid HELLO must backfill uninitialized peer pose");
         assert_eq!(act_bf.peers[0].ped_model, 0xABCD_0001);
 
@@ -25598,9 +25596,8 @@ mod tests {
         let mut legacy_v360_raw = drv_pkt.encode();
         legacy_v360_raw[158] = 0; // simulate v3.6.0 sender that zeroed reserved bytes
         legacy_v360_raw[159] = 0;
-        let _ = mock_host.send_to(&legacy_v360_raw, csrc);
-        std::thread::sleep(Duration::from_millis(8));
-        let act_drv = tick_network_and_peers(&local);
+        mock_host.send_to(&legacy_v360_raw, csrc).expect("send loopback packet");
+        let act_drv = tick_received_frame(&local);
         assert!(act_drv.peers[0].has_valid_pose);
         assert!(act_drv.peers[0].in_vehicle);
         assert_eq!(act_drv.peers[0].veh_model, 0x5555_9999);
@@ -25631,9 +25628,8 @@ mod tests {
                 appearance_flags: 0,
             },
         };
-        let _ = mock_host.send_to(&bag_ped.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(8));
-        let act_bag1 = tick_network_and_peers(&local);
+        mock_host.send_to(&bag_ped.encode(), csrc).expect("send loopback packet");
+        let act_bag1 = tick_received_frame(&local);
         assert!(act_bag1.peers[0].pending_ped_bag.is_some());
 
         // Engine recycles `ped_ptr` (`ped_live = false`), while `veh_ptr` stays live!
@@ -25663,9 +25659,8 @@ mod tests {
             tx_stamp_ms: 1050,
             ..CoopPacket::default()
         };
-        let _ = mock_host.send_to(&exit_pkt.encode(), csrc);
-        std::thread::sleep(Duration::from_millis(8));
-        let act_park = tick_network_and_peers(&local);
+        mock_host.send_to(&exit_pkt.encode(), csrc).expect("send loopback packet");
+        let act_park = tick_received_frame(&local);
         assert_eq!(act_park.peers[0].parked_veh_ptr, veh_ptr);
         assert_eq!(
             act_park.peers[0].door_mask,
