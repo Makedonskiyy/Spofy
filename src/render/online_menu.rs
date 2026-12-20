@@ -312,9 +312,9 @@ fn row_title(it: &MenuItem, ru: bool) -> String {
         Action::CoopCopyLanIpv4 if ru => "Скопировать адрес хоста".into(),
         Action::CoopOpenPlayerDrawer(_) if ru => it
             .label
-            .replace("[HOST]", "· Хост")
-            .replace("[YOU]", "· Вы")
-            .replace("[Partner]", "· Напарник"),
+            .replace("[HOST]", "— Хост")
+            .replace("[YOU]", "— Вы")
+            .replace("[Partner]", "— Напарник"),
         Action::CoopOpenPlayerDrawer(_)
         | Action::CoopJoinLanHost(_)
         | Action::CoopJoinPublicRoom(_) => it.label.clone(),
@@ -338,11 +338,11 @@ fn field_value(action: Action, raw: &str, ru: bool) -> String {
             tr("Public Lobby")
         };
         let count = raw
-            .split(" · ")
+            .split(" — ")
             .find_map(|s| s.strip_suffix('P')?.parse::<u8>().ok());
         return match count {
             Some(n) if ru => format!(
-                "{} · {}",
+                "{} — {}",
                 if raw.contains("[PW]") {
                     "С паролем"
                 } else if raw.contains("Private") {
@@ -352,7 +352,7 @@ fn field_value(action: Action, raw: &str, ru: bool) -> String {
                 },
                 player_count(n)
             ),
-            Some(n) => format!("{vis} · {n}"),
+            Some(n) => format!("{vis} — {n}"),
             None => vis.into_owned(),
         };
     }
@@ -377,9 +377,9 @@ fn field_value(action: Action, raw: &str, ru: bool) -> String {
                 if raw.contains("K:") && raw.contains(" D:") =>
             {
                 return raw
-                    .replace("HOST · ", "Хост · ")
-                    .replace("YOU · ", "Вы · ")
-                    .replace("PARTNER · ", "Напарник · ")
+                    .replace("HOST — ", "Хост — ")
+                    .replace("YOU — ", "Вы — ")
+                    .replace("PARTNER — ", "Напарник — ")
                     .replace("ms", " мс")
                     .replace("K:", "У:")
                     .replace("D:", "С:");
@@ -391,7 +391,7 @@ fn field_value(action: Action, raw: &str, ru: bool) -> String {
                     .replace("PASSWORD", "Пароль")
                     .replace("PUBLIC", "Открытая");
             }
-            Action::CoopJoinSmartOrPrompt => return raw.replace("Clipboard: ", "Из буфера · "),
+            Action::CoopJoinSmartOrPrompt => return raw.replace("Clipboard: ", "Из буфера — "),
             _ => {}
         }
         if raw.starts_with("Relay changed") {
@@ -1168,7 +1168,7 @@ impl MenyooRenderer {
         let title = c.tabs[page];
         self.panel_text(title, g.list + 32, 109, g.width - 302, 39, true, INK);
         let (status, dot) = if hud.active {
-            let count = format!("  ·  {}/{}", hud.player_count, hud.max_players);
+            let count = format!("  —  {}/{}", hud.player_count, hud.max_players);
             let name = if hud.lobby_name.is_empty() {
                 c.tabs[4]
             } else {

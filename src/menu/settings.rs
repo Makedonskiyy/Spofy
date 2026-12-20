@@ -12,7 +12,6 @@ impl MenyooState {
                 items.push(MenuItem::submenu("Controls", SubmenuId::SettingsInput, "Open keybind, controller combo, glyphs, mouse & navigation settings!", true));
                 items.push(MenuItem::submenu("Themes", SubmenuId::SettingsThemes, "16 instant themes: Spofy Classic Cyan, Neon & classic presets!", true));
                 items.push(MenuItem::submenu("Appearance", SubmenuId::SettingsAppearance, "Colours, fonts, position, gradients, banners, previews & tooltips!", true));
-                items.push(MenuItem::submenu("Sound", SubmenuId::SettingsSound, "Volume, mute, audio cue tester & custom WAV folder!", true));
                 #[cfg(not(feature = "coop-standalone"))]
                 items.push(MenuItem::submenu("Persistent & Startup", SubmenuId::SettingsStartupPreset, "Pin persistent cheats under [Persistent] & auto-restore startup presets!", true));
                 items.push(MenuItem::submenu("About", SubmenuId::SettingsAbout, "Spofy version badge, build edition, Discord & Fluxer community!", true));
@@ -657,36 +656,6 @@ impl MenyooState {
                 items.push(MenuItem::option("Reset Default Position", Action::ResetMenuPos, "Snap menu back to classic top-left anchor", true));
             }
 
-            SubmenuId::SettingsSound => {
-                items.push(MenuItem::toggle("Menu Sounds", self.cfg.sound_enabled, Action::ToggleSoundEnabled, "Enable authentic Sandbox frontend audio cues", true));
-                items.push(MenuItem::toggle(
-                    "Classic Cues",
-                    self.cfg.classic_cues,
-                    Action::ToggleClassicCues,
-                    "Short synthesized clicks and chimes. Custom WAVs still take priority.",
-                    true,
-                ));
-                items.push(MenuItem::slider("Sound Volume", format!("{}%", self.cfg.sound_volume), Action::AdjustSoundVolume, "Master menu audio volume (0% - 100%)", true));
-                items.push(MenuItem::option("Reload Custom WAVs", Action::ReloadCustomSounds, "Scan Spofy/Sounds/*.wav for custom Classic Sandbox rips", true));
-                items.push(MenuItem::sep("---Test Frontend Cues---"));
-                for cue in [
-                    MenuSound::FocusIn,
-                    MenuSound::NavUpDown,
-                    MenuSound::NavLeftRight,
-                    MenuSound::Select,
-                    MenuSound::Back,
-                    MenuSound::TextArrive,
-                    MenuSound::Error,
-                ] {
-                    items.push(MenuItem::option(
-                        cue.display_name(),
-                        Action::TestSound(cue),
-                        "Press Select to audition sound cue",
-                        true,
-                    ));
-                }
-            }
-
             SubmenuId::SettingsFreeCamBinds => {
                 let row_lbl = |slot: u8, vk: u8| -> String {
                     if self.pending_rebind == Some(slot) {
@@ -792,7 +761,7 @@ impl MenyooState {
                     items.push(MenuItem::submenu("Live Memory Scanner", SubmenuId::MemoryScanner, "Scan & edit Float32/Int32 values in live game RAM!", true));
                     items.push(MenuItem::submenu("Trainer Diagnostics", SubmenuId::RvaInspector, "Inspect hot-loaded memory bindings, pointers & main-thread hook!", true));
                 }
-                items.push(MenuItem::option("Hot-Reload Config (Ctrl+F7)", Action::HotReloadAll, "Reloads spofyConfig.ini, bindings, Favourites & WAV audio live!", true));
+                items.push(MenuItem::option("Hot-Reload Config (Ctrl+F7)", Action::HotReloadAll, "Reload settings, key bindings and favourites.", true));
                 items.push(MenuItem::toggle("Proxy Diagnostic Log", self.cfg.proxy_log_enabled, Action::ToggleProxyLog, "Write startup & hook diagnostics to Spofy/spofy_proxy.log!", true));
                 if proxy {
                     items.push(MenuItem::option("Save Screenshot (PNG)", Action::SaveOverlayScreenshot, "Captures full-res DX12 backbuffer PNG to Spofy/Screenshots/ (SDR & HDR)", true));
@@ -937,7 +906,7 @@ impl MenyooState {
                 items.push(MenuItem::tag("RVA Config", status, "Uses built-in embedded map + optional Spofy/rvas.json overrides", true));
                 items.push(MenuItem::toggle("Main-Thread Cheat Hook", hook::is_installed(), Action::ToggleMainHook, "Installs/uninstalls self-validating 5-byte CALL rel32 main-thread dispatcher", true));
                 items.push(MenuItem::tag("Main-Thread Ticks", format!("{} / {}", hook::tick_count(), hook::executed_count()), "Frames & executed cheat calls on game simulation thread", true));
-                items.push(MenuItem::option("Hot-Reload rvas.json (Ctrl+F7)", Action::HotReloadAll, "Reload RVAs, Favourites, Themes, INI & Sounds live", true));
+                items.push(MenuItem::option("Hot-Reload rvas.json (Ctrl+F7)", Action::HotReloadAll, "Reload addresses, favourites, themes and settings.", true));
                 items.push(MenuItem::option("Detach Last Spawned Car", Action::UnlockBuiltinCheats, "Detaches g_LastSpawnedCheatVehicleHandle so next spawn won't despawn it", true));
                 items.push(MenuItem::sep("---Resolved Pointers---"));
                 items.push(MenuItem::tag("LocalPlayerPed*", format!("0x{:X}", self.world.ped_ptr), "Dereferenced CPed pointer", true));
@@ -952,7 +921,7 @@ impl MenyooState {
                 items.push(MenuItem::tag("Active Loop Mask", format!("0x{:07X} (V:{} P:{} W:{} M:{})", hook::active_loop_mask(), hook::spawn_success_count(), hook::prop_spawn_success_count(), hook::weapons_given_count(), hook::meteors_dropped_count()), "Active main-thread cheat bitmask & live execution counters", true));
             }
 
-            // Exact MAFINS `Settings.cpp` layout + Sound Settings, Keybind & Info Bar toggle!
+            // Exact MAFINS `Settings.cpp` layout + Keybind & Info Bar toggle!
             _ => return None,
         }
         Some(items)

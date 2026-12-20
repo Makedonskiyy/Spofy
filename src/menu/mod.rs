@@ -39,7 +39,6 @@ use super::previews::{
     PreviewKind, PreviewSpec, slugify, vehicle_category_slug, weapon_category_slug,
     weather_category_slug,
 };
-use super::sound::{self, MenuSound};
 use super::trainer::{
     self, CheatVehicleEntry, MemScanner, OutfitCatalogEntry, PedCatalogEntry, PropCatalogEntry,
     RvaTable, ScanFilter, ScanType, WEAPON_CATEGORIES, WeaponAttachmentEntry, WeaponCatalogEntry,
@@ -378,7 +377,6 @@ fn fav_source_tag(sub: SubmenuId) -> &'static str {
         | SubmenuId::SettingsFonts
         | SubmenuId::SettingsHeaderBanner
         | SubmenuId::SettingsMenuPos
-        | SubmenuId::SettingsSound
         | SubmenuId::SettingsFreeCamBinds
         | SubmenuId::SettingsCustomBinds => "Settings",
         SubmenuId::SettingsDisplay4K => "4K",
@@ -1069,7 +1067,6 @@ pub enum SubmenuId {
     SettingsFontEdit(FontTarget),
     SettingsHeaderBanner,
     SettingsMenuPos,
-    SettingsSound,
     SettingsFreeCamBinds,
     SettingsCustomBinds,
     SettingsDisplay4K,
@@ -1195,7 +1192,6 @@ impl SubmenuId {
             Self::SettingsFonts => Some("settings_fonts"),
             Self::SettingsHeaderBanner => Some("settings_header_banner"),
             Self::SettingsMenuPos => Some("settings_menu_pos"),
-            Self::SettingsSound => Some("settings_sound"),
             Self::SettingsFreeCamBinds => Some("settings_freecam_binds"),
             Self::SettingsCustomBinds => Some("settings_custom_binds"),
             Self::SettingsDisplay4K => Some("settings_display_4k"),
@@ -1320,7 +1316,6 @@ impl SubmenuId {
             "settings_fonts" => Some(Self::SettingsFonts),
             "settings_header_banner" => Some(Self::SettingsHeaderBanner),
             "settings_menu_pos" => Some(Self::SettingsMenuPos),
-            "settings_sound" => Some(Self::SettingsSound),
             "settings_freecam_binds" => Some(Self::SettingsFreeCamBinds),
             "settings_custom_binds" => Some(Self::SettingsCustomBinds),
             "settings_display_4k" => Some(Self::SettingsDisplay4K),
@@ -2365,11 +2360,6 @@ pub enum Action {
     CycleWaypointPadCombo,
     ToggleDisablePadShortcuts,
     ForceThirdPersonResetView,
-    ToggleSoundEnabled,
-    ToggleClassicCues,
-    AdjustSoundVolume,
-    TestSound(MenuSound),
-    ReloadCustomSounds,
     ToggleSyncConfig,
     ToggleProxyLog,
     ToggleBlockAllGameInput,
@@ -4406,11 +4396,9 @@ pub struct MenyooState {
     pub disable_cinematic_slowmo: bool,
     /// Native Schema v33 Disable Vehicle Camera Auto-Center toggle (vehicle-only, zero hooks!).
     pub disable_veh_cam_autocenter: bool,
-    // v3.1.4 Clickable Animated Header Magnifying Glass Search Button (`0.000 ms` idle once settled).
+    // The subpage shortcut only animates while the pointer enters or leaves.
     pub search_btn_hovered: bool,
     pub search_btn_hover_t: f32,
-    pub search_btn_click_at: Option<Instant>,
-    pub search_btn_glint_at: Option<Instant>,
     last_ui_anim_tick: Option<Instant>,
     // v3.1.9 Community Mega-Wave state (last hashes for 1-click Copy Hash & Spawn Last Vehicle, NPC toughness)
     pub last_spawned_veh_hash64: u64,
@@ -4553,9 +4541,6 @@ impl MenyooState {
         let saved_weapon_loadouts = trainer::list_saved_weapon_loadouts(&stuff_dir);
         let teleport_bookmarks = trainer::load_teleport_bookmarks(&stuff_dir);
         let menu_favourites = load_menu_favourites(&stuff_dir);
-        sound::set_enabled(cfg.sound_enabled);
-        sound::set_volume(cfg.sound_volume);
-        sound::load_bank(&stuff_dir.join("Sounds"), cfg.classic_cues);
 
         // Seed lighting sliders from launch env vars so Spofy starts matching Run12!
         let ambient_level = std::env::var("MENYOO_DX12_AMBIENT")
@@ -5094,8 +5079,6 @@ impl MenyooState {
             disable_veh_cam_autocenter: false,
             search_btn_hovered: false,
             search_btn_hover_t: 0.0,
-            search_btn_click_at: None,
-            search_btn_glint_at: None,
             last_ui_anim_tick: None,
             last_spawned_veh_hash64: 0,
             last_spawned_ped_hash64: 0,
@@ -5507,7 +5490,7 @@ impl MenyooState {
         }
     }
 
-    /// Hot-reloads `spofyConfig.ini`, `rvas.json`, `Favourites.ini`, and `Sounds/*.wav`
+    /// Hot-reloads `spofyConfig.ini`, `rvas.json`, `Favourites.ini`
     /// without restarting the game (`Ctrl+F7`).
     pub fn hot_reload_all(&mut self) {
         self.cfg = MenyooConfig::load(&self.stuff_dir);
@@ -5612,9 +5595,6 @@ impl MenyooState {
         self.spooner_scenes = trainer::list_spooner_scenes(&self.stuff_dir);
         self.saved_outfits = trainer::list_saved_outfits(&self.stuff_dir);
         self.teleport_bookmarks = trainer::load_teleport_bookmarks(&self.stuff_dir);
-        sound::set_enabled(self.cfg.sound_enabled);
-        sound::set_volume(self.cfg.sound_volume);
-        sound::load_bank(&self.stuff_dir.join("Sounds"), self.cfg.classic_cues);
         self.sync_bridge();
         self.sync_hook_loops();
         let n = self.rvas.populated_count();
@@ -7028,7 +7008,6 @@ impl MenyooState {
             self.coop_pending_pw_room_code = None;
             BRIDGE.text_prompt_active.store(false, Ordering::Release);
             self.sync_spooner_live_cam_flag();
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -7047,7 +7026,6 @@ impl MenyooState {
         if let Some(p) = self.text_prompt.as_mut() {
             if backspace {
                 if p.buffer.pop().is_some() {
-                    sound::play(MenuSound::NavLeftRight);
                     self.dirty = true;
                 }
             } else if let Some(c) = ch {
@@ -7064,7 +7042,6 @@ impl MenyooState {
                 };
                 if p.buffer.len() + c.len_utf8() <= max_len {
                     p.buffer.push(c);
-                    sound::play(MenuSound::NavUpDown);
                     self.dirty = true;
                 }
             }
@@ -7080,7 +7057,6 @@ impl MenyooState {
                 self.current_op = 0;
                 self.clamp_selection(true);
                 self.sync_ghost_vehicle_preview();
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Vehicle Search",
                     "Filter Updated",
@@ -7094,7 +7070,6 @@ impl MenyooState {
                 self.rebuild_wep_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Weapon Search",
                     "Filter Updated",
@@ -7107,7 +7082,6 @@ impl MenyooState {
                 self.prop_search = val.to_owned();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Spooner Search",
                     "Filter Updated",
@@ -7121,7 +7095,6 @@ impl MenyooState {
                 self.rebuild_ped_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Ped Search",
                     "Filter Updated",
@@ -7138,14 +7111,11 @@ impl MenyooState {
                         keep_prev: self.cfg.keep_spawned_vehicles,
                         warp_inside: self.cfg.spawn_inside_vehicle,
                     }) {
-                        sound::play(MenuSound::Select);
                         self.push_toast("", "", &format!("Special delivery from Apex Customs: 0x{h:016X}"), Duration::from_secs(3), true);
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast("Vehicle Spawner", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast("Vehicle Spawner", "Invalid Hash", "Use 64-bit hex like 0x1122334455667788.", Duration::from_secs(3), false);
                 }
             }
@@ -7157,14 +7127,11 @@ impl MenyooState {
                         dynamic: self.spooner_dynamic,
                         invincible: self.spooner_invincible,
                     }) {
-                        sound::play(MenuSound::Select);
                         self.push_toast("Object Spooner", "LIVE Prop", &format!("Streaming & placing prop 0x{h:016X}"), Duration::from_secs(3), true);
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast("Object Spooner", "Hook Off", "Enable Main-Thread Hook in RVA Inspector first.", Duration::from_secs(4), false);
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast("Object Spooner", "Invalid Hash", "Enter a 64-bit hex model hash.", Duration::from_secs(3), false);
                 }
             }
@@ -7176,10 +7143,8 @@ impl MenyooState {
                     .collect();
                 if let [x, y, z] = nums[..] && x.is_finite() && y.is_finite() && z.is_finite() {
                     self.custom_coords = [x, y, z];
-                    sound::play(MenuSound::Select);
                     self.push_toast("Spofy Teleport", "Coordinates Set", &format!("{x:.1}, {y:.1}, {z:.1}"), Duration::from_secs(3), false);
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast("Spofy Teleport", "Parse Error", "Enter 3 numbers: X, Y, Z", Duration::from_secs(3), false);
                 }
             }
@@ -7190,7 +7155,6 @@ impl MenyooState {
                         coords: self.custom_coords,
                     });
                     let _ = trainer::save_favourites(&self.stuff_dir, &self.favourite_coords);
-                    sound::play(MenuSound::Select);
                     self.push_toast("Favourites.ini", "Bookmark Saved", val, Duration::from_secs(3), true);
                 }
             }
@@ -7198,10 +7162,9 @@ impl MenyooState {
                 match trainer::save_custom_theme(&self.stuff_dir, val, &self.cfg) {
                     Ok(()) => {
                         self.custom_themes = trainer::list_custom_themes(&self.stuff_dir);
-                        sound::play(MenuSound::Select);
                         self.push_toast("Spofy Themes", "Saved Custom Theme", val, Duration::from_secs(4), true);
                     }
-                    Err(_) => sound::play(MenuSound::Error),
+                    Err(_) => self.notify_save_error(),
                 }
             }
             TextPromptKind::CustomFontPath => {
@@ -7213,7 +7176,6 @@ impl MenyooState {
                     let _ = self.cfg.save(&self.stuff_dir);
                 }
                 if clean.is_empty() {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Menu Fonts",
                         "Built-In Default",
@@ -7224,7 +7186,6 @@ impl MenyooState {
                 } else if crate::config::resolve_custom_font_path(&self.stuff_dir, &clean).is_some()
                 {
                     let name = crate::config::custom_font_display_name(&clean);
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Menu Fonts",
                         "Custom Font Applied",
@@ -7233,7 +7194,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Menu Fonts",
                         "Font Not Found",
@@ -7252,7 +7212,6 @@ impl MenyooState {
                     let _ = self.cfg.save(&self.stuff_dir);
                 }
                 if clean.is_empty() {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Menu Header Banner",
                         "Default Header",
@@ -7263,7 +7222,6 @@ impl MenyooState {
                 } else if crate::config::resolve_custom_header_path(&self.stuff_dir, &clean).is_some()
                 {
                     let name = crate::config::custom_header_display_name(&clean);
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Menu Header Banner",
                         "Custom Header Applied",
@@ -7272,7 +7230,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Menu Header Banner",
                         "Banner Not Found",
@@ -7285,7 +7242,6 @@ impl MenyooState {
             TextPromptKind::SaveCustomVehicle => {
                 let cur_veh = self.world.current_veh_ptr;
                 if cur_veh <= 0x10000 && hook::is_installed() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Apex Customs",
                         "No Vehicle",
@@ -7360,7 +7316,6 @@ impl MenyooState {
                     self.pending_saved_vehicle_name = val.to_owned();
                     hook::queue_save_full_vehicle(self.stuff_dir.clone(), preset.clone());
                     if hook::enqueue(MainThreadCmd::SaveFullCurrentVehicle) {
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Apex Customs",
                             "Saving Full Vehicle Build...",
@@ -7377,7 +7332,6 @@ impl MenyooState {
                 match trainer::save_custom_vehicle(&self.stuff_dir, &preset) {
                     Ok(()) => {
                         self.saved_vehicles = trainer::list_saved_vehicles(&self.stuff_dir);
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Apex Customs",
                             "Saved Shareable JSON",
@@ -7386,7 +7340,7 @@ impl MenyooState {
                             true,
                         );
                     }
-                    Err(_) => sound::play(MenuSound::Error),
+                    Err(_) => self.notify_save_error(),
                 }
             }
             TextPromptKind::SaveSpoonerScene => {
@@ -7396,7 +7350,6 @@ impl MenyooState {
                 match trainer::save_spooner_scene_ex(&self.stuff_dir, &scene) {
                     Ok(()) => {
                         self.spooner_scenes = trainer::list_spooner_scenes(&self.stuff_dir);
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Object Spooner",
                             "Scene Saved",
@@ -7405,7 +7358,7 @@ impl MenyooState {
                             true,
                         );
                     }
-                    Err(_) => sound::play(MenuSound::Error),
+                    Err(_) => self.notify_save_error(),
                 }
             }
             TextPromptKind::SaveSpoonerMapName => {
@@ -7415,7 +7368,6 @@ impl MenyooState {
                 match trainer::save_spooner_map_ex(&self.stuff_dir, &map) {
                     Ok(()) => {
                         self.spooner_maps = trainer::list_spooner_maps(&self.stuff_dir);
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Stunt Maps",
                             "Map Saved",
@@ -7424,7 +7376,7 @@ impl MenyooState {
                             true,
                         );
                     }
-                    Err(_) => sound::play(MenuSound::Error),
+                    Err(_) => self.notify_save_error(),
                 }
             }
             TextPromptKind::SaveOutfit => {
@@ -7432,7 +7384,6 @@ impl MenyooState {
                     self.pending_saved_outfit_name = val.to_owned();
                     hook::queue_save_full_outfit(self.stuff_dir.clone(), val.to_owned());
                     if hook::enqueue(MainThreadCmd::SaveFullCurrentOutfit) {
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Wardrobe",
                             "Saving Full Outfit...",
@@ -7491,7 +7442,6 @@ impl MenyooState {
                 match trainer::save_outfit(&self.stuff_dir, &outfit) {
                     Ok(()) => {
                         self.saved_outfits = trainer::list_saved_outfits(&self.stuff_dir);
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Wardrobe",
                             "Outfit Saved",
@@ -7502,7 +7452,7 @@ impl MenyooState {
                             true,
                         );
                     }
-                    Err(_) => sound::play(MenuSound::Error),
+                    Err(_) => self.notify_save_error(),
                 }
             }
             TextPromptKind::CustomPlate => {
@@ -7517,7 +7467,6 @@ impl MenyooState {
                     let _ = hook::enqueue(MainThreadCmd::SetVehiclePlateText(
                         hook::sanitize_license_plate_text(&clean),
                     ));
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Apex Customs",
                         "License Plate Applied",
@@ -7535,18 +7484,14 @@ impl MenyooState {
                         self.active_outfit_idx = idx;
                     }
                     if hook::enqueue(MainThreadCmd::ApplyPedOutfitHandle(hash32)) {
-                        sound::play(MenuSound::Select);
                         let desc = if let Some(idx) = matched_idx {
                             format!("Applied Outfit #{idx} (0x{hash32:08X})!")
                         } else {
                             format!("Applied Outfit Hash 0x{hash32:08X}!")
                         };
                         self.push_toast("Wardrobe ID", "Outfit Applied", &desc, Duration::from_secs(3), true);
-                    } else {
-                        sound::play(MenuSound::Error);
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Wardrobe ID",
                         "Invalid Outfit ID",
@@ -7561,7 +7506,6 @@ impl MenyooState {
                 self.rebuild_outfit_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Outfit Search",
                     "Filter Updated",
@@ -7575,7 +7519,6 @@ impl MenyooState {
                 self.rebuild_skin_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
             }
             TextPromptKind::CustomSkinHash => {
                 let s = val.trim();
@@ -7606,7 +7549,6 @@ impl MenyooState {
                     };
                     if queued {
                         self.active_skin_label = label.clone();
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             if self.wear_appearance_mode {
                                 "Character Appearance"
@@ -7626,11 +7568,8 @@ impl MenyooState {
                             Duration::from_secs(4),
                             true,
                         );
-                    } else {
-                        sound::play(MenuSound::Error);
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Skin Changer",
                         "Skin Not Found",
@@ -7653,7 +7592,6 @@ impl MenyooState {
                 };
                 if let Some(pos) = parsed {
                     if hook::enqueue(MainThreadCmd::SetNewWaypoint(pos)) {
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Waypoint Manager",
                             "Waypoint Dropped",
@@ -7661,11 +7599,8 @@ impl MenyooState {
                             Duration::from_secs(4),
                             true,
                         );
-                    } else {
-                        sound::play(MenuSound::Error);
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Waypoint Manager",
                         "Parse Error",
@@ -7685,10 +7620,8 @@ impl MenyooState {
                             coords: [wp[0], wp[1], z],
                         });
                         let _ = trainer::save_favourites(&self.stuff_dir, &self.favourite_coords);
-                        sound::play(MenuSound::Select);
                         self.push_toast("Favourites.ini", "Waypoint Saved", val, Duration::from_secs(3), true);
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Waypoint Manager",
                             "No Active Waypoint",
@@ -7704,21 +7637,18 @@ impl MenyooState {
                 self.rebuild_animal_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
             }
             TextPromptKind::WardrobeItemSearch => {
                 self.wardrobe_item_search = val.to_owned();
                 self.rebuild_wardrobe_item_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
             }
             TextPromptKind::AnimSearch => {
                 self.anim_search = val.to_owned();
                 self.rebuild_anim_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
             }
             TextPromptKind::SavePartPreset => {
                 if !val.is_empty() {
@@ -7728,7 +7658,6 @@ impl MenyooState {
                         hook::inspected_metaped_parts()
                     };
                     if parts.is_empty() {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Part Saver",
                             "No Parts Copied",
@@ -7745,7 +7674,6 @@ impl MenyooState {
                         };
                         if let Ok(updated) = trainer::save_part_preset(&self.stuff_dir, preset) {
                             self.saved_part_presets = updated;
-                            sound::play(MenuSound::Select);
                             self.push_toast(
                                 "Part Saver",
                                 "Preset Saved",
@@ -7761,14 +7689,12 @@ impl MenyooState {
                 self.live_stat_search = val.to_owned();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
             }
             TextPromptKind::MissionSearch => {
                 self.mission_search = val.to_owned();
                 self.rebuild_mission_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Mission Search",
                     "Filter Updated",
@@ -7782,7 +7708,6 @@ impl MenyooState {
                 self.rebuild_tattoo_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Tattoo Studio",
                     "Filter Updated",
@@ -7796,7 +7721,6 @@ impl MenyooState {
                 self.rebuild_inventory_filter();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Inventory & Consumables",
                     "Filter Updated",
@@ -7817,7 +7741,6 @@ impl MenyooState {
                 match trainer::add_teleport_bookmark(&self.stuff_dir, bm) {
                     Ok(updated) => {
                         self.teleport_bookmarks = updated;
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Teleport Bookmarks",
                             "Spot Bookmarked",
@@ -7826,7 +7749,7 @@ impl MenyooState {
                             true,
                         );
                     }
-                    Err(_) => sound::play(MenuSound::Error),
+                    Err(_) => self.notify_save_error(),
                 }
             }
             TextPromptKind::GlobalMenuSearch => {
@@ -7848,7 +7771,6 @@ impl MenyooState {
                         amount,
                         account: acct,
                     });
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Cash & Bank",
                         acct_lbl,
@@ -7857,7 +7779,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Cash & Bank",
                         "Invalid Amount",
@@ -7882,7 +7803,6 @@ impl MenyooState {
                         amount: clamped,
                         account: acct,
                     });
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Cash & Bank",
                         acct_lbl,
@@ -7891,7 +7811,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Cash & Bank",
                         "Invalid Amount",
@@ -7918,7 +7837,6 @@ impl MenyooState {
                     if self.cfg.sync_with_config {
                         let _ = self.cfg.save(&self.stuff_dir);
                     }
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Cash & Bank",
                         "Custom Cash Cap Applied",
@@ -7927,7 +7845,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Cash & Bank",
                         "Invalid Amount",
@@ -7963,7 +7880,6 @@ impl MenyooState {
                     } else {
                         format!("Set Phone Savings cap to ${clamped}/tier (saved)!")
                     };
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Cash & Bank",
                         "Phone Savings Cap Applied",
@@ -7972,7 +7888,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Cash & Bank",
                         "Invalid Amount",
@@ -7996,7 +7911,6 @@ impl MenyooState {
                         var_hash: 0,
                         nearest_npc: self.wardrobe_target_npc,
                     });
-                    sound::play(MenuSound::Select);
                     let title = label_opt.unwrap_or_else(|| format!("0x{item_hash:08X}"));
                     self.push_toast(
                         "Wardrobe Hash",
@@ -8009,7 +7923,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Wardrobe Hash",
                         "Invalid Hash",
@@ -8036,7 +7949,6 @@ impl MenyooState {
                     && item_hash != 0
                 {
                     let _ = hook::enqueue(MainThreadCmd::ApplyVehModItemByHash(item_hash));
-                    sound::play(MenuSound::Select);
                     let nm = crate::names::lookup_mod_item(item_hash)
                         .unwrap_or_else(|| format!("0x{item_hash:08X}"));
                     self.push_toast(
@@ -8047,7 +7959,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Hidden Vehicle Mod",
                         "Invalid Hash",
@@ -8062,7 +7973,6 @@ impl MenyooState {
                     && item_hash != 0
                 {
                     let _ = hook::enqueue(MainThreadCmd::RemoveVehModItemByHash(item_hash));
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Vehicle Mod Removed",
                         &format!("0x{item_hash:08X}"),
@@ -8071,7 +7981,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Remove Vehicle Mod",
                         "Invalid Hash",
@@ -8084,19 +7993,16 @@ impl MenyooState {
             TextPromptKind::WalkStyleSearch => {
                 self.walk_style_search = val.trim().to_owned();
                 self.clamp_selection(true);
-                sound::play(MenuSound::Select);
             }
             TextPromptKind::SaveWeaponLoadout => {
                 let clean = val.trim();
                 if clean.is_empty() {
-                    sound::play(MenuSound::Error);
                     return;
                 }
                 if hook::is_installed() {
                     self.pending_saved_loadout_name = clean.to_owned();
                     hook::queue_save_weapon_loadout(self.stuff_dir.clone(), clean.to_owned());
                     if hook::enqueue(MainThreadCmd::SaveCurrentWeaponLoadout) {
-                        sound::play(MenuSound::Select);
                         self.push_toast(
                             "Weapon Loadouts",
                             "Saving Loadout...",
@@ -8107,7 +8013,6 @@ impl MenyooState {
                         return;
                     }
                 }
-                sound::play(MenuSound::Error);
                 self.push_toast(
                     "Weapon Loadouts",
                     "Hook Off",
@@ -8126,7 +8031,6 @@ impl MenyooState {
                     .or_else(|| raw.parse::<u32>().ok())
                     .filter(|&h| h != 0);
                 let Some(outfit_hash) = parsed else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Character Appearance",
                         "Invalid Outfit Hash",
@@ -8140,7 +8044,6 @@ impl MenyooState {
                     donor_hash64: self.last_spawned_ped_hash64,
                     outfit_hash,
                 }) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Character Appearance",
                         "Applying Outfit Hash",
@@ -8156,7 +8059,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Character Appearance",
                         "Hook Off",
@@ -8182,9 +8084,7 @@ impl MenyooState {
         self.trigger_global_menu_search();
     }
 
-    /// Exact virtual-canvas (`1920x1080`) rect `(x, y, w, h)` for the clickable animated Magnifying
-    /// Glass Search Button inside BOTH Modern Revamp and Classic (including Shop Banner) headers,
-    /// derived 1:1 from shared `render::menu_panel_metrics_ex` so it scales with `cfg.menu_scale`!
+    /// Keyboard shortcut shown in the header on subpages. The home page has its own search row.
     pub fn header_search_button_rect_for(&self, visible_rows: usize) -> (i32, i32, i32, i32) {
         crate::render::menu_panel_metrics_ex(&self.cfg, visible_rows, false)
             .search_button_rect()
@@ -8195,7 +8095,7 @@ impl MenyooState {
         self.header_search_button_rect_for(MENU_MAXOP)
     }
 
-    /// Advances lightweight header search button hover, click-ripple, and open-glint animations
+    /// Advances lightweight shortcut hover animation
     /// ONLY while the menu is open (`0` extra redraws / `0.000 ms` idle once settled!).
     pub fn step_ui_animations(&mut self, dt_s: f32) {
         if !self.is_open {
@@ -8212,22 +8112,6 @@ impl MenyooState {
                 self.search_btn_hover_t = (self.search_btn_hover_t + diff.signum() * step).clamp(0.0, 1.0);
             }
             self.dirty = true;
-        }
-        if let Some(t) = self.search_btn_click_at {
-            if t.elapsed().as_secs_f32() < 0.42 {
-                self.dirty = true;
-            } else {
-                self.search_btn_click_at = None;
-                self.dirty = true;
-            }
-        }
-        if let Some(t) = self.search_btn_glint_at {
-            if t.elapsed().as_secs_f32() < 0.85 {
-                self.dirty = true;
-            } else {
-                self.search_btn_glint_at = None;
-                self.dirty = true;
-            }
         }
     }
 
@@ -8264,7 +8148,6 @@ impl MenyooState {
             SubmenuId::SettingsFonts,
             SubmenuId::SettingsHeaderBanner,
             SubmenuId::SettingsMenuPos,
-            SubmenuId::SettingsSound,
             SubmenuId::SettingsDisplay4K,
         ];
         #[cfg(not(feature = "coop-standalone"))]
@@ -8355,7 +8238,6 @@ impl MenyooState {
             SubmenuId::SettingsFonts,
             SubmenuId::SettingsHeaderBanner,
             SubmenuId::SettingsMenuPos,
-            SubmenuId::SettingsSound,
             SubmenuId::SettingsFreeCamBinds,
             SubmenuId::SettingsCustomBinds,
             SubmenuId::SettingsDisplay4K,
@@ -8395,7 +8277,6 @@ impl MenyooState {
             SubmenuId::SettingsFonts,
             SubmenuId::SettingsHeaderBanner,
             SubmenuId::SettingsMenuPos,
-            SubmenuId::SettingsSound,
             SubmenuId::SettingsFreeCamBinds,
             SubmenuId::SettingsCustomBinds,
             SubmenuId::SettingsDisplay4K,
@@ -8490,7 +8371,6 @@ impl MenyooState {
         self.current_op = if n > 0 { 3 } else { 0 };
         self.clamp_selection(true);
         self.dirty = true;
-        sound::play(if n > 0 { MenuSound::Select } else { MenuSound::Error });
         self.push_toast(
             "Global Menu Search",
             &format!("{n} Match{}", if n == 1 { "" } else { "es" }),
@@ -8523,18 +8403,15 @@ impl MenyooState {
                     self.sync_bridge();
                     self.push_toast("Quick Hotkey (Alt+B)", "Bullet Time OFF", "1.00x Real-Time", Duration::from_secs(2), false);
                 }
-                sound::play(MenuSound::Select);
             }
             2 => {
                 // Alt+V: Cycle Vision Hax Shader (100% universal across all DX12 games!)
                 let next = (self.cfg.vision_preset + 1) % VISION_PRESETS.len();
                 self.execute(Action::SelectVisionPreset(next), 0);
-                sound::play(MenuSound::NavLeftRight);
             }
             3 if has_trainer => {
                 // Alt+T: Teleport Forward +5m
                 self.execute(Action::TeleportForward, 0);
-                sound::play(MenuSound::Select);
             }
             _ => return,
         }
@@ -9353,18 +9230,15 @@ impl MenyooState {
         let total = items.len();
         let vis_rows = total.min(MENU_MAXOP);
 
-        // Header clickable animated Magnifying Glass Search button (checked BEFORE `list_y` bounds
-        // and even when list is empty so users can search from ANY submenu in 1 click!).
+        // The home search row is selected and activated like any other row.
         if self.text_prompt.is_none() && self.pending_rebind.is_none() {
             let (bx, by, bw, bh) = self.header_search_button_rect_for(vis_rows);
-            let inside_search = cx >= bx && cx < bx + bw && cy >= by && cy < by + bh;
+            let inside_search = self.current_sub != SubmenuId::MainMenu && cx >= bx && cx < bx + bw && cy >= by && cy < by + bh;
             if inside_search != self.search_btn_hovered {
                 self.search_btn_hovered = inside_search;
                 self.dirty = true;
             }
             if inside_search && left_click {
-                self.search_btn_click_at = Some(Instant::now());
-                sound::play(MenuSound::Select);
                 self.open_global_search();
                 self.dirty = true;
                 return;
@@ -9401,18 +9275,25 @@ impl MenyooState {
         if self.current_op != idx {
             self.pending_confirm = None;
             self.current_op = idx;
-            sound::play(MenuSound::NavUpDown);
             self.dirty = true;
             self.sync_ghost_vehicle_preview();
         }
         if left_click {
             if matches!(items[idx].right, ItemRight::Slider { adjustable: true, .. }) {
-                let dir = if cx < menu_x + menu_w - 14 - m.slider_width() / 2 { -1 } else { 1 };
+                let dir = if cx < m.control_right() - m.slider_width() / 2 { -1 } else { 1 };
                 self.nav_left_right(dir, false);
             } else {
                 self.nav_select(false);
             }
         }
+    }
+
+    fn notify_save_error(&mut self) {
+        self.push_toast(
+            "Spofy", "Save Error",
+            "Could not save. Check the name and folder permissions.",
+            Duration::from_secs(4), false,
+        );
     }
 
     pub fn push_toast(
@@ -9421,7 +9302,7 @@ impl MenyooState {
         subtitle: &str,
         body: &str,
         duration: Duration,
-        play_chime: bool,
+        _play_chime: bool, // Retain the public call signature for integrations.
     ) {
         if !self.cfg.show_notifications {
             return;
@@ -9458,9 +9339,6 @@ impl MenyooState {
             });
         }
         self.advance_notices(now);
-        if play_chime {
-            sound::play(MenuSound::TextArrive);
-        }
         BRIDGE.overlay_active.store(true, Ordering::Release);
         self.dirty = true;
     }
@@ -9727,7 +9605,6 @@ impl MenyooState {
             } else {
                 saved_name
             };
-            sound::play(MenuSound::Select);
             self.push_toast(
                 "Apex Customs",
                 "Saved Shareable JSON",
@@ -9750,7 +9627,6 @@ impl MenyooState {
             } else {
                 saved_name
             };
-            sound::play(MenuSound::Select);
             self.push_toast(
                 "Wardrobe",
                 "Full Outfit Saved",
@@ -9773,7 +9649,6 @@ impl MenyooState {
             } else {
                 saved_name
             };
-            sound::play(MenuSound::Select);
             self.push_toast(
                 "Weapon Loadouts",
                 "Loadout Saved",
@@ -10029,7 +9904,6 @@ impl MenyooState {
                 let auto_wp_n = hook::auto_wp_teleports_count();
                 if auto_wp_n != self.seen_auto_wp_count {
                     self.seen_auto_wp_count = auto_wp_n;
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Auto-Teleport",
                         "Warped To Waypoint",
@@ -10201,7 +10075,6 @@ impl MenyooState {
                 );
             }
             hook::AUTOPILOT_STATUS_ARRIVED => {
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Auto-Drive",
                     "Arrived!",
@@ -10211,7 +10084,6 @@ impl MenyooState {
                 );
             }
             hook::AUTOPILOT_STATUS_NO_WAYPOINT => {
-                sound::play(MenuSound::Error);
                 self.push_toast(
                     "Auto-Drive",
                     "No Waypoint Set",
@@ -10221,7 +10093,6 @@ impl MenyooState {
                 );
             }
             hook::AUTOPILOT_STATUS_NO_VEHICLE => {
-                sound::play(MenuSound::Error);
                 self.push_toast(
                     "Auto-Drive",
                     "No Vehicle",
@@ -10231,7 +10102,6 @@ impl MenyooState {
                 );
             }
             hook::AUTOPILOT_STATUS_UNSUPPORTED_VEH => {
-                sound::play(MenuSound::Error);
                 self.push_toast(
                     "Auto-Drive",
                     "Road Vehicles Only",
@@ -10298,10 +10168,7 @@ impl MenyooState {
         let now = Instant::now();
         self.search_btn_hovered = false;
         self.search_btn_hover_t = 0.0;
-        self.search_btn_click_at = None;
-        self.search_btn_glint_at = Some(now);
         self.last_ui_anim_tick = Some(now);
-        sound::play(MenuSound::FocusIn);
         self.first_open_done = true;
         self.sync_bridge();
         self.dirty = true;
@@ -10330,12 +10197,9 @@ impl MenyooState {
         self.last_mouse_pos = None;
         self.search_btn_hovered = false;
         self.search_btn_hover_t = 0.0;
-        self.search_btn_click_at = None;
-        self.search_btn_glint_at = None;
         self.last_ui_anim_tick = None;
         self.clear_ghost_vehicle_preview();
         self.clear_spooner_spawn_preview();
-        sound::play(MenuSound::Back);
         self.sync_bridge();
         self.dirty = true;
     }
@@ -10474,7 +10338,6 @@ impl MenyooState {
                     {
                         self.current_op = row;
                     }
-                    sound::play(MenuSound::NavUpDown);
                     self.dirty = true;
                 }
                 return;
@@ -10500,7 +10363,6 @@ impl MenyooState {
                 break;
             }
         }
-        sound::play(MenuSound::NavUpDown);
         self.dirty = true;
         self.record_browsed_option(&items);
         self.panel_scroll(&items);
@@ -10529,7 +10391,6 @@ impl MenyooState {
                     {
                         self.current_op = row;
                     }
-                    sound::play(MenuSound::NavUpDown);
                     self.dirty = true;
                 }
                 return;
@@ -10551,7 +10412,6 @@ impl MenyooState {
                 break;
             }
         }
-        sound::play(MenuSound::NavUpDown);
         self.dirty = true;
         self.record_browsed_option(&items);
         self.panel_scroll(&items);
@@ -10616,7 +10476,6 @@ impl MenyooState {
             return;
         }
         self.current_op = next_op;
-        sound::play(MenuSound::NavUpDown);
         self.dirty = true;
         self.record_browsed_option(&items);
         self.panel_scroll(&items);
@@ -10649,7 +10508,6 @@ impl MenyooState {
         if let Some(row) = rebuilt.iter().position(|it| it.fav_idx == Some(next_i)) {
             self.current_op = row;
         }
-        sound::play(MenuSound::NavLeftRight);
         self.dirty = true;
         true
     }
@@ -10690,7 +10548,6 @@ impl MenyooState {
         self.using_controller = via_controller;
         if self.fav_grab_idx.take().is_some() {
             save_menu_favourites(&self.stuff_dir, &self.menu_favourites);
-            sound::play(MenuSound::Select);
             self.push_toast(
                 "Favourites",
                 "Order Saved",
@@ -10706,7 +10563,6 @@ impl MenyooState {
             && idx < self.menu_favourites.len()
         {
             self.fav_grab_idx = Some(idx);
-            sound::play(MenuSound::Select);
             self.dirty = true;
             return true;
         }
@@ -10718,7 +10574,6 @@ impl MenyooState {
         if self.fav_grab_idx.take().is_some() {
             self.using_controller = via_controller;
             save_menu_favourites(&self.stuff_dir, &self.menu_favourites);
-            sound::play(MenuSound::Back);
             self.push_toast(
                 "Favourites",
                 "Order Saved",
@@ -10740,13 +10595,11 @@ impl MenyooState {
         if self.pending_rebind.is_some() {
             self.pending_rebind = None;
             BRIDGE.awaiting_rebind.store(false, Ordering::Relaxed);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
         self.using_controller = via_controller;
         if self.pending_confirm.take().is_some() {
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10755,7 +10608,6 @@ impl MenyooState {
         }
         if self.current_sub == SubmenuId::Favourites && self.fav_reorder_mode {
             self.fav_reorder_mode = false;
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10764,14 +10616,12 @@ impl MenyooState {
             self.global_search_active = false;
             self.current_op = 0;
             self.clamp_selection(true);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
         if self.current_sub == SubmenuId::CoopPlayers && self.coop_selected_peer_id.is_some() {
             self.coop_selected_peer_id = None;
             self.clamp_selection(true);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10781,7 +10631,6 @@ impl MenyooState {
             self.current_op = self.veh_spawner_folder_saved_op;
             self.clamp_selection(true);
             self.sync_ghost_vehicle_preview();
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10791,7 +10640,6 @@ impl MenyooState {
             self.rebuild_animal_filter();
             self.current_op = self.animal_species_folder_saved_op;
             self.clamp_selection(true);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10801,7 +10649,6 @@ impl MenyooState {
             self.rebuild_skin_filter();
             self.current_op = self.ped_model_folder_saved_op;
             self.clamp_selection(true);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10811,7 +10658,6 @@ impl MenyooState {
             self.rebuild_wep_filter();
             self.current_op = self.weapon_browser_folder_saved_op;
             self.clamp_selection(true);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10821,7 +10667,6 @@ impl MenyooState {
             self.rebuild_wardrobe_item_filter();
             self.current_op = self.wardrobe_slot_folder_saved_op;
             self.clamp_selection(true);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10831,7 +10676,6 @@ impl MenyooState {
             self.teleport_poi_folder = None;
             self.current_op = self.teleport_poi_folder_saved_op;
             self.clamp_selection(true);
-            sound::play(MenuSound::Back);
             self.dirty = true;
             return;
         }
@@ -10853,7 +10697,6 @@ impl MenyooState {
             self.sync_ghost_vehicle_preview();
             self.sync_wardrobe_preview_cam();
             self.sync_spooner_live_cam_flag();
-            sound::play(MenuSound::Back);
             self.dirty = true;
         } else {
             self.close_menu();
@@ -10886,7 +10729,6 @@ impl MenyooState {
         self.panel.hover_controls = false;
         if matches!(action, Action::None) {
             self.pending_confirm = None;
-            sound::play(MenuSound::Error);
             return;
         }
         // A live roster can change while a moderation dialog is open.
@@ -10903,16 +10745,12 @@ impl MenyooState {
             );
             if !confirmed {
                 self.pending_confirm = Some((action, Instant::now()));
-                sound::play(MenuSound::NavLeftRight);
                 self.dirty = true;
                 return;
             }
             self.pending_confirm = None;
         } else {
             self.pending_confirm = None;
-        }
-        if !matches!(action, Action::TestSound(_)) {
-            sound::play(MenuSound::Select);
         }
         self.execute(action, 0);
         self.dirty = true;
@@ -10940,7 +10778,6 @@ impl MenyooState {
             }
             return;
         }
-        sound::play(MenuSound::NavLeftRight);
         self.execute(item.action, dir);
         self.dirty = true;
     }
@@ -11250,7 +11087,6 @@ impl MenyooState {
                 let removed = self.menu_favourites.remove(idx);
                 save_menu_favourites(&self.stuff_dir, &self.menu_favourites);
                 self.clamp_selection(false);
-                sound::play(MenuSound::Back);
                 self.push_toast(
                     "Favourites",
                     "Unpinned!",
@@ -11271,7 +11107,6 @@ impl MenyooState {
                 && let Some(hit) = self.global_search_hits.get(hit_idx).cloned()
                 && let Some(pinned) = self.toggle_favourite_entry(hit.sub, &hit.label)
             {
-                sound::play(if pinned { MenuSound::Select } else { MenuSound::Back });
                 self.push_toast(
                     "Favourites",
                     if pinned { "Pinned!" } else { "Unpinned!" },
@@ -11293,7 +11128,6 @@ impl MenyooState {
             && !matches!(it.action, Action::None)
             && let Some(pinned) = self.toggle_favourite_entry(self.current_sub, &it.label)
         {
-            sound::play(if pinned { MenuSound::Select } else { MenuSound::Back });
             self.push_toast(
                 "Favourites",
                 if pinned { "Pinned!" } else { "Unpinned!" },
@@ -11431,7 +11265,6 @@ impl MenyooState {
             SubmenuId::SettingsFontEdit(t) => t.title().into(),
             SubmenuId::SettingsHeaderBanner => "Header Banner".into(),
             SubmenuId::SettingsMenuPos => "Menu Position".into(),
-            SubmenuId::SettingsSound => "Sound".into(),
             SubmenuId::SettingsFreeCamBinds => "FreeCam Keys".into(),
             SubmenuId::SettingsCustomBinds => "Custom Keys".into(),
             SubmenuId::SettingsDisplay4K => "Display & 4K".into(),
@@ -11621,7 +11454,6 @@ impl MenyooState {
                 self.cfg.custom_binds[idx] = norm_vk;
                 self.sync_bridge();
                 let _ = self.cfg.save(&self.stuff_dir);
-                sound::play(MenuSound::Select);
                 let label = CUSTOM_KEYBIND_LABELS[idx];
                 let key_str = vk_name(norm_vk);
                 self.push_toast(
@@ -11647,7 +11479,6 @@ impl MenyooState {
         self.set_freecam_vk(slot, norm_vk);
         self.sync_bridge();
         let _ = self.cfg.save(&self.stuff_dir);
-        sound::play(MenuSound::Select);
         let label = Self::freecam_slot_name(slot);
         let key_str = vk_name(norm_vk);
         self.push_toast(
@@ -11682,7 +11513,6 @@ impl MenyooState {
             || (self.cfg.controller_glyphs == 0
                 && BRIDGE.pad_kind.load(Ordering::Relaxed) == crate::PAD_KIND_PLAYSTATION);
         let combo_name = crate::config::format_pad_combo_name_ordered(clean, clean_trig, use_ps);
-        sound::play(MenuSound::Select);
         self.push_toast(
             "Controller Open Combo",
             &combo_name,
@@ -11724,7 +11554,6 @@ impl MenyooState {
                     );
                 }
             }
-            sound::play(MenuSound::Back);
             self.dirty = true;
         }
     }
@@ -11749,7 +11578,6 @@ impl MenyooState {
             _ => return,
         };
         self.execute(action, 0);
-        sound::play(MenuSound::Select);
         self.dirty = true;
     }
 
@@ -12038,7 +11866,6 @@ impl MenyooState {
             return;
         }
         self.execute(Action::ToggleFreeCam, 0);
-        sound::play(MenuSound::Select);
         self.dirty = true;
     }
 
@@ -12052,7 +11879,6 @@ impl MenyooState {
         } else {
             self.execute(Action::ToggleDetachedCam, 0);
         }
-        sound::play(MenuSound::Select);
         self.dirty = true;
     }
 
@@ -12069,7 +11895,6 @@ impl MenyooState {
             BRIDGE.menu_open.store(false, Ordering::Release);
             BRIDGE.overlay_active.store(self.has_visible_hud(), Ordering::Release);
             self.sync_spooner_live_cam_flag();
-            sound::play(MenuSound::Back);
         } else {
             self.stack.clear();
             self.stack.push((SubmenuId::MainMenu, 6));
@@ -12081,7 +11906,6 @@ impl MenyooState {
             self.clamp_selection(true);
             self.sync_ghost_vehicle_preview();
             self.sync_spooner_live_cam_flag();
-            sound::play(MenuSound::Select);
         }
         self.dirty = true;
     }
@@ -12105,7 +11929,6 @@ impl MenyooState {
         BRIDGE.overlay_active.store(true, Ordering::Release);
         self.clamp_selection(true);
         self.sync_spooner_live_cam_flag();
-        sound::play(MenuSound::Select);
         self.dirty = true;
     }
 
@@ -12184,7 +12007,6 @@ impl MenyooState {
             self.current_op = 1;
             self.is_open = true;
             BRIDGE.overlay_active.store(true, Ordering::Release);
-            sound::play(MenuSound::Select);
         } else {
             self.execute(Action::TeleportWaypoint, 0);
         }
@@ -12264,7 +12086,6 @@ impl MenyooState {
                 | SubmenuId::SettingsHeaderBanner
                 | SubmenuId::SettingsMenuPos
                 | SubmenuId::SettingsInput
-                | SubmenuId::SettingsSound
                 | SubmenuId::SettingsAbout
         )
     }
@@ -12396,11 +12217,6 @@ impl MenyooState {
             | Action::ToggleControllerPassthrough
             | Action::ToggleDisablePadShortcuts
             | Action::ToggleMouseSupport
-            | Action::ToggleClassicCues
-            | Action::ToggleSoundEnabled
-            | Action::AdjustSoundVolume
-            | Action::TestSound(_)
-            | Action::ReloadCustomSounds
             | Action::CycleMenuLanguage
             | Action::ReloadLanguages
             | Action::ToggleModernUi
@@ -13311,7 +13127,6 @@ impl MenyooState {
             }
             Action::RandomizeVehiclePlate => {
                 let _ = hook::enqueue(MainThreadCmd::RandomizeVehiclePlate);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Apex Customs",
                     "License Plate Randomized",
@@ -13522,7 +13337,6 @@ impl MenyooState {
                     match res {
                         Ok(()) => {
                             if self.geofence_alert_mode {
-                                sound::play(MenuSound::Error);
                                 self.push_toast("Metro DOC", "BEEP BEEP", "Geo-fence boundary alert! (Warped +5m anyway.)", Duration::from_secs(4), false);
                             } else {
                                 self.push_toast("", "", "Teleported +5.0m forward along facing heading.", Duration::from_secs(3), false);
@@ -13553,9 +13367,7 @@ impl MenyooState {
                     };
                     match res {
                         Ok(()) => {
-                            sound::play(MenuSound::Select);
                             if self.geofence_alert_mode {
-                                sound::play(MenuSound::Error);
                                 self.push_toast("Metro DOC", "BEEP BEEP", "Geo-fence alert! (Warped to waypoint anyway.)", Duration::from_secs(4), false);
                             } else {
                                 let src = if is_map { "Map Waypoint" } else { "GPS Objective" };
@@ -13571,7 +13383,6 @@ impl MenyooState {
                         Err(e) => self.push_toast("Spofy Teleport", "Waypoint", e, Duration::from_secs(3), false),
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Spofy Waypoints",
                         "No Active Waypoint / Pin",
@@ -13617,7 +13428,6 @@ impl MenyooState {
                         false,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast("Spofy Teleport", "Live Coordinates", "No live player ped pointer yet.", Duration::from_secs(3), false);
                 }
             }
@@ -15853,7 +15663,6 @@ impl MenyooState {
                 self.geofence_alert_mode = !self.geofence_alert_mode;
                 self.sync_bridge();
                 if self.geofence_alert_mode {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Metro DOC",
                         "GEO-FENCE ALERT",
@@ -15920,7 +15729,6 @@ impl MenyooState {
                 self.push_toast("Breaking News", "METRO", msg, Duration::from_secs(6), true);
             }
             Action::QuirkF8MuscleMemory => {
-                sound::play(MenuSound::Error);
                 self.push_toast(
                     "Muscle Memory",
                     "F7 vs F8",
@@ -15963,7 +15771,6 @@ impl MenyooState {
                     match hook::install(base, &self.rvas) {
                         Ok(()) => self.push_toast("Main-Thread Hook", "LIVE Active", "Installed 5-byte CALL rel32 dispatcher!", Duration::from_secs(4), true),
                         Err(e) => {
-                            sound::play(MenuSound::Error);
                             self.push_toast("Main-Thread Hook", "Status", e, Duration::from_secs(4), false);
                         }
                     }
@@ -16005,7 +15812,6 @@ impl MenyooState {
                 if self.scanner.write_hit_target(idx) {
                     self.push_toast("Memory Scanner", "LIVE Write", "Wrote target value to guest address.", Duration::from_secs(3), true);
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast("Memory Scanner", "Write Blocked", "Address no longer writable.", Duration::from_secs(3), false);
                 }
             }
@@ -18063,7 +17869,6 @@ impl MenyooState {
             Action::LaunchCatalogMission(orig_idx) => {
                 if let Some(m) = self.mission_catalog.get(orig_idx).cloned() {
                     if m.script_hash == 0 {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Mission Launcher",
                             "Missing Hash",
@@ -18086,7 +17891,6 @@ impl MenyooState {
                             true,
                         );
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Mission Launcher",
                             "Hook Off",
@@ -18127,7 +17931,6 @@ impl MenyooState {
                             true,
                         );
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Mission Launcher",
                             "Hook Off",
@@ -18137,7 +17940,6 @@ impl MenyooState {
                         );
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Mission Launcher",
                         "Catalog Empty",
@@ -20600,7 +20402,6 @@ impl MenyooState {
                     self.current_op = exact;
                     self.clamp_selection(true);
                     self.sync_ghost_vehicle_preview();
-                    sound::play(MenuSound::Select);
                 }
             }
             Action::ClearGlobalSearch => {
@@ -20609,7 +20410,6 @@ impl MenyooState {
                 self.global_search_hits.clear();
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Back);
             }
             Action::ToggleNoHitReactions => {
                 self.player_no_hit_reactions = !self.player_no_hit_reactions;
@@ -20863,8 +20663,6 @@ impl MenyooState {
                 if let Some(name) = self.custom_themes.get(idx).cloned() {
                     if trainer::load_custom_theme(&self.stuff_dir, &name, &mut self.cfg) {
                         self.push_toast("Spofy Themes", "Custom Theme Loaded", &name, Duration::from_secs(3), true);
-                    } else {
-                        sound::play(MenuSound::Error);
                     }
                 }
             }
@@ -22203,34 +22001,6 @@ impl MenyooState {
                     self.freeze_world_photo,
                 );
             }
-            Action::ToggleClassicCues => {
-                self.cfg.classic_cues = !self.cfg.classic_cues;
-                sound::load_bank(&self.stuff_dir.join("Sounds"), self.cfg.classic_cues);
-                if self.cfg.sync_with_config {
-                    let _ = self.cfg.save(&self.stuff_dir);
-                }
-            }
-            Action::ToggleSoundEnabled => {
-                self.cfg.sound_enabled = !self.cfg.sound_enabled;
-                sound::set_enabled(self.cfg.sound_enabled);
-            }
-            Action::AdjustSoundVolume => {
-                self.cfg.sound_volume = (self.cfg.sound_volume as i32 + step_dir * 5).clamp(0, 100) as u32;
-                sound::set_volume(self.cfg.sound_volume);
-            }
-            Action::TestSound(cue) => {
-                sound::play(cue);
-            }
-            Action::ReloadCustomSounds => {
-                sound::load_bank(&self.stuff_dir.join("Sounds"), self.cfg.classic_cues);
-                self.push_toast(
-                    "Spofy Audio",
-                    "Sound Bank",
-                    "Scanned Spofy/Sounds/*.wav",
-                    Duration::from_secs(3),
-                    true,
-                );
-            }
             Action::ToggleSyncConfig => {
                 self.cfg.sync_with_config = !self.cfg.sync_with_config;
                 let _ = self.cfg.save(&self.stuff_dir);
@@ -22319,7 +22089,7 @@ impl MenyooState {
                     Duration::from_secs(4),
                     true,
                 ),
-                Err(_) => sound::play(MenuSound::Error),
+                Err(_) => self.notify_save_error(),
             },
             Action::ResetMenuSettings => {
                 self.cfg = MenyooConfig::default();
@@ -22387,9 +22157,6 @@ impl MenyooState {
                 self.sync_protag_body_profiles_to_hook();
                 sync_coop_v340_config(&self.cfg);
                 sync_v343_config_atomics(&self.cfg);
-                sound::set_enabled(self.cfg.sound_enabled);
-                sound::set_volume(self.cfg.sound_volume);
-                sound::load_bank(&self.stuff_dir.join("Sounds"), self.cfg.classic_cues);
                 crate::gpu::sync_overlay_present_opts(
                     self.cfg.crisp_4k_mode,
                     self.cfg.aspect_safe_ui,
@@ -22611,7 +22378,6 @@ impl MenyooState {
                     );
                 }
                 Err(_) => {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "keybinds.ini",
                         "Write Failed",
@@ -23450,7 +23216,6 @@ impl MenyooState {
                         // `GH #150`: Directly activate pinned Model Changer / Animal Changer entries
                         // without bouncing out of Favourites or failing on grouped folder context!
                         if let Some(direct) = self.resolve_live_favourite_ped_or_animal(target_sub, &fav.label) {
-                            sound::play(MenuSound::Select);
                             self.execute(direct.action, 0);
                             return;
                         }
@@ -23498,7 +23263,6 @@ impl MenyooState {
                             self.current_op = exact;
                             self.clamp_selection(true);
                             self.sync_ghost_vehicle_preview();
-                            sound::play(MenuSound::Select);
                         } else {
                             // Stale / unavailable option: stay safely in Favourites and inform user!
                             self.veh_spawner_folder = None;
@@ -23511,7 +23275,6 @@ impl MenyooState {
                             self.current_sub = prev_sub;
                             self.current_op = prev_op;
                             self.clamp_selection(true);
-                            sound::play(MenuSound::Error);
                             self.push_toast(
                                 "Favourites",
                                 "Option Unavailable",
@@ -23532,7 +23295,6 @@ impl MenyooState {
                     let removed = self.menu_favourites.remove(idx);
                     save_menu_favourites(&self.stuff_dir, &self.menu_favourites);
                     self.clamp_selection(false);
-                    sound::play(MenuSound::Back);
                     self.push_toast(
                         "Favourites",
                         "Unpinned!",
@@ -23546,7 +23308,6 @@ impl MenyooState {
                 if let Some((sub, lbl)) = self.last_browsed_option.clone()
                     && let Some(pinned) = self.toggle_favourite_entry(sub, &lbl)
                 {
-                    sound::play(if pinned { MenuSound::Select } else { MenuSound::Back });
                     self.push_toast(
                         "Favourites",
                         if pinned { "Pinned!" } else { "Unpinned!" },
@@ -23566,7 +23327,6 @@ impl MenyooState {
                 save_menu_favourites(&self.stuff_dir, &self.menu_favourites);
                 self.current_op = 0;
                 self.clamp_selection(true);
-                sound::play(MenuSound::Back);
                 self.push_toast(
                     "Favourites",
                     "Cleared",
@@ -24059,7 +23819,6 @@ impl MenyooState {
                             );
                         }
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Weapon Loadouts",
                             "Load Failed",
@@ -24436,7 +24195,6 @@ impl MenyooState {
             }
             Action::UnlockBankAndWorkshops => {
                 if hook::enqueue(MainThreadCmd::UnlockBankAndWorkshops) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Bank & Workshops",
                         "Unlocked",
@@ -24445,7 +24203,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Bank & Workshops",
                         "Hook Off",
@@ -27049,18 +26806,17 @@ mod tests {
         s.cfg.mouse_support = true;
         s.cfg.modern_ui = true;
         s.open_menu();
-        assert!(s.search_btn_glint_at.is_some());
         assert!(!s.search_btn_hovered);
         assert!((s.search_btn_hover_t - 0.0).abs() < 1e-6);
 
         // 1. Rect matches Modern, Classic & Shop Banner headers and clamps extreme menu_pos safely.
         let (mx, my, mw, mh) = s.header_search_button_rect();
-        assert_eq!((mw, mh), (34, 34));
+        assert!(mw >= 72 && mh >= 30);
         assert!(mx > 115 && mx + mw <= 1920 && my >= 16 && my + mh <= 1080);
 
         s.cfg.modern_ui = false;
         let (cx0, cy0, cw0, ch0) = s.header_search_button_rect();
-        assert_eq!((cx0, cw0, ch0), (mx, 34, 34));
+        assert_eq!((cx0, cw0, ch0), (mx, mw, mh));
         assert_ne!(cy0, my);
         s.current_sub = SubmenuId::VehicleCustoms;
         s.cfg.category_banners = true;
@@ -27070,11 +26826,10 @@ mod tests {
         s.cfg.modern_ui = true;
         s.cfg.menu_pos_x = 5.0;
         let (clamped_x, _, _, _) = s.header_search_button_rect();
-        assert!(clamped_x + 34 <= 1920);
+        assert!(clamped_x + mw <= 1920);
         s.cfg.menu_pos_x = 0.0;
 
         // 2. Hover eases search_btn_hover_t smoothly to 1.0 and settles to ZERO extra redraws!
-        s.search_btn_glint_at = None;
         s.dirty = false;
         let items_n = s.build_items().len().min(MENU_MAXOP);
         let (bx, by, bw, bh) = s.header_search_button_rect_for(items_n);
@@ -27097,7 +26852,6 @@ mod tests {
         // 3. Clicking inside header_search_button_rect opens GlobalMenuSearch from ANY submenu!
         let prev_op = s.current_op;
         s.handle_mouse(bx + bw / 2, by + bh / 2, true, false, 0);
-        assert!(s.search_btn_click_at.is_some());
         assert_eq!(
             s.text_prompt.as_ref().map(|p| p.kind),
             Some(TextPromptKind::GlobalMenuSearch)
@@ -27108,8 +26862,6 @@ mod tests {
         s.close_menu();
         assert!(!s.search_btn_hovered);
         assert!((s.search_btn_hover_t - 0.0).abs() < 1e-6);
-        assert!(s.search_btn_click_at.is_none());
-        assert!(s.search_btn_glint_at.is_none());
     }
 
     #[cfg(not(feature = "coop-standalone"))]
@@ -27235,8 +26987,6 @@ mod tests {
         s.cfg.display_telemetry = false;
         s.is_open = true;
         s.toasts.clear();
-        s.search_btn_glint_at = None;
-        s.search_btn_click_at = None;
         s.search_btn_hovered = false;
         s.search_btn_hover_t = 0.0;
         s.last_glare_tick = Instant::now() - Duration::from_secs(1);
@@ -27338,7 +27088,6 @@ mod tests {
             SubmenuId::SettingsFontEdit(FontTarget::Title),
             SubmenuId::SettingsHeaderBanner,
             SubmenuId::SettingsMenuPos,
-            SubmenuId::SettingsSound,
             SubmenuId::SettingsFreeCamBinds,
             SubmenuId::SettingsCustomBinds,
             SubmenuId::SettingsDisplay4K,
@@ -29574,7 +29323,6 @@ mod tests {
             SubmenuId::SettingsInput,
             SubmenuId::SettingsFreeCamBinds,
             SubmenuId::SettingsCustomBinds,
-            SubmenuId::SettingsSound,
             SubmenuId::SettingsStartupPreset,
             SubmenuId::SettingsAbout,
         ];
@@ -30451,7 +30199,6 @@ mod tests {
             SubmenuId::SettingsFontEdit(FontTarget::Breaks),
             SubmenuId::SettingsHeaderBanner,
             SubmenuId::SettingsMenuPos,
-            SubmenuId::SettingsSound,
             SubmenuId::SettingsFreeCamBinds,
             SubmenuId::SettingsCustomBinds,
             SubmenuId::SettingsDisplay4K,
@@ -30576,7 +30323,6 @@ mod tests {
                 | SubmenuId::SettingsFontEdit(_)
                 | SubmenuId::SettingsHeaderBanner
                 | SubmenuId::SettingsMenuPos
-                | SubmenuId::SettingsSound
                 | SubmenuId::SettingsFreeCamBinds
                 | SubmenuId::SettingsCustomBinds
                 | SubmenuId::SettingsDisplay4K
@@ -30924,7 +30670,7 @@ mod tests {
         #[cfg(not(feature = "coop-standalone"))]
         let en_queries = ["god", "cash", "camera", "lens", "siren", "settings"];
         #[cfg(feature = "coop-standalone")]
-        let en_queries = ["settings", "display", "lobby", "sound", "theme"];
+        let en_queries = ["settings", "display", "lobby", "controls", "theme"];
 
         for q in en_queries {
             s.run_global_menu_search(q);
@@ -30940,7 +30686,7 @@ mod tests {
         #[cfg(not(feature = "coop-standalone"))]
         let ru_queries = ["Поиск", "Игрок", "Транспорт", "Камера", "Настройки"];
         #[cfg(feature = "coop-standalone")]
-        let ru_queries = ["Настройки", "Звук", "Темы"];
+        let ru_queries = ["Настройки", "Поиск", "Темы"];
         for q in ru_queries {
             s.run_global_menu_search(q);
             assert!(s.global_search_active);
@@ -31574,8 +31320,8 @@ mod tests {
         );
         let lan_pos = pl
             .iter()
-            .position(|it| it.label == "AlexRoom" && matches!(&it.right, ItemRight::Tag(t) if t == "LAN · 1ms"))
-            .expect("Nearby LAN host row with LAN · 1ms tag");
+            .position(|it| it.label == "AlexRoom" && matches!(&it.right, ItemRight::Tag(t) if t == "LAN — 1ms"))
+            .expect("Nearby LAN host row with LAN — 1ms tag");
         let pub_sep_pos = pl
             .iter()
             .position(|it| it.is_break && it.label.contains("Public Online Lobbies"))
@@ -31599,7 +31345,7 @@ mod tests {
         }
 
         // 6. Per-player action drawer opens cleanly & `nav_back()` exits drawer back to Players list!
-        //    Also verifies `#1332` Session Status reports total players (`HOST · 1/8 · ...`, matching top HUD pill!).
+        //    Also verifies `#1332` Session Status reports total players (`HOST — 1/8 — ...`, matching top HUD pill!).
         s.execute(Action::CoopStartLocalRelayAndRoom, 0);
         let live_online = s.build_items_for(SubmenuId::CoopOnline);
         let live_status = live_online
@@ -31607,8 +31353,8 @@ mod tests {
             .find(|it| it.label == "Session Status")
             .expect("Session Status row while hosting");
         assert!(
-            matches!(&live_status.right, ItemRight::Tag(t) if t.starts_with("HOST · 1/")),
-            "Session Status must show total players `HOST · <1+remote>/<max> · ...`, got {:?}",
+            matches!(&live_status.right, ItemRight::Tag(t) if t.starts_with("HOST — 1/")),
+            "Session Status must show total players `HOST — <1+remote>/<max> — ...`, got {:?}",
             live_status.right
         );
         let sb = crate::coop::scoreboard_snapshot();
@@ -33657,17 +33403,9 @@ mod tests {
         assert!(!s.cfg.block_all_game_input_while_open);
         assert!(!crate::config::block_all_game_input_while_open());
 
-        // 3. PR #189 Classic Cues UI row & toggle persistence.
-        let sound_items = build_for(&mut s, SubmenuId::SettingsSound);
-        let cues_row = sound_items
-            .iter()
-            .find(|it| it.label == "Classic Cues")
-            .expect("Classic Cues row");
-        assert!(cues_row.description.chars().count() <= 88);
+        // Old sound settings cannot expose an audio device or an audition command.
+        assert!(!build_for(&mut s, SubmenuId::Settings).iter().any(|it| it.label == "Sound"));
         s.cfg.sync_with_config = true;
-        s.execute(Action::ToggleClassicCues, 0);
-        assert!(s.cfg.classic_cues);
-        assert!(MenyooConfig::load(&dir).classic_cues);
 
         // 4. GH #191: ResetMenuSettings & reset_all_to_vanilla BOTH restore ped/veh density to 1.0
         //    and persist restored density so reboot never re-applies empty streets!

@@ -285,7 +285,6 @@ impl MenyooState {
                 },
             ));
         }
-        sound::play(MenuSound::Select);
         self.dirty = true;
     }
 
@@ -360,7 +359,6 @@ impl MenyooState {
             if self.current_sub == SubmenuId::CoopOnline {
                 for (i, action) in QUICK.iter().enumerate() {
                     if g.quick(i).hit(point) {
-                        sound::play(MenuSound::Select);
                         self.execute(*action, 0);
                         self.dirty = true;
                         return;

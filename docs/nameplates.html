@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Плашки игроков · Spofy Online</title>
+<title>Плашки игроков — Spofy Online</title>
 <style>
 @font-face{font-family:Inter;src:url(../assets/fonts/Inter-SemiBold.otf);font-weight:600}
 *{box-sizing:border-box}
@@ -23,7 +23,7 @@ label{display:block;margin:20px;color:#ddd}
 <label>Свой фон для сравнения <input type="file" accept="image/*"></label>
 <script>
 const star = '<svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0 8.32 4 12.68 4.49 9.45 7.46 10.32 11.76 6.5 9.6 2.68 11.76 3.55 7.46 .32 4.49 4.68 4Z"/></svg>';
-for(const [hp,stars,caption] of [[100,0,'Полное здоровье'],[62,0,'62% здоровья'],[23,3,'23% здоровья · Розыск']]){
+for(const [hp,stars,caption] of [[100,0,'Полное здоровье'],[62,0,'62% здоровья'],[23,3,'23% здоровья — Розыск']]){
     document.querySelector('main').insertAdjacentHTML('beforeend',`<section>
     <div class="pill ${hp<100?'hurt':''}">Garten<span class="distance">15м</span>
     ${stars?'<span class="stars">'+star.repeat(stars)+'</span>':''}

@@ -19,7 +19,7 @@ impl MenyooState {
                     items.push(MenuItem::submenu(
                         "Settings",
                         SubmenuId::Settings,
-                        "Display & 4K scale, controls, themes, appearance, sound, languages & About.",
+                        "Display, controls, themes and language.",
                         true,
                     ));
                 }
@@ -150,7 +150,7 @@ impl MenyooState {
                     items.push(MenuItem::submenu(
                         "Settings",
                         SubmenuId::Settings,
-                        "Display & 4K, controls, themes, appearance, sound, languages & About.",
+                        "Display, controls, themes and language.",
                         true,
                     ));
                 } else {
@@ -207,7 +207,7 @@ impl MenyooState {
                     items.push(MenuItem::submenu(
                         "Settings",
                         SubmenuId::Settings,
-                        "Themes, colours, fonts, 4K scaling, sounds, controls, languages & About.",
+                        "Display, controls, themes and language.",
                         true,
                     ));
                     if self.cfg.developer_mode {

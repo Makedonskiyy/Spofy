@@ -904,11 +904,11 @@ impl MenyooState {
                         let clean_name = crate::names::format_outfit_for_gender(&o.name, active_gender);
                         let desc = if self.cfg.developer_mode {
                             format!(
-                                "{glbl} · Outfit #{idx} (0x{:08X}, preset #{})",
+                                "{glbl} — Outfit #{idx} (0x{:08X}, preset #{})",
                                 o.handle, o.preset_idx
                             )
                         } else {
-                            format!("{glbl} · Outfit #{idx}")
+                            format!("{glbl} — Outfit #{idx}")
                         };
                         let row_label = truncate_menu_label(&format!("#{idx:03} — {clean_name}"), 36);
                         items.push(MenuItem::option(
@@ -1232,9 +1232,9 @@ impl MenyooState {
                         let row = truncate_menu_label(&it.name, 36);
                         let glbl = crate::names::gender_label(&it.gender);
                         let desc = if self.cfg.developer_mode {
-                            format!("{} · {} (0x{:08X}) -> {tgt_lbl}", folder_lbl, glbl, it.item_hash)
+                            format!("{} — {} (0x{:08X}) -> {tgt_lbl}", folder_lbl, glbl, it.item_hash)
                         } else {
-                            format!("{folder_lbl} · {glbl} -> {tgt_lbl}")
+                            format!("{folder_lbl} — {glbl} -> {tgt_lbl}")
                         };
                         items.push(MenuItem::option(
                             &row,
@@ -1421,9 +1421,9 @@ impl MenyooState {
                             let row = truncate_menu_label(&it.name, 36);
                             let glbl = crate::names::gender_label(&it.gender);
                             let desc = if self.cfg.developer_mode {
-                                format!("{} · {} (0x{:08X}) -> {tgt_lbl}", it.slot, glbl, it.item_hash)
+                                format!("{} — {} (0x{:08X}) -> {tgt_lbl}", it.slot, glbl, it.item_hash)
                             } else {
-                                format!("{} · {glbl} -> {tgt_lbl}", it.slot)
+                                format!("{} — {glbl} -> {tgt_lbl}", it.slot)
                             };
                             items.push(MenuItem::option(
                                 &row,
@@ -1780,14 +1780,14 @@ impl MenyooState {
                     let clean_dn = crate::names::format_ped_display_name(&p.display_name, p.hash64, dev);
                     if dev {
                         if p.model_name.is_empty() {
-                            format!("{clean_dn} · {} (0x{:016X})", p.category.label(), p.hash64)
+                            format!("{clean_dn} — {} (0x{:016X})", p.category.label(), p.hash64)
                         } else {
-                            format!("{clean_dn} · {} (0x{:016X})", p.model_name, p.hash64)
+                            format!("{clean_dn} — {} (0x{:016X})", p.model_name, p.hash64)
                         }
                     } else if p.model_name.is_empty() {
-                        format!("{} · {}", p.category.label(), clean_dn)
+                        format!("{} — {}", p.category.label(), clean_dn)
                     } else {
-                        format!("{} · {}", p.category.label(), p.model_name)
+                        format!("{} — {}", p.category.label(), p.model_name)
                     }
                 };
 
@@ -2079,11 +2079,11 @@ impl MenyooState {
                             36,
                         );
                         let desc = if self.cfg.developer_mode {
-                            format!("{fname} · {} (0x{:016X})", p.model_name, p.hash64)
+                            format!("{fname} — {} (0x{:016X})", p.model_name, p.hash64)
                         } else if aq {
-                            format!("{fname} · Aquatic (auto dry-land protection)")
+                            format!("{fname} — Aquatic (auto dry-land protection)")
                         } else {
-                            format!("{fname} · Play as {clean_dn}")
+                            format!("{fname} — Play as {clean_dn}")
                         };
                         items.push(MenuItem::option(&row, Action::BecomeAnimalSkin(idx), &desc, true));
                     }
@@ -2160,9 +2160,9 @@ impl MenyooState {
                             );
                             let species = crate::names::classify_animal_species(&p.model_name, &p.display_name);
                             let desc = if aq {
-                                format!("{species} · Aquatic (auto dry-land protection)")
+                                format!("{species} — Aquatic (auto dry-land protection)")
                             } else {
-                                format!("{species} · Play as {clean_dn}")
+                                format!("{species} — Play as {clean_dn}")
                             };
                             items.push(MenuItem::option(&row, Action::BecomeAnimalSkin(idx), &desc, true));
                         }
@@ -3394,11 +3394,11 @@ impl MenyooState {
                         let clean_name = crate::names::format_ped_display_name(&p.name, p.hash64, self.cfg.developer_mode);
                         let clean_dn = crate::names::format_ped_display_name(&p.display_name, p.hash64, self.cfg.developer_mode);
                         let desc = if self.cfg.developer_mode {
-                            format!("{clean_dn} · {role_lbl} (0x{:016X})", p.hash64)
+                            format!("{clean_dn} — {role_lbl} (0x{:016X})", p.hash64)
                         } else if p.model_name.is_empty() {
-                            format!("{} · {role_lbl}", p.category.label())
+                            format!("{} — {role_lbl}", p.category.label())
                         } else {
-                            format!("{} · {} · {role_lbl}", p.category.label(), p.model_name)
+                            format!("{} — {} — {role_lbl}", p.category.label(), p.model_name)
                         };
                         let row_label = truncate_menu_label(&clean_name, 36);
                         items.push(MenuItem::option(

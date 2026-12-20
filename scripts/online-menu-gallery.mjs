@@ -4,9 +4,9 @@ const path = name => new URL('../dist/'+name, import.meta.url);
 const labels = [
   'Играть', 'Сессии', 'Игроки', 'Режимы', 'Настройки сессии', 'Интерфейс и чат', 'Сеть',
   'Ввод кода', 'Пароль', 'Прокрутка списка', 'Подтверждение', 'Ультраширокий экран', 'Интерфейс в 4K',
-  'English · 32:9', '简体中文', 'Deutsch', 'Français', 'Português', 'Türkçe', 'Italiano', 'Español', '繁體中文',
+  'English — 32:9', '简体中文', 'Deutsch', 'Français', 'Português', 'Türkçe', 'Italiano', 'Español', '繁體中文',
   'Карточка игрока', 'Блокировка игрока', 'Xbox', 'PlayStation', 'Изменение значения', 'Наведение на вкладку',
-  'PlayStation · подтверждение', 'Xbox · ввод кода', 'Длинные имена'
+  'PlayStation — подтверждение', 'Xbox — ввод кода', 'Длинные имена'
 ];
 const frames = labels.map((label, i) => {
   const name = 'online-menu/' + String(i).padStart(2, '0') + '.png';
@@ -14,7 +14,7 @@ const frames = labels.map((label, i) => {
 });
 const html = `<!doctype html><html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spofy Online · Меню</title>
+<title>Spofy Online — Меню</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d0e10;color:white;font:16px 'Segoe UI',sans-serif}
 nav{display:flex;align-items:center;gap:12px;padding:12px 2vw;border-bottom:1px solid #303236;flex-wrap:wrap}

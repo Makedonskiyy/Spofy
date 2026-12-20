@@ -1,6 +1,6 @@
 [← Spofy Trainer + Online](../README.md)
 
-[English](INSTALL.md) · [Русский](INSTALL.ru.md) · [Français](INSTALL.fr.md) · [Español](INSTALL.es.md) · [Deutsch](INSTALL.de.md) · [Português](INSTALL.pt-BR.md) · [Italiano](INSTALL.it.md) · [Türkçe](INSTALL.tr.md) · **简体中文** · [繁體中文](INSTALL.zh-TW.md)
+[English](INSTALL.md) / [Русский](INSTALL.ru.md) / [Français](INSTALL.fr.md) / [Español](INSTALL.es.md) / [Deutsch](INSTALL.de.md) / [Português](INSTALL.pt-BR.md) / [Italiano](INSTALL.it.md) / [Türkçe](INSTALL.tr.md) / **简体中文** / [繁體中文](INSTALL.zh-TW.md)
 
 # 在 Windows 上安装 Spofy Trainer + Online
 
@@ -13,13 +13,13 @@
 https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
 ```
 
-[SKILL.md](../skills/install-spofy/SKILL.md) · [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
+[SKILL.md](../skills/install-spofy/SKILL.md) / [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
 
 ## 1. 准备环境
 
 关闭游戏和启动器。安装适用于 `x86_64-pc-windows-msvc` 的稳定版 Rust 1.88 或更高版本。通过“使用 C++ 的桌面开发”工作负载安装 MSVC x64 和 Windows SDK。将 ZIP 解压到游戏和启动器目录之外，或用 Git 克隆仓库。在 `Cargo.toml` 所在目录打开 Developer PowerShell for VS。
 
-[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) · [Rust](https://rustup.rs/) · [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
 ```powershell
 git clone https://github.com/Makedonskiyy/Spofy.git

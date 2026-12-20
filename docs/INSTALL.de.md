@@ -1,6 +1,6 @@
 [← Spofy Trainer + Online](../README.md)
 
-[English](INSTALL.md) · [Русский](INSTALL.ru.md) · [Français](INSTALL.fr.md) · [Español](INSTALL.es.md) · **Deutsch** · [Português](INSTALL.pt-BR.md) · [Italiano](INSTALL.it.md) · [Türkçe](INSTALL.tr.md) · [简体中文](INSTALL.zh-CN.md) · [繁體中文](INSTALL.zh-TW.md)
+[English](INSTALL.md) / [Русский](INSTALL.ru.md) / [Français](INSTALL.fr.md) / [Español](INSTALL.es.md) / **Deutsch** / [Português](INSTALL.pt-BR.md) / [Italiano](INSTALL.it.md) / [Türkçe](INSTALL.tr.md) / [简体中文](INSTALL.zh-CN.md) / [繁體中文](INSTALL.zh-TW.md)
 
 # Spofy Trainer + Online unter Windows installieren
 
@@ -13,13 +13,13 @@ Installiere Spofy nach dieser Anleitung. Frage nach Name und Version des Launche
 https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
 ```
 
-[SKILL.md](../skills/install-spofy/SKILL.md) · [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
+[SKILL.md](../skills/install-spofy/SKILL.md) / [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
 
 ## 1. PC vorbereiten
 
 Schließe Spiel und Launcher. Installiere Rust Stable ab 1.88 für `x86_64-pc-windows-msvc` sowie MSVC x64 und das Windows SDK über „Desktopentwicklung mit C++“. Entpacke die ZIP-Datei außerhalb beider Ordner oder klone das Repository mit Git. Öffne Developer PowerShell for VS im Ordner mit `Cargo.toml`.
 
-[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) · [Rust](https://rustup.rs/) · [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
 ```powershell
 git clone https://github.com/Makedonskiyy/Spofy.git

@@ -1472,9 +1472,6 @@ pub struct MenyooConfig {
     /// (`v4.2.0`, blank = default header; safe automatic fallback if missing/invalid).
     pub custom_header_path: String,
 
-    pub sound_enabled: bool,
-    pub classic_cues: bool,
-    pub sound_volume: u32,
 
     pub display_fps: bool,
     pub display_telemetry: bool,
@@ -1957,9 +1954,6 @@ impl Default for MenyooConfig {
             font_breaks: t.font_breaks,
             custom_font_path: String::new(),
             custom_header_path: String::new(),
-            sound_enabled: true,
-            classic_cues: false,
-            sound_volume: 75,
             display_fps: false,
             display_telemetry: false,
             display_clock: false,
@@ -2379,7 +2373,6 @@ impl MenyooConfig {
                 ("settings", "centre_title") | ("settings", "center_title") => cfg.centre_title = b(),
                 ("settings", "centre_options") | ("settings", "center_options") => cfg.centre_options = b(),
                 ("settings", "centre_breaks") | ("settings", "center_breaks") => cfg.centre_breaks = b(),
-                ("settings", "sounds") => cfg.sound_enabled = b(),
                 ("settings", "button_instructions") => cfg.show_instructional = b(),
                 ("settings", "rainbow_theme") => cfg.rainbow_mode = b(),
                 ("settings", "display_fps") => cfg.display_fps = b(),
@@ -2454,13 +2447,6 @@ impl MenyooConfig {
                 | ("settings", "custom_font_path")
                 | ("", "custom_font_path") => {
                     cfg.custom_font_path = sanitize_custom_font_path(v);
-                }
-                ("audio", "enabled") => cfg.sound_enabled = b(),
-                ("audio", "classic_cues") => cfg.classic_cues = b(),
-                ("audio", "volume") => {
-                    if let Ok(vol) = v.parse::<u32>() {
-                        cfg.sound_volume = vol.min(100);
-                    }
                 }
                 ("hud", "display_fps") => cfg.display_fps = b(),
                 ("hud", "display_telemetry") => cfg.display_telemetry = b(),
@@ -3564,10 +3550,6 @@ impl MenyooConfig {
              selection = {}\n\
              breaks = {}\n\
              custom_font_path = {}\n\n\
-             [audio]\n\
-             classic_cues = {}\n\
-             enabled = {}\n\
-             volume = {}\n\n\
              [hud]\n\
              display_fps = {}\n\
              display_telemetry = {}\n\
@@ -3878,9 +3860,6 @@ impl MenyooConfig {
             self.font_selection as u8,
             self.font_breaks as u8,
             sanitize_custom_font_path(&self.custom_font_path),
-            b(self.classic_cues),
-            b(self.sound_enabled),
-            self.sound_volume,
             b(self.display_fps),
             b(self.display_telemetry),
             b(self.display_clock),
@@ -4164,7 +4143,6 @@ impl MenyooConfig {
 
     pub fn save(&self, dir: &Path) -> std::io::Result<PathBuf> {
         std::fs::create_dir_all(dir)?;
-        let _ = std::fs::create_dir_all(dir.join("Sounds"));
         let path = dir.join("spofyConfig.ini");
         std::fs::write(&path, self.format_ini())?;
         Ok(path)
@@ -6010,7 +5988,6 @@ mod tests {
         let assert_cfg_sane = |c: &MenyooConfig, ctx: &str| {
             assert!(c.menu_pos_x.is_finite() && (-0.055..=0.72).contains(&c.menu_pos_x), "{ctx}: menu_pos_x={}", c.menu_pos_x);
             assert!(c.menu_pos_y.is_finite() && (-0.065..=0.55).contains(&c.menu_pos_y), "{ctx}: menu_pos_y={}", c.menu_pos_y);
-            assert!(c.sound_volume <= 100, "{ctx}: sound_volume={}", c.sound_volume);
             assert!(c.crosshair_style <= 3, "{ctx}: crosshair_style={}", c.crosshair_style);
             assert!(c.radar_zoom_scale.is_finite() && (0.25..=4.0).contains(&c.radar_zoom_scale), "{ctx}: radar_zoom_scale={}", c.radar_zoom_scale);
             assert!(c.ped_density.is_finite() && (0.0..=3.0).contains(&c.ped_density), "{ctx}: ped_density={}", c.ped_density);

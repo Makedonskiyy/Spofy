@@ -4258,7 +4258,7 @@ fn build_session_pill_line(
     if fair_play {
         parts.push("FAIR PLAY".to_owned());
     }
-    parts.join(" · ")
+    parts.join(" — ")
 }
 
 fn publish_hud_snapshot_locked(rt: &mut CoopRuntime, now_ms: u64) {
@@ -28770,7 +28770,7 @@ mod tests {
         let hud_host = hud_snapshot();
         assert_eq!(hud_host.lobby_name, "Vice Beach Cruise");
         assert!(
-            hud_host.session_pill_line.starts_with("HOST · Vice Beach Cruise · "),
+            hud_host.session_pill_line.starts_with("HOST — Vice Beach Cruise — "),
             "top status pill must include lobby name, got {:?}",
             hud_host.session_pill_line
         );
@@ -28778,7 +28778,7 @@ mod tests {
         set_lobby_name("Midnight Drift");
         let hud_renamed = hud_snapshot();
         assert!(
-            hud_renamed.session_pill_line.starts_with("HOST · Midnight Drift · "),
+            hud_renamed.session_pill_line.starts_with("HOST — Midnight Drift — "),
             "renamed lobby must appear in pill immediately, got {:?}",
             hud_renamed.session_pill_line
         );
@@ -29168,7 +29168,7 @@ mod tests {
         let hud_client = hud_snapshot();
         assert_eq!(hud_client.lobby_name, "Ocean Drive");
         assert!(
-            hud_client.session_pill_line.starts_with("ONLINE · Ocean Drive · "),
+            hud_client.session_pill_line.starts_with("ONLINE — Ocean Drive — "),
             "client top status pill must show host lobby name, got {:?}",
             hud_client.session_pill_line
         );

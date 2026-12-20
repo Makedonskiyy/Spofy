@@ -13,7 +13,7 @@ Everything below is written in plain English with simple **Step 1, Step 2, Step 
 1. [Quick Overview: What Can You Change?](#1-quick-overview-what-can-you-change)
 2. [One-Click Scripts in Notepad (No Coding!)](#2-one-click-scripts-in-notepad-no-coding)
 3. [Colors, Themes, Fonts, Speedometer & Hotkeys](#3-colors-themes-fonts-speedometer--hotkeys)
-4. [Change the Menu Sound Effects (`.wav` Files)](#4-change-the-menu-sound-effects-wav-files)
+4. [Menu shortcuts](#4-menu-shortcuts)
 5. [Translate Spofy Into Your Own Language](#5-translate-menyoo-into-your-own-language)
 6. [Share Outfits, Cars, Maps, Pictures & Item IDs](#6-share-outfits-cars-maps-pictures--item-ids)
 7. [Make Your Own Plugin Addon (Beginner Walkthrough)](#7-make-your-own-plugin-addon-beginner-walkthrough)
@@ -29,7 +29,6 @@ Everything Spofy uses lives inside the **`Spofy`** folder (right next to `dxgi.d
 | **Run a bunch of cheats in 1 click** | Super Easy (1 min) | Notepad | `Spofy\scripts\` |
 | **Bind Stream Deck, F13–F24 & macro-pad hotkeys** | Super Easy (1 min) | Notepad | `Spofy\keybinds.ini` |
 | **Change colors, speedometer & hotkeys** | Super Easy (1 min) | In-Game Menu or Notepad | `Spofy\spofyConfig.ini` |
-| **Swap menu click / beep sounds** | Super Easy (2 min) | Any `.wav` sound file | `Spofy\Sounds\` |
 | **Use your own custom font** | Super Easy (1 min) | Any `.ttf` or `.otf` font | `Spofy\Fonts\` |
 | **Use a custom menu header banner** | Super Easy (1 min) | Any `.png` or `.jpg` image | `Spofy\Headers\` |
 | **Translate the menu to your language** | Easy (10 min) | Notepad | `Spofy\languages\` |
@@ -187,26 +186,9 @@ Save the file and press **`Ctrl + F7`** in-game to load your changes!
 
 ---
 
-## 4. Change the Menu Sound Effects (`.wav` Files)
+## 4. Menu shortcuts
 
-Want retro clicks, sci-fi beeps, or your own favorite sound effects when scrolling the menu?
-
-1. Open **`Spofy\Sounds\`**.
-2. Drop in any short `.wav` sound files and rename them to match the sound you want to replace:
-
-| Exact File Name | When You Hear It |
-| :--- | :--- |
-| `focus_in.wav` | Opening Spofy |
-| `nav_up_down.wav` | Moving up and down the menu |
-| `nav_left_right.wav` | Changing a slider or option left/right |
-| `select.wav` | Clicking / toggling an option |
-| `back.wav` | Going back or closing the menu |
-| `text_arrive.wav` | When a notification pops up |
-| `error.wav` | When an action is locked or not available |
-
-3. Go back in-game and press **`Ctrl + F7`** (or open **`Settings -> Sound Settings -> Reload Custom WAVs`**). Click **`Test Frontend Cues`** to try them out right away!
-
-> **Sound Tip:** Standard `.wav` files work best when they are short (under half a second). You don't have to replace all 7 — any file you skip will just keep Spofy's default sound.
+Press **Ctrl + F** to search from any page. **Enter** confirms text and **Esc** cancels. Menu navigation and notifications are silent. Old WAV files and audio settings are ignored.
 
 ---
 

@@ -692,13 +692,13 @@ impl MenyooRenderer {
                     format!("{who} исключён из сессии")
                 }
                 CoopFeedKind::HostMigrated if ru && !who.is_empty() => {
-                    format!("Новый хост · {who}")
+                    format!("Новый хост — {who}")
                 }
                 _ if !e.message.is_empty() => e.message.trim().to_owned(),
                 CoopFeedKind::PeerJoined => format!("{who} joined"),
                 CoopFeedKind::PeerLeft => format!("{who} left"),
                 CoopFeedKind::PeerKicked => format!("{who} was kicked"),
-                CoopFeedKind::HostMigrated => format!("{} · {who}", words(cfg).host),
+                CoopFeedKind::HostMigrated => format!("{} — {who}", words(cfg).host),
                 _ if ru => format!("{who} погиб"),
                 _ => format!("{who} died"),
             };

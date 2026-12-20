@@ -1,6 +1,6 @@
 [← Spofy Trainer + Online](../README.md)
 
-[English](INSTALL.md) · **Русский** · [Français](INSTALL.fr.md) · [Español](INSTALL.es.md) · [Deutsch](INSTALL.de.md) · [Português](INSTALL.pt-BR.md) · [Italiano](INSTALL.it.md) · [Türkçe](INSTALL.tr.md) · [简体中文](INSTALL.zh-CN.md) · [繁體中文](INSTALL.zh-TW.md)
+[English](INSTALL.md) / **Русский** / [Français](INSTALL.fr.md) / [Español](INSTALL.es.md) / [Deutsch](INSTALL.de.md) / [Português](INSTALL.pt-BR.md) / [Italiano](INSTALL.it.md) / [Türkçe](INSTALL.tr.md) / [简体中文](INSTALL.zh-CN.md) / [繁體中文](INSTALL.zh-TW.md)
 
 # Установка Spofy Trainer + Online на Windows
 
@@ -13,13 +13,13 @@
 https://raw.githubusercontent.com/Makedonskiyy/Spofy/main/skills/install-spofy/SKILL.md
 ```
 
-[SKILL.md](../skills/install-spofy/SKILL.md) · [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
+[SKILL.md](../skills/install-spofy/SKILL.md) / [Install-Spofy.ps1](../skills/install-spofy/scripts/Install-Spofy.ps1)
 
 ## 1. Подготовьте компьютер
 
 Закройте игру и раннер. Нужны стабильный Rust 1.88+ для `x86_64-pc-windows-msvc`, MSVC x64 и Windows SDK из набора «Разработка классических приложений на C++». Распакуйте ZIP вне обеих папок или клонируйте проект через Git. Откройте Developer PowerShell for VS в папке с `Cargo.toml`.
 
-[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) · [Rust](https://rustup.rs/) · [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+[ZIP](https://github.com/Makedonskiyy/Spofy/archive/refs/heads/main.zip) / [Rust](https://rustup.rs/) / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
 ```powershell
 git clone https://github.com/Makedonskiyy/Spofy.git
@@ -71,7 +71,7 @@ Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorit
 
 [![Spofy Online](screenshots/spofy-play.png)](screenshots/spofy-play.png)
 
-[Ввод кода](screenshots/spofy-code.png) · [Карточка игрока](screenshots/spofy-player.png) · [Диагностика](diagnostics-ru.md)
+[Ввод кода](screenshots/spofy-code.png) / [Карточка игрока](screenshots/spofy-player.png) / [Диагностика](diagnostics-ru.md)
 
 **Переход с Menyoo.** Закройте игру и раннер. Перенесите старую DLL за пределы раннера. Сохраните папку `mods\menyooStuff`. Установщик скопирует из неё недостающие настройки, привязки клавиш, избранное, точки телепортации, комплекты одежды и стартовый профиль. Существующие файлы Spofy сохранятся. Превью и сохранённые машины можно перенести вручную. Новая конфигурация записывается в `mods\Spofy\spofyConfig.ini`.
 

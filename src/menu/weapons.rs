@@ -129,14 +129,14 @@ impl MenyooState {
                         let w_slug = weapon_category_slug(&w.category);
                         let desc = if self.cfg.developer_mode {
                             if w.model_name.is_empty() {
-                                format!("{} · 0x{:08X}", w.category, w.hash32)
+                                format!("{} — 0x{:08X}", w.category, w.hash32)
                             } else {
-                                format!("{} · {} (0x{:08X})", w.category, w.model_name, w.hash32)
+                                format!("{} — {} (0x{:08X})", w.category, w.model_name, w.hash32)
                             }
                         } else if w.model_name.is_empty() {
-                            format!("{} · Equip with full reserve ammo", w.category)
+                            format!("{} — Equip with full reserve ammo", w.category)
                         } else {
-                            format!("{} · {}", w.category, w.model_name)
+                            format!("{} — {}", w.category, w.model_name)
                         };
                         let row_label = truncate_menu_label(&w.name, 36);
                         items.push(MenuItem::option(
@@ -220,14 +220,14 @@ impl MenyooState {
                             let w_slug = weapon_category_slug(&w.category);
                             let desc = if self.cfg.developer_mode {
                                 if w.model_name.is_empty() {
-                                    format!("{} · 0x{:08X}", w.category, w.hash32)
+                                    format!("{} — 0x{:08X}", w.category, w.hash32)
                                 } else {
-                                    format!("{} · {} (0x{:08X})", w.category, w.model_name, w.hash32)
+                                    format!("{} — {} (0x{:08X})", w.category, w.model_name, w.hash32)
                                 }
                             } else if w.model_name.is_empty() {
-                                format!("{} · Equip with full reserve ammo", w.category)
+                                format!("{} — Equip with full reserve ammo", w.category)
                             } else {
-                                format!("{} · {}", w.category, w.model_name)
+                                format!("{} — {}", w.category, w.model_name)
                             };
                             let row_label = truncate_menu_label(&w.name, 36);
                             items.push(MenuItem::option(

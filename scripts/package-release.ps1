@@ -164,7 +164,7 @@ $stage   = Join-Path $OutDir $pkgName
 $zipPath = Join-Path $OutDir "$pkgName.zip"
 
 Remove-Item $stage, $zipPath -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Path "$stage\scripts", "$stage\config", "$stage\config\languages", "$stage\config\scripts", "$stage\Spofy\Previews", "$stage\Spofy\Headers", "$stage\Spofy\Outfits", "$stage\Spofy\Vehicles", "$stage\Spofy\Loadouts", "$stage\Spofy\Spooner", "$stage\Spofy\Maps", "$stage\Spofy\Sounds", "$stage\Spofy\Fonts", "$stage\Spofy\Screenshots", "$stage\Spofy\plugins", "$stage\Spofy\languages", "$stage\Spofy\scripts" -Force | Out-Null
+New-Item -ItemType Directory -Path "$stage\scripts", "$stage\config", "$stage\config\languages", "$stage\config\scripts", "$stage\Spofy\Previews", "$stage\Spofy\Headers", "$stage\Spofy\Outfits", "$stage\Spofy\Vehicles", "$stage\Spofy\Loadouts", "$stage\Spofy\Spooner", "$stage\Spofy\Maps", "$stage\Spofy\Fonts", "$stage\Spofy\Screenshots", "$stage\Spofy\plugins", "$stage\Spofy\languages", "$stage\Spofy\scripts" -Force | Out-Null
 
 @'
 SPOFY - Custom Menu Header Banners (Spofy\Headers\)
@@ -587,7 +587,6 @@ anytime in-game under: Settings -> Show Item Preview PNGs.
 Copy-Item -LiteralPath "$RepoRoot\LICENSE"             -Destination "$stage\LICENSE" -Force
 Copy-Item -LiteralPath "$RepoRoot\assets\fonts\Inter-OFL.txt" -Destination "$stage\Inter-OFL.txt" -Force
 Copy-Item -LiteralPath "$RepoRoot\README.md"           -Destination "$stage\README.md" -Force
-Copy-Item -LiteralPath "$RepoRoot\CHANGELOG.md"        -Destination "$stage\CHANGELOG.md" -Force
 
 @"
 SPOFY ($Version) - All-In-One Quick Start (No Rust Needed!)

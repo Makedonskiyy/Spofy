@@ -645,7 +645,7 @@ impl MenyooLauncherApp {
                         ACCENT,
                         &format!("Signed in as @{}", self.profile.display_name),
                     );
-                    ui.label(RichText::new("·").color(BORDER_STRONG));
+                    ui.label(RichText::new("—").color(BORDER_STRONG));
                     theme::status_dot_label(
                         ui,
                         if total_servers > 0 {
@@ -655,7 +655,7 @@ impl MenyooLauncherApp {
                         },
                         &format!("{total_servers} servers up"),
                     );
-                    ui.label(RichText::new("·").color(BORDER_STRONG));
+                    ui.label(RichText::new("—").color(BORDER_STRONG));
                     theme::status_dot_label(
                         ui,
                         ACCENT,
@@ -1135,7 +1135,7 @@ impl MenyooLauncherApp {
                             };
                             ui.label(
                                 RichText::new(format!(
-                                    "{} of {} playing  ·  {}  ·  {}",
+                                    "{} of {} playing  —  {}  —  {}",
                                     srv.players, srv.max_players, srv.version, tag_line
                                 ))
                                 .color(ACCENT)
@@ -1198,7 +1198,7 @@ impl MenyooLauncherApp {
                                         .ping_ms
                                         .map_or_else(|| "n/a".to_owned(), |ms| format!("{ms} ms"));
                                     ui.label(
-                                        RichText::new(format!("{}  ·  {}", srv.region, ping_txt))
+                                        RichText::new(format!("{}  —  {}", srv.region, ping_txt))
                                             .color(TEXT_PRIMARY)
                                             .size(12.5),
                                     );
@@ -2386,7 +2386,7 @@ impl MenyooLauncherApp {
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(format!(
-                        "Built-in relays: US-West ({OFFICIAL_US_WEST_RELAY}) · EU-Central ({OFFICIAL_EU_CENTRAL_RELAY}) · SA-East ({OFFICIAL_SA_EAST_RELAY})"
+                        "Built-in relays: US-West ({OFFICIAL_US_WEST_RELAY}) — EU-Central ({OFFICIAL_EU_CENTRAL_RELAY}) — SA-East ({OFFICIAL_SA_EAST_RELAY})"
                     ))
                     .monospace()
                     .color(TEXT_SECONDARY)

@@ -1,6 +1,6 @@
 <div align="center">
 
-[English](docs/INSTALL.md) · [Русский](docs/INSTALL.ru.md) · [Français](docs/INSTALL.fr.md) · [Español](docs/INSTALL.es.md) · [Deutsch](docs/INSTALL.de.md) · [Português](docs/INSTALL.pt-BR.md) · [Italiano](docs/INSTALL.it.md) · [Türkçe](docs/INSTALL.tr.md) · [简体中文](docs/INSTALL.zh-CN.md) · [繁體中文](docs/INSTALL.zh-TW.md)
+[English](docs/INSTALL.md) / [Русский](docs/INSTALL.ru.md) / [Français](docs/INSTALL.fr.md) / [Español](docs/INSTALL.es.md) / [Deutsch](docs/INSTALL.de.md) / [Português](docs/INSTALL.pt-BR.md) / [Italiano](docs/INSTALL.it.md) / [Türkçe](docs/INSTALL.tr.md) / [简体中文](docs/INSTALL.zh-CN.md) / [繁體中文](docs/INSTALL.zh-TW.md)
 
 <img src="docs/screenshots/spofy_trainer.png" width="100%" alt="Spofy">
 
@@ -14,7 +14,7 @@
 
 A Windows trainer and co-op menu for GTA VI. Host a private lobby, share a short code and explore together.
 
-**[Installation guide](docs/INSTALL.md)** &nbsp; · &nbsp; [First session](#first-session) &nbsp; · &nbsp; [Troubleshooting](#troubleshooting) &nbsp; · &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
+**[Installation guide](docs/INSTALL.md)** &nbsp; / &nbsp; [First session](#first-session) &nbsp; / &nbsp; [Troubleshooting](#troubleshooting) &nbsp; / &nbsp; [Issues](https://github.com/Makedonskiyy/Spofy/issues)
 
 </div>
 

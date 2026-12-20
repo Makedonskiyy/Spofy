@@ -3,7 +3,7 @@
     Universal Windows installer for Spofy (`dxgi.dll` drop-in proxy + standalone preview).
 .DESCRIPTION
     Builds `dxgi.dll` and `spofy-preview.exe`, stages `Spofy/` (config, 32 studio preview
-    PNGs, Fonts, Sounds, saves, and `rvas.example.json`), and installs drop-in `dxgi.dll` into
+    PNGs, Fonts, saves, and `rvas.example.json`), and installs drop-in `dxgi.dll` into
     any DirectX 12 game or runner folder -- or launches the standalone desktop preview window.
 .EXAMPLE
     .\scripts\install.ps1 -Interactive
@@ -1155,7 +1155,6 @@ function Stage-StuffDir([string]$TargetStuff, [string]$SourceRoot = "", [switch]
         "$TargetStuff\Loadouts",
         "$TargetStuff\Spooner",
         "$TargetStuff\Maps",
-        "$TargetStuff\Sounds",
         "$TargetStuff\Fonts",
         "$TargetStuff\Headers",
         "$TargetStuff\Previews",
@@ -4158,7 +4157,7 @@ function Test-ExtractedMenyooPackageIntegrity([string]$PkgRoot) {
 
 function Sync-ExtractedPackageIntoDir([string]$PkgRoot, [string]$DestRoot, [string]$ReleaseTag) {
     # Updates an extracted Release installer folder while preserving 100% of user data inside Spofy\.
-    foreach ($fName in @("dxgi.dll", "spofy-preview.exe", "Install-Spofy.cmd", "Uninstall-Spofy.cmd", "Update-Spofy.cmd", "README.md", "README.txt", "CHANGELOG.md", "LICENSE")) {
+    foreach ($fName in @("dxgi.dll", "spofy-preview.exe", "Install-Spofy.cmd", "Uninstall-Spofy.cmd", "Update-Spofy.cmd", "README.md", "README.txt", "LICENSE")) {
         $srcF = Join-Path $PkgRoot $fName
         if (Test-Path -LiteralPath $srcF -PathType Leaf) {
             $dstF = Join-Path $DestRoot $fName

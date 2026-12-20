@@ -139,7 +139,7 @@ impl MenyooRenderer {
     pub(super) fn draw_toasts(&mut self, state: &MenyooState, now: Instant) {
         let cw = self.canvas.logical_w() as i32;
         let mut right = cw - 32;
-        let mut width = 780;
+        let mut width = 650;
         if state.is_open {
             let m = menu_panel_metrics_for_width(&state.cfg, 0, false, cw as usize);
             if m.menu_x + m.menu_w > right - width {
@@ -162,9 +162,9 @@ impl MenyooRenderer {
     ) {
         let words = messages(&state.cfg.language);
         let (height, gap, pad, px, dot) = if compact {
-            (36, 6, 12, 16, 4)
+            (32, 6, 11, 15, 4)
         } else {
-            (46, 8, 16, 19, 5)
+            (38, 7, 13, 16, 4)
         };
         let mut visible = state.toasts.iter().take(VISIBLE_NOTICES).rev().peekable();
         // Slide the rail as one piece. Fixed pitch prevents overlapping pills

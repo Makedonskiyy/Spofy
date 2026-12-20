@@ -256,7 +256,7 @@ fn draw_case(r: &mut MenyooRenderer, cfg: &MenyooConfig, index: usize) {
             },
         ];
         r.draw_coop_live_chat_list(&chat, cfg, Some(top));
-        r.draw_coop_session_banner("Новый хост · Алиса", cfg);
+        r.draw_coop_session_banner("Новый хост — Алиса", cfg);
     }
     let mut bottom = 0;
     if index == 10 {

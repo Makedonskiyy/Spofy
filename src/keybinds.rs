@@ -406,13 +406,11 @@ pub fn execute_keybind_action(state: &mut MenyooState, action: &KeybindAction) {
     match action {
         KeybindAction::BuiltIn(builtin) => {
             state.execute(builtin.to_menu_action(), 0);
-            crate::sound::play(crate::sound::MenuSound::Select);
             state.dirty = true;
         }
         KeybindAction::MenuAction(action_name) => {
             if let Some(menu_act) = state.resolve_keybind_menu_action(action_name) {
                 state.execute(menu_act, 0);
-                crate::sound::play(crate::sound::MenuSound::Select);
                 state.dirty = true;
             } else {
                 state.push_toast(
@@ -422,14 +420,12 @@ pub fn execute_keybind_action(state: &mut MenyooState, action: &KeybindAction) {
                     Duration::from_secs(3),
                     false,
                 );
-                crate::sound::play(crate::sound::MenuSound::Error);
                 state.dirty = true;
             }
         }
         KeybindAction::MenuLabel(label) => {
             if let Some(menu_act) = state.resolve_keybind_menu_label(label) {
                 state.execute(menu_act, 0);
-                crate::sound::play(crate::sound::MenuSound::Select);
                 state.dirty = true;
             } else {
                 state.push_toast(
@@ -439,7 +435,6 @@ pub fn execute_keybind_action(state: &mut MenyooState, action: &KeybindAction) {
                     Duration::from_secs(3),
                     false,
                 );
-                crate::sound::play(crate::sound::MenuSound::Error);
                 state.dirty = true;
             }
         }
@@ -452,7 +447,6 @@ pub fn execute_keybind_action(state: &mut MenyooState, action: &KeybindAction) {
                     Duration::from_secs(3),
                     false,
                 );
-                crate::sound::play(crate::sound::MenuSound::Select);
                 state.dirty = true;
             }
             Err(err) => {
@@ -463,7 +457,6 @@ pub fn execute_keybind_action(state: &mut MenyooState, action: &KeybindAction) {
                     Duration::from_secs(3),
                     false,
                 );
-                crate::sound::play(crate::sound::MenuSound::Error);
                 state.dirty = true;
             }
         },

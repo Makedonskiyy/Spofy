@@ -1113,7 +1113,7 @@ fn evaluate_engine_candidate(
         })
         .unwrap_or_default();
     let label = if is_mods_coex {
-        format!("{exe_name} ({folder_hint} · mods\\ coexistence)")
+        format!("{exe_name} ({folder_hint} — mods\\ coexistence)")
     } else if !folder_hint.is_empty() {
         format!("{exe_name} ({folder_hint})")
     } else {

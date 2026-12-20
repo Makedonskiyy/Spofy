@@ -46,20 +46,20 @@ impl MenyooState {
         let is_partner = story
             && crate::coop::is_designated_story_partner(row.peer_id);
         let role_prefix = if row.is_host {
-            "HOST · "
+            "HOST — "
         } else if is_partner && row.is_local {
-            "YOU · PARTNER · "
+            "YOU — PARTNER — "
         } else if is_partner {
-            "PARTNER · "
+            "PARTNER — "
         } else if row.is_local {
-            "YOU · "
+            "YOU — "
         } else {
             ""
         };
         items.push(MenuItem::sep(&format!("---{short_name}---")));
         items.push(MenuItem::tag(
             "Player Status",
-            format!("{role_prefix}K:{} D:{} · {}ms", row.kills, row.deaths, row.rtt_ms),
+            format!("{role_prefix}K:{} D:{} — {}ms", row.kills, row.deaths, row.rtt_ms),
             "Live K/D score, ping & role for this connected player.",
             true,
         ));
@@ -159,21 +159,21 @@ impl MenyooState {
                     let max_players = usize::from(st.lobby_max_players.clamp(2, 64));
                     let story_prefix = if crate::coop::is_story_coop_mode() {
                         if crate::coop::story_coop_max_players() >= 4 {
-                            "STORY 4P · "
+                            "STORY 4P — "
                         } else {
-                            "STORY 2P · "
+                            "STORY 2P — "
                         }
                     } else {
                         ""
                     };
                     let status_val = match st.mode {
                         crate::coop::COOP_MODE_HOST => {
-                            format!("{story_prefix}HOST · {total_players}/{max_players} · {tier_badge}{net_suffix}")
+                            format!("{story_prefix}HOST — {total_players}/{max_players} — {tier_badge}{net_suffix}")
                         }
                         crate::coop::COOP_MODE_CLIENT
                             if st.peer_count == 0 && crate::coop::is_dedicated_server() =>
                         {
-                            format!("CONNECTED · {total_players}/{max_players} · {tier_badge}{net_suffix}")
+                            format!("CONNECTED — {total_players}/{max_players} — {tier_badge}{net_suffix}")
                         }
                         crate::coop::COOP_MODE_CLIENT if st.peer_count == 0 => {
                             if crate::i18n::active_language().starts_with("ru") {
@@ -183,7 +183,7 @@ impl MenyooState {
                             }
                         }
                         _ => {
-                            format!("{story_prefix}LIVE · {total_players}/{max_players} · {tier_badge}{net_suffix}")
+                            format!("{story_prefix}LIVE — {total_players}/{max_players} — {tier_badge}{net_suffix}")
                         }
                     };
                     items.push(MenuItem::tag(
@@ -263,9 +263,9 @@ impl MenyooState {
                     let story_p = if self.cfg.coop_story_party_size >= 4 { 4 } else { 2 };
                     let priv_lbl = if self.cfg.coop_lobby_public { "Public" } else { "Private" };
                     let story_tag = if crate::coop::room_password_is_set() {
-                        format!("{story_p}P · [PW]")
+                        format!("{story_p}P — [PW]")
                     } else {
-                        format!("{story_p}P · {priv_lbl}")
+                        format!("{story_p}P — {priv_lbl}")
                     };
                     items.push(
                         MenuItem::option(
@@ -290,9 +290,9 @@ impl MenyooState {
                     ));
                     let max_p = self.cfg.coop_lobby_max_players.clamp(2, 16);
                     let roam_tag = if crate::coop::room_password_is_set() {
-                        format!("{priv_lbl} · [PW]")
+                        format!("{priv_lbl} — [PW]")
                     } else {
-                        format!("{priv_lbl} · {max_p}P")
+                        format!("{priv_lbl} — {max_p}P")
                     };
                     items.push(
                         MenuItem::option(
@@ -507,12 +507,12 @@ impl MenyooState {
                         };
                         let right_val = if let Some(d_m) = dist_opt {
                             format!(
-                                "{}ms · {}",
+                                "{}ms — {}",
                                 row.rtt_ms,
                                 crate::coop::format_peer_distance(d_m)
                             )
                         } else {
-                            format!("{}ms · K:{} D:{}", row.rtt_ms, row.kills, row.deaths)
+                            format!("{}ms — K:{} D:{}", row.rtt_ms, row.kills, row.deaths)
                         };
                         let desc = if row.is_local {
                             "Open details for your live session stats and ping."
@@ -1015,7 +1015,7 @@ impl MenyooState {
                         );
                         items.push(
                             MenuItem::option(&label, Action::CoopJoinLanHost(idx), &desc, true)
-                                .with_tag("LAN · 1ms"),
+                                .with_tag("LAN — 1ms"),
                         );
                     }
                 }
@@ -1068,13 +1068,13 @@ impl MenyooState {
                             format!("{title} {badges}")
                         };
                         let right_tag = if ded && pw {
-                            format!("DEDICATED PW · {}/{}", r.player_count, r.max_players)
+                            format!("DEDICATED PW — {}/{}", r.player_count, r.max_players)
                         } else if ded {
-                            format!("DEDICATED · {}/{}", r.player_count, r.max_players)
+                            format!("DEDICATED — {}/{}", r.player_count, r.max_players)
                         } else if pw {
-                            format!("PASSWORD · {}/{}", r.player_count, r.max_players)
+                            format!("PASSWORD — {}/{}", r.player_count, r.max_players)
                         } else {
-                            format!("PUBLIC · {}/{}", r.player_count, r.max_players)
+                            format!("PUBLIC — {}/{}", r.player_count, r.max_players)
                         };
                         let host_short = truncate_menu_label(&r.host_name, 14);
                         let desc = if ded {
@@ -1086,8 +1086,8 @@ impl MenyooState {
                             format!(
                                 "Join dedicated server ({}{}{}).",
                                 truncate_menu_label(tag_part, 36),
-                                if lua && !r.tags.trim().is_empty() { " · Lua" } else { "" },
-                                if pw { " · Password" } else { "" },
+                                if lua && !r.tags.trim().is_empty() { " — Lua" } else { "" },
+                                if pw { " — Password" } else { "" },
                             )
                         } else {
                             format!(
@@ -1232,7 +1232,6 @@ impl MenyooState {
             TextPromptKind::CoopJoinAddr => {
                 let addr = val.trim();
                 if addr.is_empty() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Enter an Address",
@@ -1248,7 +1247,6 @@ impl MenyooState {
                     addr.to_owned(),
                     self.cfg.coop_player_name.clone(),
                 ) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Joining Session...",
@@ -1257,7 +1255,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Could Not Connect",
@@ -1270,7 +1267,6 @@ impl MenyooState {
             TextPromptKind::CoopQuickChat => {
                 let msg = val.trim();
                 if !msg.is_empty() && crate::coop::send_quick_chat(msg) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Quick Chat Sent",
@@ -1279,7 +1275,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -1292,7 +1287,6 @@ impl MenyooState {
             TextPromptKind::CoopRoomCode => {
                 let raw = val.trim();
                 if raw.is_empty() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Enter a Room Code (or press Ctrl+V)",
@@ -1312,7 +1306,6 @@ impl MenyooState {
                     eff_input,
                     self.cfg.coop_player_name.clone(),
                 ) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Joining Session...",
@@ -1324,7 +1317,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Invalid Invite",
@@ -1342,7 +1334,6 @@ impl MenyooState {
                     self.cfg.coop_recent_relays = crate::coop::recent_custom_relays();
                     let _ = self.cfg.save(&self.stuff_dir);
                     sync_coop_v340_config(&self.cfg);
-                    sound::play(MenuSound::Select);
                     if is_local_or_lan_relay_addr(raw) {
                         self.push_toast(
                             "Online Co-Op",
@@ -1362,8 +1353,6 @@ impl MenyooState {
                             true,
                         );
                     }
-                } else {
-                    sound::play(MenuSound::Error);
                 }
             }
             TextPromptKind::CoopLobbyName => {
@@ -1377,7 +1366,6 @@ impl MenyooState {
                     self.cfg.coop_lobby_name = clean.clone();
                     let _ = self.cfg.save(&self.stuff_dir);
                     crate::coop::set_lobby_name(&clean);
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Lobby Name Updated",
@@ -1385,8 +1373,6 @@ impl MenyooState {
                         Duration::from_secs(4),
                         true,
                     );
-                } else {
-                    sound::play(MenuSound::Error);
                 }
             }
             TextPromptKind::CoopRoomPassword => {
@@ -1394,7 +1380,6 @@ impl MenyooState {
                 self.cfg.coop_room_password = clean.clone();
                 let _ = self.cfg.save(&self.stuff_dir);
                 crate::coop::set_room_password(&clean);
-                sound::play(MenuSound::Select);
                 if clean.is_empty() {
                     self.push_toast(
                         "Online Co-Op",
@@ -1428,7 +1413,6 @@ impl MenyooState {
                     && pending_code.is_none()
                     && crate::coop::has_room_password();
                 if clean_pw.is_empty() && !use_saved {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Enter a Password",
@@ -1455,7 +1439,6 @@ impl MenyooState {
                     pending_code,
                     self.cfg.coop_player_name.clone(),
                 ) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Joining Password Lobby...",
@@ -1466,7 +1449,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Already Connecting",
@@ -1489,7 +1471,6 @@ impl MenyooState {
                 if !clean.is_empty() {
                     self.cfg.coop_player_name = clean.clone();
                     let _ = self.cfg.save(&self.stuff_dir);
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Display Name Updated",
@@ -1497,16 +1478,11 @@ impl MenyooState {
                         Duration::from_secs(4),
                         true,
                     );
-                } else {
-                    sound::play(MenuSound::Error);
                 }
             }
             TextPromptKind::CoopChat => {
                 let msg = val.trim();
-                if !msg.is_empty() && crate::coop::send_chat(msg) {
-                    sound::play(MenuSound::Select);
-                } else if !msg.is_empty() {
-                    sound::play(MenuSound::Error);
+                if !msg.is_empty() && !crate::coop::send_chat(msg) {
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -1541,7 +1517,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Story Mode Co-Op",
                         "Already Connecting",
@@ -1582,7 +1557,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Already Connecting",
@@ -1598,7 +1572,6 @@ impl MenyooState {
             }
             Action::CoopTeleportToHostOrObjective => {
                 if crate::coop::is_cutscene_paused() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Story Mode Co-Op",
                         "Cutscene Active",
@@ -1646,7 +1619,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Story Mode Co-Op",
                         "Host Position Unavailable",
@@ -1671,7 +1643,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Story Partner",
                         "Host Only",
@@ -1717,7 +1688,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Player Position Unavailable",
@@ -1754,7 +1724,6 @@ impl MenyooState {
                         );
                     }
                     Err(e) => {
-                        sound::play(MenuSound::Error);
                         self.push_toast("Online Co-Op", "Host Failed", &e, Duration::from_secs(5), false);
                     }
                 }
@@ -1823,7 +1792,6 @@ impl MenyooState {
                             true,
                         );
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Online Co-Op",
                             "LAN Join Failed",
@@ -1876,7 +1844,6 @@ impl MenyooState {
             Action::CoopToggleEmptyWorld => {
                 let (locked_by_host, _, _) = crate::coop::coop_world_policy_status();
                 if locked_by_host {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Controlled by Host",
@@ -1913,7 +1880,6 @@ impl MenyooState {
             Action::CoopToggleSyncWorld => {
                 let (locked_by_host, _, _) = crate::coop::coop_world_policy_status();
                 if locked_by_host {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Controlled by Host",
@@ -1945,7 +1911,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "No Connected Friends",
@@ -1957,7 +1922,6 @@ impl MenyooState {
             }
             Action::CoopTeleportToObjective => {
                 if crate::coop::is_cutscene_paused() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Cutscene Active",
@@ -1987,7 +1951,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "No Active Objective",
@@ -2028,7 +1991,6 @@ impl MenyooState {
             }
             Action::CoopRideWithFriend => {
                 if !crate::coop::is_active() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2060,7 +2022,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "No Friend Driving",
@@ -2081,7 +2042,6 @@ impl MenyooState {
                             true,
                         );
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Online Co-Op",
                             "Not Connected",
@@ -2094,7 +2054,6 @@ impl MenyooState {
             }
             Action::CoopSendTeleportInvite => {
                 if !crate::coop::is_active() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2123,7 +2082,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2166,14 +2124,12 @@ impl MenyooState {
                         );
                     }
                     Err(e) => {
-                        sound::play(MenuSound::Error);
                         self.push_toast("Online Co-Op", "Local Relay Failed", &e, Duration::from_secs(5), false);
                     }
                 }
             }
             Action::CoopToggleRevealUid => {
                 self.coop_uid_revealed = !self.coop_uid_revealed;
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Player UID",
                     if self.coop_uid_revealed { "Revealed" } else { "Hidden" },
@@ -2193,7 +2149,6 @@ impl MenyooState {
                     let _ = self.cfg.save(&self.stuff_dir);
                 }
                 let ok = crate::coop::copy_text_to_clipboard(&self.cfg.coop_player_uid);
-                sound::play(if ok { MenuSound::Select } else { MenuSound::Error });
                 self.push_toast(
                     "Player UID",
                     if ok { "Copied to Clipboard" } else { "Copy Failed" },
@@ -2244,7 +2199,6 @@ impl MenyooState {
             }
             Action::CoopSummonAllFriends => {
                 if !crate::coop::is_active() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2256,7 +2210,6 @@ impl MenyooState {
                 }
                 let st = crate::coop::status();
                 if st.mode != crate::coop::COOP_MODE_HOST && !crate::coop::is_dedicated_server() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Host Only",
@@ -2267,7 +2220,6 @@ impl MenyooState {
                     return;
                 }
                 if st.peer_count == 0 {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "No Other Players",
@@ -2289,7 +2241,6 @@ impl MenyooState {
                             true,
                         );
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Online Co-Op",
                             "Host Only",
@@ -2332,7 +2283,6 @@ impl MenyooState {
             }
             Action::CoopTogglePassiveMode => {
                 let on = crate::coop::toggle_passive_mode();
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Online Co-Op",
                     if on { "Passive Mode ON" } else { "Passive Mode OFF" },
@@ -2347,7 +2297,6 @@ impl MenyooState {
             }
             Action::CoopToggleSharedWanted => {
                 let on = crate::coop::toggle_shared_wanted();
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Online Co-Op",
                     if on { "Shared Wanted ON" } else { "Shared Wanted OFF" },
@@ -2365,10 +2314,8 @@ impl MenyooState {
                     if crate::show_coop_scoreboard_overlay() {
                         self.is_open = false;
                         BRIDGE.menu_open.store(false, Ordering::Release);
-                        sound::play(MenuSound::Select);
                     }
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not In A Session",
@@ -2414,7 +2361,6 @@ impl MenyooState {
                             );
                         }
                         Err(e) => {
-                            sound::play(MenuSound::Error);
                             self.push_toast("Online Co-Op", "Local Relay Failed", &e, Duration::from_secs(5), false);
                         }
                     }
@@ -2494,7 +2440,6 @@ impl MenyooState {
                             true,
                         );
                     } else {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Online Co-Op",
                             "Join Failed",
@@ -2515,8 +2460,6 @@ impl MenyooState {
                         Duration::from_secs(3),
                         true,
                     );
-                } else {
-                    sound::play(MenuSound::Error);
                 }
             }
             Action::CoopBanPeer(peer_id) => {
@@ -2529,8 +2472,6 @@ impl MenyooState {
                         Duration::from_secs(4),
                         true,
                     );
-                } else {
-                    sound::play(MenuSound::Error);
                 }
             }
             Action::CoopToggleSessionBar => {
@@ -2577,7 +2518,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2593,7 +2533,6 @@ impl MenyooState {
             }
             Action::CoopStartChaosTogether => {
                 if !crate::coop::is_active() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2664,7 +2603,6 @@ impl MenyooState {
                         true,
                     );
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2703,7 +2641,6 @@ impl MenyooState {
             }
             Action::CoopBoardFriendsCar(peer_id) => {
                 if !crate::coop::is_active() {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Not Connected",
@@ -2736,7 +2673,6 @@ impl MenyooState {
                 let st = crate::coop::status();
                 let next = !st.proximity_traffic_sync;
                 if next && locked_by_host && host_empty {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Controlled by Host",
@@ -2821,7 +2757,6 @@ impl MenyooState {
                         let _ = self.join_from_coop_clipboard_text(&raw);
                     }
                     None => {
-                        sound::play(MenuSound::Error);
                         self.push_toast(
                             "Online Co-Op",
                             "Clipboard Empty",
@@ -2837,7 +2772,6 @@ impl MenyooState {
                 self.cfg.coop_relay_region = next.slug().to_owned();
                 let _ = self.cfg.save(&self.stuff_dir);
                 let disp = crate::coop::relay_region_display();
-                sound::play(MenuSound::NavLeftRight);
                 self.push_toast(
                     "Online Co-Op",
                     &disp,
@@ -2848,7 +2782,6 @@ impl MenyooState {
             }
             Action::CoopProbeRegions => {
                 let started = crate::coop::probe_regions_async();
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Online Co-Op",
                     if started { "Testing Regions..." } else { "Regions Cached" },
@@ -2862,7 +2795,6 @@ impl MenyooState {
                 self.cfg.coop_story_sync_wanted = next;
                 crate::coop::set_story_wanted_sync(next);
                 let _ = self.cfg.save(&self.stuff_dir);
-                sound::play(MenuSound::Select);
                 self.push_toast(
                     "Online Co-Op",
                     if next { "Wanted Sync ON" } else { "Wanted Independent" },
@@ -2884,7 +2816,6 @@ impl MenyooState {
                         let _ = self.cfg.save(&self.stuff_dir);
                     }
                     let _ = crate::coop::request_public_rooms_async(None);
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Recent Relay Selected",
@@ -2892,8 +2823,6 @@ impl MenyooState {
                         Duration::from_secs(3),
                         true,
                     );
-                } else {
-                    sound::play(MenuSound::Error);
                 }
             }
             Action::CoopClearRecentRelays => {
@@ -2925,7 +2854,6 @@ impl MenyooState {
                 sync_coop_v340_config(&self.cfg);
                 let combined = format!("{relay} {code}");
                 if crate::coop::start_join_smart_async(combined, self.cfg.coop_player_name.clone()) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         &format!("Joining {code}..."),
@@ -2935,7 +2863,6 @@ impl MenyooState {
                     );
                     true
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Join Failed",
@@ -2951,7 +2878,6 @@ impl MenyooState {
                     code.clone(),
                     self.cfg.coop_player_name.clone(),
                 ) {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         &format!("Joining {code}..."),
@@ -2961,7 +2887,6 @@ impl MenyooState {
                     );
                     true
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Join Failed",
@@ -2977,7 +2902,6 @@ impl MenyooState {
                 let _ = self.cfg.save(&self.stuff_dir);
                 if crate::coop::start_join_smart_async(addr.clone(), self.cfg.coop_player_name.clone())
                 {
-                    sound::play(MenuSound::Select);
                     self.push_toast(
                         "Online Co-Op",
                         "Joining Session...",
@@ -2987,7 +2911,6 @@ impl MenyooState {
                     );
                     true
                 } else {
-                    sound::play(MenuSound::Error);
                     self.push_toast(
                         "Online Co-Op",
                         "Join Failed",
@@ -2999,7 +2922,6 @@ impl MenyooState {
                 }
             }
             (None, None) => {
-                sound::play(MenuSound::Error);
                 self.push_toast(
                     "Online Co-Op",
                     "Clipboard Empty",

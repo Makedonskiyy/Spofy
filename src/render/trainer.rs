@@ -80,7 +80,7 @@ impl MenyooRenderer {
             15.,
             0.,
             0.,
-            Rgba::new(4, 4, 6, 255),
+            Rgba::new(16, 17, 20, 255),
         );
         let (x, y, w, h) = self.canvas.scale_rect(x, y + top, w, h - top);
         if w <= 0 || h <= 0 || x < 0 || y < 0 {
@@ -99,7 +99,7 @@ impl MenyooRenderer {
             let colors = (0..height)
                 .map(|i| {
                     let p = (i + 1) as f32 / height as f32;
-                    let c = mix_rgba(Rgba::new(4, 4, 6, 255), accent, p * p, 255);
+                    let c = mix_rgba(Rgba::new(16, 17, 20, 255), accent, p * p, 255);
                     pack_premul(c.r, c.g, c.b, 255)
                 })
                 .collect();
@@ -117,13 +117,38 @@ impl MenyooRenderer {
         }
     }
 
-    pub(super) fn draw_menu_panel(
-        &mut self,
-        state: &MenyooState,
-        items: &[MenuItem],
-        _phase: f32,
-        now: Instant,
-    ) {
+    fn search_keys(&mut self, right: i32, cy: i32, row: i32, hover: f32) {
+        let h = (row * 55 / 100).clamp(18, 28);
+        let size = (h * 59 / 100).max(11);
+        let face = mix_rgba(
+            Rgba::new(48, 52, 60, 255),
+            Rgba::new(46, 111, 172, 255),
+            hover,
+            255,
+        );
+        let mut x = right;
+        for key in ["F", "Ctrl"] {
+            let w = (self.text.measure(key, BOLD, size, true).0 + h / 2).max(h);
+            x -= w;
+            self.canvas.fill_rounded_rect(x, cy - h / 2, w, h, 5., face);
+            self.canvas.stroke_rounded_rect(
+                x,
+                cy - h / 2,
+                w,
+                h,
+                5.,
+                5.,
+                5.,
+                5.,
+                1.,
+                Rgba::new(255, 255, 255, 34),
+            );
+            self.line_text(key, x, cy, w, size, BOLD, true, WHITE, true);
+            x -= 5;
+        }
+    }
+
+    pub(super) fn draw_menu_panel(&mut self, state: &MenyooState, items: &[MenuItem]) {
         let cfg = &state.cfg;
         let n = items.len();
         let visible = n.min(MENU_MAXOP);
@@ -132,9 +157,9 @@ impl MenyooRenderer {
         let accent = if cfg.rainbow_mode {
             cfg.titlebox
         } else if cfg.accent == crate::config::THEMES[0].accent {
-            Rgba::new(7, 74, 163, 255)
+            Rgba::new(18, 30, 46, 255)
         } else {
-            mix_rgba(BLACK, cfg.accent, 0.63, 255)
+            mix_rgba(BLACK, cfg.accent, 0.25, 255)
         };
         let custom = self
             .custom_header
@@ -154,27 +179,98 @@ impl MenyooRenderer {
             self.header_fill(&m, if cfg.gradients { accent } else { BLACK });
             let main = state.current_sub == SubmenuId::MainMenu;
             let name = if main {
-                "Spofy".to_owned()
+                Cow::Borrowed("Spofy")
             } else {
-                state.current_title()
+                Cow::Owned(state.current_title())
             };
             let name = tr(&name);
-            let inset = m.search_btn_right_inset + 10;
-            let size = if main { h * 39 / 100 } else { h * 26 / 100 };
-            let left = if cfg.centre_title { inset } else { 18 };
+            let cy = y + h / 2;
+            let inset = m.row_h / 2;
+            let size = if main { h * 44 / 100 } else { h * 32 / 100 };
+            let text_x = x + inset + h * 53 / 100;
+            let end = if main {
+                x + w - inset
+            } else {
+                x + w - m.search_btn_right_inset - 10
+            };
+            // Reuse the three strokes of the Online wordmark at the menu scale.
+            let mark = h as f32 * 0.32;
+            for k in 0..3 {
+                let xx = (x + inset + 2) as f32 + mark * k as f32 * 0.33;
+                self.canvas.draw_line(
+                    xx,
+                    cy as f32 + mark * 0.49,
+                    xx + mark * 0.32,
+                    cy as f32 - mark * 0.49,
+                    mark * 0.198,
+                    BLUE,
+                );
+            }
             self.line_text(
                 &name,
-                x + left,
-                y + h / 2,
-                w - left - inset,
+                text_x,
+                cy,
+                end - text_x,
                 size,
                 cfg.font_title,
                 true,
                 WHITE,
-                cfg.centre_title,
+                !main && cfg.centre_title,
             );
+            if main {
+                let bh = h * 30 / 100;
+                let bw = bh * 3 + bh / 2;
+                let bx = text_x + self.text.measure(&name, cfg.font_title, size, true).0 + 12;
+                if bx + bw <= end {
+                    self.canvas.fill_rounded_rect(
+                        bx,
+                        cy - bh / 2,
+                        bw,
+                        bh,
+                        5.,
+                        Rgba::new(36, 65, 91, 255),
+                    );
+                    self.line_text(
+                        "TRAINER",
+                        bx,
+                        cy,
+                        bw,
+                        bh * 55 / 100,
+                        BOLD,
+                        true,
+                        Rgba::new(124, 200, 255, 255),
+                        true,
+                    );
+                }
+            }
         }
-        self.draw_header_search_button(state, visible, x, w, y, h, BLUE, true, now);
+        if state.current_sub != SubmenuId::MainMenu {
+            let (bx, by, bw, bh) = m.search_button_rect();
+            let hover = state.search_btn_hover_t;
+            if state.using_controller {
+                self.canvas.fill_rounded_rect(
+                    bx,
+                    by,
+                    bw,
+                    bh,
+                    7.,
+                    mix_rgba(BLACK, BLUE, hover * 0.35, 230),
+                );
+                self.line_text(
+                    &tr("Search"),
+                    bx + 4,
+                    by + bh / 2,
+                    bw - 8,
+                    m.font_footer_px,
+                    BOLD,
+                    true,
+                    WHITE,
+                    true,
+                );
+            } else {
+                self.search_keys(bx + bw, by + bh / 2, m.row_h, hover);
+            }
+        }
 
         let sel = resolve_effective_op(items, state.current_op);
         let (start, end) = compute_scroll_window(n, sel);
@@ -188,7 +284,7 @@ impl MenyooRenderer {
             0.,
             15.,
             15.,
-            Rgba::new(4, 4, 5, 182),
+            Rgba::new(15, 16, 19, 244),
         );
         for (offset, item) in items[start..end].iter().enumerate() {
             self.trainer_row(
@@ -264,7 +360,14 @@ impl MenyooRenderer {
                 .preview_spec
                 .as_ref()
                 .is_some_and(|p| p.subtitle == it.description || p.title == it.description);
-        if cfg.show_description_bar && !repeats_caption && !it.description.is_empty() {
+        if cfg.show_description_bar
+            && !repeats_caption
+            && !it.description.is_empty()
+            && !matches!(
+                it.action,
+                Action::OpenTextPrompt(TextPromptKind::GlobalMenuSearch)
+            )
+        {
             let size = m.font_val_px;
             let desc = tr(&it.description);
             let lines = wrap_text_max_lines(&mut self.text, &desc, REG, size, w - 32, 2);
@@ -322,57 +425,53 @@ impl MenyooRenderer {
         }
         let armed = selected && state.pending_confirm.is_some_and(|(a, _)| item.action == a);
         let tint = if armed { RED } else { BLUE };
-        let bg = if armed {
-            Rgba::new(69, 23, 26, 238)
-        } else if selected {
-            Rgba::new(24, 44, 68, 242)
-        } else {
-            Rgba::new(22, 22, 24, 179)
-        };
-        self.canvas.fill_rounded_rect(x, y + 2, w, h - 4, 9., bg);
-        self.canvas.stroke_rounded_rect(
-            x,
-            y + 2,
-            w,
-            h - 4,
-            9.,
-            9.,
-            9.,
-            9.,
-            1.,
-            if selected {
-                Rgba::new(tint.r, tint.g, tint.b, 96)
-            } else {
-                LINE
-            },
+        let search = matches!(
+            item.action,
+            Action::OpenTextPrompt(TextPromptKind::GlobalMenuSearch)
         );
-        if selected {
-            self.canvas.fill_rounded_rect(x, y + 6, 4, h - 12, 2., tint);
-        }
-        let icon_x = x + h / 2 + 4;
-        let mut left = x + h;
-        if let Some(icon) = detect_menu_icon(item, state.current_sub) {
-            let sz = (self.canvas.sf(h as f32 * 0.49).round() as usize).max(ICON_SZ);
-            let mask = self.icons.resolve(&state.stuff_dir, icon, sz);
-            self.canvas.blit_alpha_mask(
-                icon_x,
-                cy,
-                sz,
-                mask,
+        let pad = (h * 28 / 100).max(9);
+        let inner = x + pad;
+        let width = w - 2 * pad;
+        let base = if armed {
+            Rgba::new(68, 27, 34, 255)
+        } else if selected {
+            Rgba::new(26, 45, 68, 255)
+        } else if search {
+            Rgba::new(10, 11, 14, 230)
+        } else {
+            Rgba::new(255, 255, 255, 9)
+        };
+        self.canvas
+            .fill_rounded_rect(inner, y + 2, width, h - 4, 8., base);
+        if search {
+            self.canvas.stroke_rounded_rect(
+                inner,
+                y + 2,
+                width,
+                h - 4,
+                8.,
+                8.,
+                8.,
+                8.,
+                1.,
                 if selected {
-                    tint
+                    Rgba::new(87, 173, 255, 150)
                 } else {
-                    Rgba::new(208, 211, 219, 255)
+                    LINE
                 },
             );
-        } else {
-            self.canvas.fill_circle(
-                icon_x as f32,
-                cy as f32,
-                h as f32 * 0.093,
-                if selected { tint } else { SOFT },
-            );
-            left -= 4;
+        } else if selected {
+            self.canvas
+                .fill_rounded_rect(inner, y + 5, 3, h - 10, 1.5, tint);
+        }
+        let icon_x = inner + h / 2 + 2;
+        let mut left = inner + pad;
+        if let Some(icon) = detect_menu_icon(item, state.current_sub) {
+            let sz = (self.canvas.sf(h as f32 * 0.60).round() as usize).max(ICON_SZ);
+            let mask = self.icons.resolve(&state.stuff_dir, icon, sz);
+            self.canvas
+                .blit_alpha_mask(icon_x, cy, sz, mask, if selected { tint } else { SOFT });
+            left = icon_x + h / 2;
         }
         let label_size = m.font_opt_arial_px;
         let font = if selected {
@@ -381,44 +480,83 @@ impl MenyooRenderer {
             state.cfg.font_options
         };
         let raw_w = self.text.measure(&translate, font, label_size, true).0;
-        let right = x + w - 14;
+        let right = m.control_right();
+        if search {
+            if state.using_controller {
+                if state_use_playstation_glyphs(state) {
+                    self.canvas
+                        .draw_ps_button((right - 12) as f32, cy as f32, PsGlyph::Cross);
+                } else {
+                    self.canvas
+                        .fill_circle((right - 12) as f32, cy as f32, 11., GREEN);
+                    self.line_text("A", right - 23, cy, 22, 14, BOLD, true, BLACK, true);
+                }
+            } else {
+                self.search_keys(right, cy, h, if selected { 0.32 } else { 0. });
+            }
+            self.line_text(
+                &translate,
+                left,
+                cy,
+                right - left - m.search_btn_right_inset,
+                label_size,
+                font,
+                true,
+                if selected { WHITE } else { SOFT },
+                false,
+            );
+            return;
+        }
         let value_w = compute_right_control_max_w(w, left, right, raw_w, 10);
         let size = m.font_val_px;
         let vh = (h - 14).clamp(20, 36);
         let reserved = match &item.right {
             ItemRight::SubmenuArrow => {
+                let ink = if selected {
+                    tint
+                } else {
+                    Rgba::new(158, 167, 181, 218)
+                };
+                let d = h as f32 * 0.105;
                 for sign in [-1., 1.] {
                     self.canvas.draw_line(
-                        (right - 10) as f32,
-                        cy as f32 + sign * 5.,
-                        (right - 5) as f32,
+                        (right - 8) as f32,
+                        cy as f32 + sign * d,
+                        (right - 8) as f32 + d,
                         cy as f32,
-                        2.,
-                        if selected { tint } else { SOFT },
+                        (d * 0.4).max(1.45),
+                        ink,
                     );
                 }
-                18
+                16
             }
             ItemRight::ToggleGlobe(on) | ItemRight::Tick(on) => {
-                let r = (h as f32 * 0.226).round();
-                let cx = right as f32 - r;
-                self.canvas.fill_circle(
-                    cx,
-                    cy as f32,
-                    r,
+                let th = (h / 2).clamp(16, 24);
+                let tw = th * 19 / 10;
+                let cx = if *on {
+                    right - th / 2
+                } else {
+                    right - tw + th / 2
+                };
+                self.canvas.fill_rounded_rect(
+                    right - tw,
+                    cy - th / 2,
+                    tw,
+                    th,
+                    th as f32 / 2.,
                     if *on {
-                        GREEN
+                        Rgba::new(26, 134, 233, 255)
                     } else {
-                        Rgba::new(46, 47, 51, 255)
+                        Rgba::new(58, 62, 70, 255)
                     },
                 );
-                if *on {
-                    self.canvas.draw_tick(cx, cy as f32, r * 0.84, WHITE);
-                } else {
-                    self.canvas
-                        .stroke_circle(cx, cy as f32, r, 1., Rgba::new(255, 255, 255, 86));
-                }
-                2 * r as i32 + 2
+                self.canvas.fill_circle(
+                    cx as f32,
+                    cy as f32,
+                    (th as f32 / 2. - 3.).max(5.),
+                    if *on { WHITE } else { SOFT },
+                );
+                tw
             }
             ItemRight::None if !matches!(item.action, Action::OpenTextPrompt(_)) => 0,
             _ => {
@@ -441,7 +579,7 @@ impl MenyooRenderer {
                     _ => (BLACK, if selected { BLUE } else { SOFT }),
                 };
                 self.canvas
-                    .fill_rounded_rect(vx, cy - vh / 2, vw, vh, vh as f32 / 2., fill);
+                    .fill_rounded_rect(vx, cy - vh / 2, vw, vh, 6., fill);
                 if adjustable {
                     self.canvas
                         .draw_chevron((vx + 11) as f32, cy as f32, 5., 2, ink);
@@ -473,7 +611,11 @@ impl MenyooRenderer {
             label_size,
             font,
             true,
-            WHITE,
+            if selected {
+                WHITE
+            } else {
+                Rgba::new(220, 223, 230, 255)
+            },
             false,
         );
     }

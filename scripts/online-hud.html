@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Spofy Online · Галерея HUD</title>
+<title>Spofy Online — Галерея HUD</title>
 <style>
 @font-face{font-family:Inter;src:url(data:font/otf;base64,__FONT__)}
 *{box-sizing:border-box}
@@ -30,7 +30,7 @@ h2{font-size:18px;font-weight:500;margin:0}footer{border-top:1px solid var(--lin
 .badges{display:flex;gap:16px;flex-wrap:wrap}.badges span:before{content:'';display:inline-block;width:8px;height:8px;margin-right:6px;background:var(--dot);border-radius:2px}
 @media(max-width:720px){header{height:56px}header small{display:none}.title{margin:16px 0}.title>div:first-child{width:100%}main,header{width:94%}#frame{border-radius:12px}.tools .right{margin-left:0}button,select,.upload{padding:9px 10px}.tools{font-size:12px}.badges{gap:10px}.nav{gap:4px}#list{grid-template-columns:repeat(2,minmax(0,1fr))}#list button{gap:8px;padding:10px;font-size:12px}#list small{font-size:10px}.nav button{height:34px;width:34px}.switch button{padding:9px}}
 </style>
-<header><div class="brand"><span class="mark"><i></i><i></i><i></i></span>Spofy <b>ONLINE</b></div><small>Нативный рендер HUD &nbsp; / &nbsp; Inter · Regular, Medium, SemiBold</small></header>
+<header><div class="brand"><span class="mark"><i></i><i></i><i></i></span>Spofy <b>ONLINE</b></div><small>Нативный рендер HUD &nbsp; / &nbsp; Inter — Regular, Medium, SemiBold</small></header>
 <main>
 <div class="row title"><div aria-live="polite"><h1 id="title"></h1><div id="desc" class="dim"></div></div>
 <div class="nav"><button id="prev" aria-label="Предыдущий кадр">‹</button><span id="counter"></span><button id="next" aria-label="Следующий кадр">›</button></div></div>
@@ -47,26 +47,26 @@ h2{font-size:18px;font-weight:500;margin:0}footer{border-top:1px solid var(--lin
 <script>
 const frames=__FRAMES__;
 const cases=[
-['Как на макете','EN','120 мс',1,'Хост · Приватная сессия · Стрелки с двух сторон'],
-['Быстрое соединение','RU','38 мс',0,'Гость · Открытая сессия · Здоровье 63% и две звезды'],
-['Высокий пинг','RU','198 мс',2,'Хост · Здоровье 19% и пять звёзд'],
-['Ожидание игроков','EN','—',3,'Хост · Пинг ещё не измерен'],
-['Длинные названия','RU','9999+ мс',2,'64 игрока · Большая дистанция · Шесть звёзд'],
-['Пассажиры','EN','74 мс',0,'Ультраширокий экран · Три игрока в одной машине'],
-['Немецкий','DE','75 мс',1,'Гость · Открытая сессия · Нижняя граница жёлтой зоны'],
-['Упрощённый китайский','ZH-CN','149 мс',1,'Хост · Открытая сессия · Верхняя граница жёлтой зоны'],
-['Турецкий','TR','150 мс',2,'Хост · Приватная сессия · Начало красной зоны'],
-['Список игроков и чат','RU','46 мс',0,'Четыре игрока · События сессии · Поле ввода'],
-['Гонка','EN','55 мс',0,'Стартовый отсчёт · Позиции в гонке · Указатель финиша'],
+['Как на макете','EN','120 мс',1,'Хост — Приватная сессия — Стрелки с двух сторон'],
+['Быстрое соединение','RU','38 мс',0,'Гость — Открытая сессия — Здоровье 63% и две звезды'],
+['Высокий пинг','RU','198 мс',2,'Хост — Здоровье 19% и пять звёзд'],
+['Ожидание игроков','EN','—',3,'Хост — Пинг ещё не измерен'],
+['Длинные названия','RU','9999+ мс',2,'64 игрока — Большая дистанция — Шесть звёзд'],
+['Пассажиры','EN','74 мс',0,'Ультраширокий экран — Три игрока в одной машине'],
+['Немецкий','DE','75 мс',1,'Гость — Открытая сессия — Нижняя граница жёлтой зоны'],
+['Упрощённый китайский','ZH-CN','149 мс',1,'Хост — Открытая сессия — Верхняя граница жёлтой зоны'],
+['Турецкий','TR','150 мс',2,'Хост — Приватная сессия — Начало красной зоны'],
+['Список игроков и чат','RU','46 мс',0,'Четыре игрока — События сессии — Поле ввода'],
+['Гонка','EN','55 мс',0,'Стартовый отсчёт — Позиции в гонке — Указатель финиша'],
 ['Состояния игрока','RU','120 мс',1,'Здоровье, розыск, пассивный режим и гибель'],
-['Полное лобби','RU','92 мс',1,'64 из 64 · Четыре колонки · Длинные имена'],
-['Погоня','RU','61 мс',0,'Гость · Открытая сессия · Четыре звезды'],
-['Сюжетное задание','RU','53 мс',0,'Цель справа · Субтитры и подсказка задания'],
-['Игрок слева','FR','47 мс',0,'Французский · Приватная сессия · Указатель слева'],
-['Игрок справа','ES','86 мс',1,'Испанский · Открытая сессия · Указатель справа'],
-['Рядом с игроком','IT','28 мс',0,'Итальянский · Дистанция 2 м · Полное здоровье'],
-['Салки','PT-BR','106 мс',1,'Португальский · Водящий и время до конца раунда'],
-['Традиционный китайский','ZH-TW','68 мс',0,'Гость · Открытая сессия · Одна звезда']
+['Полное лобби','RU','92 мс',1,'64 из 64 — Четыре колонки — Длинные имена'],
+['Погоня','RU','61 мс',0,'Гость — Открытая сессия — Четыре звезды'],
+['Сюжетное задание','RU','53 мс',0,'Цель справа — Субтитры и подсказка задания'],
+['Игрок слева','FR','47 мс',0,'Французский — Приватная сессия — Указатель слева'],
+['Игрок справа','ES','86 мс',1,'Испанский — Открытая сессия — Указатель справа'],
+['Рядом с игроком','IT','28 мс',0,'Итальянский — Дистанция 2 м — Полное здоровье'],
+['Салки','PT-BR','106 мс',1,'Португальский — Водящий и время до конца раунда'],
+['Традиционный китайский','ZH-TW','68 мс',0,'Гость — Открытая сессия — Одна звезда']
 ];
 const $=id=>document.getElementById(id);
 const canvas=$('view'), ctx=canvas.getContext('2d');
@@ -188,7 +188,7 @@ function show(n){
  img.onload=()=>{
    if(i!==index)return;
    layer=img;
-   $('desc').textContent=description+' · '+img.width+' × '+img.height;
+   $('desc').textContent=description+' — '+img.width+' × '+img.height;
    draw();
    document.documentElement.dataset.frame=number(i);
  };
@@ -197,7 +197,7 @@ function show(n){
 cases.forEach(([title,lang,ping,color],i)=>{
  const btn=document.createElement('button'),label=document.createElement('span'),sub=document.createElement('small');
  btn.style.setProperty('--dot',dots[color]);label.textContent=title;
- sub.textContent=lang+' · '+ping;
+ sub.textContent=lang+' — '+ping;
  label.append(sub);btn.append(label);btn.onclick=()=>{show(i);if(canvas.getBoundingClientRect().top<0)document.querySelector('.title').scrollIntoView()};
  $('list').append(btn);
 });

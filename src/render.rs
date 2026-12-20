@@ -3871,11 +3871,19 @@ enum MenuIcon {
     Cinema,
     Bookmark,
     Misc,
+    Swatches,
+    Type,
+    Position,
+    Screen,
+    Info,
+    Wheel,
+    Road,
+    Key,
 }
 
 impl MenuIcon {
     #[cfg(test)]
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 31] = [
         Self::Player,
         Self::Players,
         Self::Vehicle,
@@ -3899,6 +3907,14 @@ impl MenuIcon {
         Self::Cinema,
         Self::Bookmark,
         Self::Misc,
+        Self::Swatches,
+        Self::Type,
+        Self::Position,
+        Self::Screen,
+        Self::Info,
+        Self::Wheel,
+        Self::Road,
+        Self::Key,
     ];
 
     const fn slot_name(self) -> &'static str {
@@ -3926,11 +3942,19 @@ impl MenuIcon {
             Self::Cinema => "cinema",
             Self::Bookmark => "bookmark",
             Self::Misc => "misc",
+            Self::Swatches => "swatches",
+            Self::Type => "type",
+            Self::Position => "position",
+            Self::Screen => "screen",
+            Self::Info => "info",
+            Self::Wheel => "wheel",
+            Self::Road => "road",
+            Self::Key => "key",
         }
     }
 }
 
-/// Maps a Modern Revamp menu row to its geometric icon (main menu categories,
+/// Maps a trainer menu row to its geometric icon (main menu categories,
 /// submenu category links, and search prompts).
 fn detect_menu_icon(item: &MenuItem, current_sub: SubmenuId) -> Option<MenuIcon> {
     if item.is_break {
@@ -3983,14 +4007,14 @@ fn detect_menu_icon(item: &MenuItem, current_sub: SubmenuId) -> Option<MenuIcon>
             SubmenuId::VehicleOptions
             | SubmenuId::VehicleTechSystems
             | SubmenuId::VehicleSpawner
-            | SubmenuId::VehicleCustoms
-            | SubmenuId::VehicleTuningIds
             | SubmenuId::VehicleExtras
-            | SubmenuId::VehicleDoors
-            | SubmenuId::VehiclePhysics
-            | SubmenuId::VehicleDrivingAi
-            | SubmenuId::VehicleOwnership => MenuIcon::Vehicle,
-            SubmenuId::SavedVehicles | SubmenuId::VehicleLscMods => MenuIcon::Garage,
+            | SubmenuId::VehicleDoors => MenuIcon::Vehicle,
+            SubmenuId::VehicleCustoms => MenuIcon::Swatches,
+            SubmenuId::VehicleTuningIds | SubmenuId::VehicleLscMods => MenuIcon::Settings,
+            SubmenuId::VehiclePhysics => MenuIcon::Wheel,
+            SubmenuId::VehicleDrivingAi => MenuIcon::Road,
+            SubmenuId::VehicleOwnership => MenuIcon::Key,
+            SubmenuId::SavedVehicles => MenuIcon::Garage,
             SubmenuId::TeleportOptions
             | SubmenuId::WaypointManager
             | SubmenuId::WaypointLandmarks
@@ -4039,22 +4063,16 @@ fn detect_menu_icon(item: &MenuItem, current_sub: SubmenuId) -> Option<MenuIcon>
             | SubmenuId::WorldPopulation
             | SubmenuId::WorldChaos
             | SubmenuId::WorldCleanup => MenuIcon::Misc,
-            SubmenuId::Settings
-            | SubmenuId::SettingsThemes
-            | SubmenuId::SettingsColours
-            | SubmenuId::SettingsColourEdit(_)
-            | SubmenuId::SettingsFonts
-            | SubmenuId::SettingsFontEdit(_)
-            | SubmenuId::SettingsHeaderBanner
-            | SubmenuId::SettingsMenuPos
-            | SubmenuId::SettingsSound
-            | SubmenuId::SettingsFreeCamBinds
-            | SubmenuId::SettingsCustomBinds
-            | SubmenuId::SettingsDisplay4K
-            | SubmenuId::SettingsInput
-            | SubmenuId::SettingsAppearance
-            | SubmenuId::SettingsStartupPreset
-            | SubmenuId::SettingsAbout => MenuIcon::Settings,
+            SubmenuId::Settings | SubmenuId::SettingsInput => MenuIcon::Settings,
+            SubmenuId::SettingsThemes => MenuIcon::Plugins,
+            SubmenuId::SettingsColours | SubmenuId::SettingsColourEdit(_) => MenuIcon::Swatches,
+            SubmenuId::SettingsFonts | SubmenuId::SettingsFontEdit(_) => MenuIcon::Type,
+            SubmenuId::SettingsHeaderBanner | SubmenuId::SettingsDisplay4K => MenuIcon::Screen,
+            SubmenuId::SettingsMenuPos => MenuIcon::Position,
+            SubmenuId::SettingsFreeCamBinds | SubmenuId::SettingsCustomBinds => MenuIcon::Key,
+            SubmenuId::SettingsAppearance => MenuIcon::Vision,
+            SubmenuId::SettingsStartupPreset => MenuIcon::Bookmark,
+            SubmenuId::SettingsAbout => MenuIcon::Info,
             SubmenuId::MainMenu => MenuIcon::Misc,
         }),
         Action::OpenTextPrompt(
@@ -4122,11 +4140,6 @@ fn sd_round_box(x: f32, y: f32, cx: f32, cy: f32, hx: f32, hy: f32, r: f32) -> f
 }
 
 #[inline(always)]
-fn sd_ellipse(x: f32, y: f32, cx: f32, cy: f32, rx: f32, ry: f32) -> f32 {
-    (((x - cx) / rx).hypot((y - cy) / ry) - 1.0) * rx.min(ry)
-}
-
-#[inline(always)]
 fn sd_tri(x: f32, y: f32, a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> f32 {
     let e0 = (b.0 - a.0, b.1 - a.1);
     let e1 = (c.0 - b.0, c.1 - b.1);
@@ -4159,29 +4172,24 @@ fn sd_tri(x: f32, y: f32, a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> f32 {
 fn eval_icon_sdf(icon: MenuIcon, x: f32, y: f32) -> f32 {
     match icon {
         MenuIcon::Player => {
-            let head = sd_circle(x, y, 0.0, -3.5, 2.45);
-            let body = sd_ellipse(x, y, 0.0, 4.9, 5.2, 4.4).max(y - 5.9);
-            head.min(body)
+            let head = sd_ring(x, y, 0., -3.2, 2.85, 0.72);
+            let shoulders = sd_round_box(x, y, 0., 5.9, 5.45, 4.4, 3.9).abs() - 0.72;
+            head.min(shoulders.max(y - 6.35))
         }
         MenuIcon::Players => {
-            let h1 = sd_circle(x, y, -1.5, -3.1, 2.05);
-            let b1 = sd_ellipse(x, y, -1.5, 4.8, 4.1, 3.7).max(y - 5.9);
-            let front = h1.min(b1);
-            let h2 = sd_circle(x, y, 3.2, -2.3, 1.65);
-            let b2 = sd_ellipse(x, y, 3.3, 4.7, 3.1, 3.0).max(y - 5.6);
-            let back = h2.min(b2).max(-(front - 0.85));
-            front.min(back)
+            let front = eval_icon_sdf(MenuIcon::Player, (x + 1.65) * 1.13, y * 1.13) / 1.13;
+            let head = sd_ring(x, y, 2.7, -2.95, 2.65, 0.7).max(3.2 - x);
+            let back = sd_ring(x, y, 3.1, 5.45, 3.55, 0.7).max(4.3 - x).max(y - 5.55);
+            front.min(head).min(back)
         }
         MenuIcon::Vehicle => {
-            let lower = sd_round_box(x, y, 0.0, 1.25, 6.2, 1.65, 1.0);
-            let cabin = sd_round_box(x, y, -0.35, -1.3, 3.55, 1.65, 1.35);
-            let win = sd_round_box(x, y, -0.35, -1.1, 2.25, 0.85, 0.55);
-            let arch_l = sd_circle(x, y, -3.5, 3.15, 2.15);
-            let arch_r = sd_circle(x, y, 3.5, 3.15, 2.15);
-            let shell = lower.min(cabin).max(-win).max(-arch_l).max(-arch_r);
-            let wl = sd_ring(x, y, -3.5, 3.15, 1.25, 0.65);
-            let wr = sd_ring(x, y, 3.5, 3.15, 1.25, 0.65);
-            shell.min(wl).min(wr)
+            let u = x.abs();
+            let body = sd_round_box(x, y, 0., 1.35, 6.3, 2.65, 1.65).abs() - 0.68;
+            let roof = sd_seg(u, y, 3.85, -5.15, 5.4, -1.15, 0.72)
+                .min(sd_seg(x, y, -3.85, -5.15, 3.85, -5.15, 0.72));
+            let light = sd_seg(u, y, 3.25, 1.25, 4.15, 1.25, 0.7);
+            let tire = sd_seg(u, y, 4.9, 4.2, 4.9, 5.6, 0.93);
+            body.min(roof).min(light).min(tire)
         }
         MenuIcon::Weapon => {
             let ring = sd_ring(x, y, 0.0, 0.0, 4.25, 0.72);
@@ -4294,13 +4302,13 @@ fn eval_icon_sdf(icon: MenuIcon, x: f32, y: f32) -> f32 {
             lens.min(handle)
         }
         MenuIcon::Settings => {
-            let mut d = sd_circle(x, y, 0.0, 0.0, 4.15);
-            for k in 0..8 {
-                let ang = (k as f32) * std::f32::consts::FRAC_PI_4;
-                let (s, c) = ang.sin_cos();
-                d = d.min(sd_seg(x, y, c * 3.4, s * 3.4, c * 5.45, s * 5.45, 1.05));
+            let mut d = f32::MAX;
+            for (dx, dy) in [(-2.5, -4.5), (2.5, 0.), (-2.5, 4.5)] {
+                let knob = sd_circle(x, y, dx, dy, 1.55);
+                let rail = sd_seg(x, y, -6., dy, 6., dy, 0.62);
+                d = d.min(knob.min(rail));
             }
-            d.max(-sd_circle(x, y, 0.0, 0.0, 2.0))
+            d
         }
         MenuIcon::Vision => {
             let top_c = sd_circle(x, y, 0.0, 5.6, 8.5);
@@ -4341,11 +4349,7 @@ fn eval_icon_sdf(icon: MenuIcon, x: f32, y: f32) -> f32 {
             d
         }
         MenuIcon::Plugins => {
-            let p_l = sd_seg(x, y, -2.1, -5.6, -2.1, -2.1, 0.72);
-            let p_r = sd_seg(x, y, 2.1, -5.6, 2.1, -2.1, 0.72);
-            let body = sd_round_box(x, y, 0.0, -0.1, 3.65, 2.35, 1.15);
-            let cord = sd_seg(x, y, 0.0, 2.2, 0.0, 5.7, 0.85);
-            p_l.min(p_r).min(body).min(cord)
+            sd_round_box(x.abs(), y.abs(), 3.55, 3.55, 2.25, 2.25, 0.85).abs() - 0.66
         }
         MenuIcon::Inventory => {
             // Crisp cleanroom supply satchel / pack with top handle, flap crease, and clasp.
@@ -4374,19 +4378,52 @@ fn eval_icon_sdf(icon: MenuIcon, x: f32, y: f32) -> f32 {
                 .min(slat3)
         }
         MenuIcon::Cinema => {
-            // Classic twin-reel cinema camera body + forward lens cone.
-            let reel_l = sd_ring(x, y, -2.7, -3.3, 1.85, 0.68);
-            let reel_r = sd_ring(x, y, 1.3, -3.3, 1.85, 0.68);
-            let body = sd_round_box(x, y, -0.8, 1.65, 3.95, 2.85, 0.85);
-            let lens = sd_tri(x, y, (2.6, 1.65), (6.1, -0.7), (6.1, 4.0));
-            reel_l.min(reel_r).min(body).min(lens)
+            let frame = sd_round_box(x, y, 0., 0.9, 6.5, 4.5, 1.7).abs() - 0.7;
+            let lens = sd_ring(x, y, 0., 0.9, 2.15, 0.66);
+            let top = sd_seg(x, y, -2.1, -5.9, 2.1, -5.9, 0.72);
+            frame.min(lens).min(top)
         }
         MenuIcon::Bookmark => {
-            // Crisp vertical ribbon bookmark with clean bottom chevron cutout.
-            let body = sd_round_box(x, y, 0.0, -0.2, 3.85, 5.45, 0.95);
-            let notch = sd_tri(x, y, (0.0, 1.75), (-4.1, 6.1), (4.1, 6.1));
-            body.max(-notch)
+            let body = sd_round_box(x, y, 0., 0., 4.25, 5.95, 1.4);
+            let cut = sd_tri(x, y, (0., 3.05), (-6.5, 7.5), (6.5, 7.5));
+            body.max(-cut).abs() - 0.71
         }
+        MenuIcon::Swatches => {
+            let frame = sd_ring(x, y, 0., 0., 6.1, 0.7);
+            let wells = sd_circle(x.abs(), y, 3.25, -0.5, 1.08)
+                .min(sd_circle(x, y, 0., -3.25, 1.08));
+            frame.min(wells).min(sd_ring(x, y, 0., 3.75, 2.25, 0.65))
+        }
+        MenuIcon::Type => {
+            sd_seg(x, y, 0., -5., 0., 5.5, 0.75)
+                .min(sd_seg(x, y, -5., -5.5, 5., -5.5, 0.75))
+                .min(sd_seg(x, y, -2., 5.5, 2., 5.5, 0.75))
+                .min(sd_seg(x.abs(), y, 5., -5.5, 5., -3.5, 0.75))
+        }
+        MenuIcon::Position => {
+            let (u, v) = (x.abs().max(y.abs()), x.abs().min(y.abs()));
+            sd_seg(u, v, 0., 0., 6.3, 0., 0.65)
+                .min(sd_seg(u, v, 4.4, 2.2, 6.6, 0., 0.7))
+        }
+        MenuIcon::Screen => {
+            (sd_round_box(x, y, 0., -1.3, 6.3, 4.4, 1.2).abs() - 0.7)
+                .min(sd_seg(x, y, -3., 5.8, 3., 5.8, 0.72))
+                .min(sd_seg(x, y, 0., 3., 0., 5.75, 0.72))
+        }
+        MenuIcon::Info => sd_ring(x, y, 0., 0., 6.25, 0.68)
+            .min(sd_circle(x, y, 0., -2.95, 0.94))
+            .min(sd_seg(x, y, 0., 0., 0., 3.1, 0.76)),
+        MenuIcon::Wheel => sd_ring(x, y, 0., 0., 6.25, 0.7)
+            .min(sd_ring(x, y, 0., 0., 1.95, 0.68))
+            .min(sd_seg(x.abs(), y, 1.9, -0.45, 5.95, -1.7, 0.68))
+            .min(sd_seg(x, y, 0., 1.95, 0., 6., 0.68)),
+        MenuIcon::Road => sd_seg(x.abs(), y, 3., -5.85, 6.15, 5.85, 0.7)
+            .min(sd_round_box(x, y.abs(), 0., 4.25, 0.68, 1.85, 0.65))
+            .min(sd_round_box(x, y, 0., 0., 0.68, 1., 0.65)),
+        MenuIcon::Key => sd_ring(x, y, -2.75, -2.75, 3.35, 0.75)
+            .min(sd_seg(x, y, -0.3, -0.3, 5.75, 5.75, 0.75))
+            .min(sd_seg(x, y, 3.5, 3.5, 5., 2., 0.7))
+            .min(sd_seg(x, y, 5.75, 5.75, 7., 4.5, 0.7)),
         MenuIcon::Misc => {
             let l0 = sd_seg(x, y, -5.6, -4.0, 5.6, -4.0, 0.58);
             let l1 = sd_seg(x, y, -5.6, 0.0, 5.6, 0.0, 0.58);
@@ -4863,7 +4900,7 @@ impl MenyooRenderer {
         let open_menu_rect = if state.is_open && !state.driver_focused() {
             self.canvas.commit_dirty_region();
             let menu_items = state.build_items();
-            self.draw_menu_panel(state, &menu_items, phase, now);
+            self.draw_menu_panel(state, &menu_items);
             let rect = self.canvas.region_dirty_rect.map(|[x0, y0, x1, y1]| {
                 let s = self.canvas.dpi_scale.max(0.25);
                 [
@@ -5045,280 +5082,6 @@ impl MenyooRenderer {
         }
         self.prev_dirty_rects.clear();
         self.prev_dirty_rects.extend_from_slice(&self.canvas.dirty_rects);
-    }
-
-    /// Renders the clickable animated Magnifying Glass Search Button inside the Spofy header
-    /// (both Modern Revamp & Classic UI) using exact `state.header_search_button_rect()` coordinates:
-    /// - Frosted circular glass pill (`r = 17 px`) with smooth hover brighten & accent rim glow.
-    /// - Custom analytical SDF Magnifying Glass with hover scale (`1.0 -> 1.14x`), `-12°` tilt,
-    ///   specular lens glint, and crisp shadow contrast across all 16 themes.
-    /// - Expanding quadratic-fade click ripple halo (`17 -> 33 px` over `0.38s`) + spring bounce.
-    /// - Subtle diagonal welcome glint shimmer (`0.85s` on menu open) + compact hover `"Ctrl+F"` pill.
-    fn draw_header_search_button(
-        &mut self,
-        state: &MenyooState,
-        visible_rows: usize,
-        menu_x: i32,
-        menu_w: i32,
-        header_y: i32,
-        banner_h: i32,
-        accent: Rgba,
-        is_modern: bool,
-        now: Instant,
-    ) {
-        let (bx, by, bw, bh) = state.header_search_button_rect_for(visible_rows);
-        if bw <= 0 || bh <= 0 {
-            return;
-        }
-        let cx = bx as f32 + (bw as f32) * 0.5;
-        let cy = by as f32 + (bh as f32) * 0.5;
-        let r = ((bw.min(bh) as f32) * 0.5).max(12.0);
-
-        let raw_t = state.search_btn_hover_t.clamp(0.0, 1.0);
-        // Smooth cubic ease-out for silky hover feel.
-        let hover_t = 1.0 - (1.0 - raw_t).powi(3);
-
-        // 1. Expanding click ripple halo (`r = 17 -> 33 px` over 0.38s) + tactile press bounce.
-        let mut click_kick = 0.0f32;
-        if let Some(click_at) = state.search_btn_click_at {
-            let age = now.saturating_duration_since(click_at).as_secs_f32();
-            if age < 0.38 {
-                let t = (age / 0.38).clamp(0.0, 1.0);
-                let ease = 1.0 - (1.0 - t) * (1.0 - t);
-                let ripple_r = r + 16.0 * ease;
-                let ripple_a = ((1.0 - t) * (1.0 - t) * 215.0).clamp(0.0, 255.0) as u8;
-                if ripple_a > 2 {
-                    self.canvas.stroke_circle(
-                        cx,
-                        cy,
-                        ripple_r,
-                        2.3 - 1.1 * t,
-                        Rgba::new(accent.r, accent.g, accent.b, ripple_a),
-                    );
-                }
-            }
-            if age < 0.24 {
-                click_kick = ((age / 0.24) * std::f32::consts::PI).sin() * 0.14;
-            }
-        }
-
-        // 2. Frosted circular glass pill + ambient drop shadow + subtle rim glow.
-        let shadow_a = (72.0 + 48.0 * hover_t) as u8;
-        self.canvas
-            .fill_circle(cx, cy + 1.8, r + 0.8, Rgba::new(0, 0, 0, shadow_a));
-        let base_glass = if is_modern {
-            Rgba::new(10, 16, 28, 148)
-        } else {
-            Rgba::new(8, 12, 22, 162)
-        };
-        let hover_glass = Rgba::new(
-            ((f32::from(base_glass.r) * 0.72) + (f32::from(accent.r) * 0.28)).min(255.0) as u8,
-            ((f32::from(base_glass.g) * 0.72) + (f32::from(accent.g) * 0.28)).min(255.0) as u8,
-            ((f32::from(base_glass.b) * 0.72) + (f32::from(accent.b) * 0.28)).min(255.0) as u8,
-            212,
-        );
-        let fill_col = mix_rgba(
-            base_glass,
-            hover_glass,
-            hover_t,
-            (f32::from(base_glass.a) + (218.0 - f32::from(base_glass.a)) * hover_t) as u8,
-        );
-        self.canvas.fill_circle(cx, cy, r, fill_col);
-
-        // 3. Welcome diagonal glass glint shimmer (`0.85s` sweep on menu open) clipped strictly inside `r`.
-        if let Some(glint_at) = state.search_btn_glint_at {
-            let age = now.saturating_duration_since(glint_at).as_secs_f32();
-            if age < 0.85 {
-                let p = (age / 0.85).clamp(0.0, 1.0);
-                // Sweep diagonal coordinate from -1.45 -> +1.45 across the glass circle.
-                let sweep = -1.45 + 2.90 * p;
-                let env = (p * std::f32::consts::PI).sin().max(0.0);
-                let pcx = self.canvas.sf(cx);
-                let pcy = self.canvas.sf(cy);
-                let pr = self.canvas.sf(r);
-                let x0 = (pcx - pr).floor().max(0.0) as i32;
-                let y0 = (pcy - pr).floor().max(0.0) as i32;
-                let x1 = (pcx + pr).ceil().min(self.canvas.phys_w as f32 - 1.0) as i32;
-                let y1 = (pcy + pr).ceil().min(self.canvas.phys_h as f32 - 1.0) as i32;
-                self.canvas.mark_dirty_phys(x0, y0, x1 + 1, y1 + 1);
-                let r_in = pr - self.canvas.sf(0.8);
-                let r_in_sq = r_in * r_in;
-                for py in y0..=y1 {
-                    let dy = py as f32 + 0.5 - pcy;
-                    let dy_sq = dy * dy;
-                    let v = dy / pr;
-                    for px in x0..=x1 {
-                        let dx = px as f32 + 0.5 - pcx;
-                        if dx * dx + dy_sq > r_in_sq {
-                            continue;
-                        }
-                        let u = dx / pr;
-                        let d_band = (u * 0.78 + v * 0.62) - sweep;
-                        let sheen = (-d_band * d_band * 12.0).exp() * env * 0.58;
-                        if sheen > 0.015 {
-                            self.canvas
-                                .blend_px_phys(px, py, 255, 255, 255, (sheen * 255.0) as u8);
-                        }
-                    }
-                }
-            }
-        }
-
-        let idle_rim = Rgba::new(255, 255, 255, 118);
-        let hot_rim = Rgba::new(
-            ((u16::from(accent.r) * 3 + 255) / 4) as u8,
-            ((u16::from(accent.g) * 3 + 255) / 4) as u8,
-            ((u16::from(accent.b) * 3 + 255) / 4) as u8,
-            245,
-        );
-        let rim_col = mix_rgba(idle_rim, hot_rim, hover_t, (118.0 + 127.0 * hover_t) as u8);
-        self.canvas
-            .stroke_circle(cx, cy, r - 0.6, 1.2 + 0.65 * hover_t, rim_col);
-
-        // 4. Analytical anti-aliased SDF Magnifying Glass at native physical DPI (`#40`).
-        let dpi = self.canvas.dpi_scale;
-        let pcx = self.canvas.sf(cx);
-        let pcy = self.canvas.sf(cy);
-        let scale = (1.0 + 0.14 * hover_t - click_kick).clamp(0.82, 1.20) * dpi;
-        let inv_scale = 1.0 / scale;
-        let theta = -12.0f32.to_radians() * hover_t;
-        let cos_t = theta.cos();
-        let sin_t = theta.sin();
-
-        let icon_r = self.canvas.sf(r - 1.5);
-        let x0 = (pcx - icon_r).floor().max(0.0) as i32;
-        let y0 = (pcy - icon_r).floor().max(0.0) as i32;
-        let x1 = (pcx + icon_r).ceil().min(self.canvas.phys_w as f32 - 1.0) as i32;
-        let y1 = (pcy + icon_r).ceil().min(self.canvas.phys_h as f32 - 1.0) as i32;
-        self.canvas.mark_dirty_phys(x0, y0, x1 + 1, y1 + 1);
-
-        let icon_col = mix_rgba(
-            Rgba::new(236, 244, 255, 240),
-            Rgba::new(255, 255, 255, 255),
-            hover_t,
-            255,
-        );
-        let lens_a = (26.0 + 36.0 * hover_t) as u8;
-        for py in y0..=y1 {
-            let dy = py as f32 + 0.5 - pcy;
-            for px in x0..=x1 {
-                let dx = px as f32 + 0.5 - pcx;
-                let lx = (dx * cos_t + dy * sin_t) * inv_scale;
-                let ly = (-dx * sin_t + dy * cos_t) * inv_scale;
-
-                let lens_d = sd_circle(lx, ly, -1.65, -1.65, 4.35) * scale;
-                let lens_cov = (0.5 - lens_d).clamp(0.0, 1.0);
-                if lens_cov > 0.0 {
-                    self.canvas.blend_px_phys(
-                        px,
-                        py,
-                        180,
-                        235,
-                        255,
-                        (f32::from(lens_a) * lens_cov) as u8,
-                    );
-                }
-
-                let slx = (dx * cos_t + (dy - dpi) * sin_t) * inv_scale;
-                let sly = (-dx * sin_t + (dy - dpi) * cos_t) * inv_scale;
-                let sh_ring = sd_ring(slx, sly, -1.65, -1.65, 5.1, 1.15);
-                let sh_handle = sd_seg(slx, sly, 2.0, 2.0, 6.65, 6.65, 1.45);
-                let sh_cov = (0.6 - sh_ring.min(sh_handle) * scale).clamp(0.0, 1.0);
-                if sh_cov > 0.0 {
-                    self.canvas
-                        .blend_px_phys(px, py, 0, 0, 0, (115.0 * sh_cov) as u8);
-                }
-
-                let ring = sd_ring(lx, ly, -1.65, -1.65, 5.1, 1.15);
-                let handle = sd_seg(lx, ly, 2.0, 2.0, 6.65, 6.65, 1.45);
-                let body_cov = (0.55 - ring.min(handle) * scale).clamp(0.0, 1.0);
-                if body_cov > 0.0 {
-                    self.canvas.blend_px_phys(
-                        px,
-                        py,
-                        icon_col.r,
-                        icon_col.g,
-                        icon_col.b,
-                        (f32::from(icon_col.a) * body_cov) as u8,
-                    );
-                }
-                let spec_d = sd_circle(lx, ly, -3.55, -3.55, 1.05) * scale;
-                let spec_cov = (0.5 - spec_d).clamp(0.0, 1.0);
-                if spec_cov > 0.0 {
-                    self.canvas
-                        .blend_px_phys(px, py, 255, 255, 255, (210.0 * spec_cov) as u8);
-                }
-            }
-        }
-
-        // 5. Smooth hover `"Ctrl+F"` badge sliding cleanly below the icon (clamped strictly inside header banner!).
-        if hover_t > 0.15 {
-            let fade = ((hover_t - 0.15) / 0.85).clamp(0.0, 1.0);
-            let lbl = "Ctrl+F";
-            let (tw, th) = self.text.measure(lbl, MenuFont::Caps, 10, true);
-            let (pill_x, pill_y, pill_w, pill_h) = compute_search_hover_pill_rect(
-                bx,
-                by,
-                bw,
-                bh,
-                menu_x,
-                menu_w,
-                header_y,
-                banner_h,
-                tw,
-                th,
-                fade,
-            );
-            let bg_a = (224.0 * fade) as u8;
-            let rim_a = (205.0 * fade) as u8;
-            let txt_a = (250.0 * fade) as u8;
-            self.canvas.fill_rounded_rect(
-                pill_x,
-                pill_y,
-                pill_w,
-                pill_h,
-                (pill_h as f32) * 0.5,
-                Rgba::new(8, 13, 24, bg_a),
-            );
-            self.canvas.stroke_rounded_rect(
-                pill_x,
-                pill_y,
-                pill_w,
-                pill_h,
-                (pill_h as f32) * 0.5,
-                (pill_h as f32) * 0.5,
-                (pill_h as f32) * 0.5,
-                (pill_h as f32) * 0.5,
-                1.0,
-                Rgba::new(accent.r, accent.g, accent.b, rim_a),
-            );
-            let txt_col = Rgba::new(242, 248, 255, txt_a);
-            if fade < 0.99 {
-                self.text.draw_volatile(
-                    &mut self.canvas,
-                    lbl,
-                    pill_x + 6,
-                    pill_y + (pill_h - th) / 2,
-                    MenuFont::Caps,
-                    10,
-                    true,
-                    txt_col,
-                    None,
-                );
-            } else {
-                self.text.draw(
-                    &mut self.canvas,
-                    lbl,
-                    pill_x + 6,
-                    pill_y + (pill_h - th) / 2,
-                    MenuFont::Caps,
-                    10,
-                    true,
-                    txt_col,
-                    None,
-                );
-            }
-        }
     }
 
     /// Authentic GTA V bottom-right `instructional_buttons` bar (`Menu::set_opened_IB` & `draw_IB`),
@@ -6528,11 +6291,11 @@ impl MenyooRenderer {
         if st.finished {
             if st.elapsed_ms > 0 {
                 format!(
-                    "{ord_str} {short_name} · {finish} ({:.1}{sec})",
+                    "{ord_str} {short_name} — {finish} ({:.1}{sec})",
                     (st.elapsed_ms as f32) / 1000.0
                 )
             } else {
-                format!("{ord_str} {short_name} · {finish}")
+                format!("{ord_str} {short_name} — {finish}")
             }
         } else {
             format!("{ord_str} {short_name} ({:.0}{meters})", st.dist_to_finish_m.clamp(0., 99999.))
@@ -7762,8 +7525,8 @@ fn compute_modern_footer_layout(
     let badge_text = if custom_header_active {
         // Attribution invariant: whenever a custom header banner is active, ALWAYS keep
         // `SPOFY` clearly visible in the footer bar!
-        let full_credit = format!("{key_lbl} {toggle_word} · SPOFY");
-        let compact_credit = format!("{key_lbl} · SPOFY");
+        let full_credit = format!("{key_lbl} {toggle_word} — SPOFY");
+        let compact_credit = format!("{key_lbl} — SPOFY");
         if text_rast.measure(&full_credit, MenuFont::Arial, 13, true).0 <= max_badge_w {
             full_credit
         } else if text_rast.measure(&compact_credit, MenuFont::Arial, 13, true).0 <= max_badge_w {
@@ -7980,11 +7743,15 @@ impl MenuMetrics {
     }
 
     #[inline]
+    pub(crate) fn control_right(&self) -> i32 {
+        self.menu_x + self.menu_w - self.row_h / 2 - 4
+    }
+
     pub const fn search_button_rect(&self) -> (i32, i32, i32, i32) {
         (
             self.menu_x + self.menu_w - self.search_btn_right_inset,
             self.header_y + (self.banner_h - self.search_btn_size) / 2,
-            self.search_btn_size,
+            self.search_btn_size * 5 / 2,
             self.search_btn_size,
         )
     }
@@ -8085,9 +7852,9 @@ pub fn menu_panel_metrics_for_width(
     let floor = if cfg.show_instructional { 1008 } else { 1064 };
     let limit = floor - reserve;
     let chrome = if cfg.modern_ui {
-        s(106, 80, 146) + 2 * s(4, 3, 6) + s(38, 28, 54)
+        s(76, 57, 106) + 2 * s(4, 3, 6) + s(38, 28, 54)
     } else {
-        s(90, 66, 128) + s(22, 16, 32) + s(37, 28, 52)
+        s(64, 48, 90) + s(22, 16, 32) + s(37, 28, 52)
     };
     let row_h = row_h.min((limit - 12 - chrome) / MENU_MAXOP as i32);
     let list_h = vis_rows * row_h;
@@ -8109,15 +7876,15 @@ pub fn menu_panel_metrics_for_width(
     }
     .clamp(16, (cw - menu_w - 16).max(16));
     let search_btn_size = s(34, 26, 48);
-    let search_btn_right_inset = s(46, 36, 66);
+    let search_btn_right_inset = s(108, 86, 148);
 
     if cfg.modern_ui {
         let pad_v = s(4, 3, 6);
-        let banner_h = s(106, 80, 146);
+        let banner_h = s(76, 57, 106);
         let footer_h = s(38, 28, 54);
         let min_list_y = banner_h + pad_v + 12;
         let max_list_y = (limit - list_h - pad_v - footer_h).max(min_list_y);
-        let list_y = (((0.159 + cfg.menu_pos_y) * CANVAS_H as f32).round() as i32)
+        let list_y = (((0.132 + cfg.menu_pos_y) * CANVAS_H as f32).round() as i32)
             .clamp(min_list_y, max_list_y);
         let body_y = list_y - pad_v;
         let body_h = list_h + pad_v * 2;
@@ -8151,12 +7918,12 @@ pub fn menu_panel_metrics_for_width(
             font_footer_px: s(14, 11, 20),
         }
     } else {
-        let banner_h = s(90, 66, 128);
+        let banner_h = s(64, 48, 90);
         let lower_stripe_h = s(22, 16, 32);
         let footer_h = s(37, 28, 52);
         let min_list_y = banner_h + lower_stripe_h + 12;
         let max_list_y = (limit - list_h - footer_h).max(min_list_y);
-        let list_y = (((0.159 + cfg.menu_pos_y) * CANVAS_H as f32).round() as i32)
+        let list_y = (((0.132 + cfg.menu_pos_y) * CANVAS_H as f32).round() as i32)
             .clamp(min_list_y, max_list_y);
         let header_y = if has_shop_banner {
             list_y - banner_h - lower_stripe_h
@@ -8320,33 +8087,6 @@ fn layout_header_title_scaled(
         px: title_px,
         text,
     }
-}
-
-/// Computes the hover `"Ctrl+F"` pill rect clamped strictly inside the header banner bounds.
-fn compute_search_hover_pill_rect(
-    bx: i32,
-    by: i32,
-    bw: i32,
-    bh: i32,
-    menu_x: i32,
-    menu_w: i32,
-    header_y: i32,
-    banner_h: i32,
-    tw: i32,
-    th: i32,
-    fade: f32,
-) -> (i32, i32, i32, i32) {
-    let pill_w = tw + 12;
-    let pill_h = (th + 4).max(16);
-    let min_x = menu_x + 6;
-    let max_x = (menu_x + menu_w - pill_w - 6).max(min_x);
-    let centered_x = bx + (bw - pill_w) / 2;
-    let pill_x = centered_x.clamp(min_x, max_x);
-    let slide_y = ((1.0 - fade) * 4.0).round() as i32;
-    let min_y = header_y + 2;
-    let max_y = (header_y + banner_h - pill_h - 3).max(min_y);
-    let pill_y = (by + bh + 3 - slide_y).clamp(min_y, max_y);
-    (pill_x, pill_y, pill_w, pill_h)
 }
 
 /// Word-wraps `text` into at most `max_lines` clean lines fitting within `max_w` pixels,
@@ -9147,14 +8887,13 @@ mod tests {
 
         for modern in [true, false] {
             state.cfg.modern_ui = modern;
-            let (bx, by, bw, bh) = state.header_search_button_rect();
-            assert_eq!((bw, bh), (34, 34));
+            state.current_sub = SubmenuId::VehicleOptions;
+            let (bx, by, bw, bh) = state.header_search_button_rect_for(state.build_items().len());
+            assert!(bw >= 72 && bh >= 30);
 
-            // 1. Idle state renders frosted pill + SDF magnifying glass inside header rect.
+            // 1. Idle state renders the two keyboard caps.
             state.search_btn_hovered = false;
             state.search_btn_hover_t = 0.0;
-            state.search_btn_click_at = None;
-            state.search_btn_glint_at = None;
             renderer.render(&state);
             let idle_snap: Vec<u32> = ((by as usize)..((by + bh) as usize))
                 .flat_map(|y| {
@@ -9165,11 +8904,9 @@ mod tests {
                 .collect();
             assert!(idle_snap.iter().any(|&p| p != 0), "idle search button pixels missing (modern={modern})");
 
-            // 2. Hover + welcome glint + click ripple visibly animate pixels & stay inside canvas!
+            // 2. Hover changes the keycap fill within the clickable area.
             state.search_btn_hovered = true;
             state.search_btn_hover_t = 1.0;
-            state.search_btn_click_at = Some(Instant::now() - std::time::Duration::from_millis(120));
-            state.search_btn_glint_at = Some(Instant::now() - std::time::Duration::from_millis(300));
             renderer.render(&state);
             let hover_snap: Vec<u32> = ((by as usize)..((by + bh) as usize))
                 .flat_map(|y| {
@@ -9223,15 +8960,16 @@ mod tests {
             crate::i18n::set_language(lang);
             for modern in [true, false] {
                 let left_pad = if modern { 14 } else { 12 };
-                let banner_h = if modern { 84 } else { 90 };
-                let header_y = 80i32;
-                let by = header_y + (banner_h - 34) / 2;
-                let (ctw, cth) = text_rast.measure("Ctrl+F", MenuFont::Caps, 10, true);
-                let (px, py, pw, ph) = compute_search_hover_pill_rect(
-                    search_bx, by, 34, 34, menu_x, menu_w, header_y, banner_h, ctw, cth, 1.0,
-                );
-                assert!(px >= menu_x + 6 && px + pw <= menu_x + menu_w - 6, "Ctrl+F pill horizontal bounds ({lang}, modern={modern})");
-                assert!(py >= header_y + 2 && py + ph <= header_y + banner_h - 3, "Ctrl+F pill vertical bounds ({lang}, modern={modern})");
+                let cfg=crate::config::MenyooConfig { modern_ui: modern, ..Default::default() };
+                let metrics = menu_panel_metrics(&cfg, MENU_MAXOP);
+                let (px, py, pw, ph) = metrics.search_button_rect();
+                assert!(px >= metrics.menu_x && px+pw <= metrics.menu_x+metrics.menu_w);
+                assert!(py >= metrics.header_y && py+ph <= metrics.header_y+metrics.banner_h);
+                let cap = metrics.row_h * 55 / 100;
+                let glyphs = ["Ctrl","F"].iter().map(|k|
+                    (text_rast.measure(k,MenuFont::PlayerName,cap*59/100,true).0+cap/2).max(cap)
+                ).sum::<i32>();
+                assert!(glyphs + 5 <= pw && cap <= ph);
 
                 for raw_title in long_titles {
                     let tr_title = crate::i18n::tr(raw_title);
@@ -11010,7 +10748,7 @@ mod tests {
         assert!(renderer.canvas.dirty_rect.is_none());
         assert_eq!(renderer.canvas.pixels.iter().filter(|&&p| p != 0).count(), 0);
 
-        // 2. Active HOST single-line pill (`● HOST · K7M-9P2 · 3/8 · Direct 18ms`) + Fair Play chip
+        // 2. Active HOST single-line pill (`● HOST — K7M-9P2 — 3/8 — Direct 18ms`) + Fair Play chip
         //    renders cleanly inside top-center bounds across both 16:9 and Ultrawide canvases!
         let live_host = super::super::coop::CoopHudSnapshot {
             active: true,
@@ -11022,7 +10760,7 @@ mod tests {
             rtt_ms: Some(18),
             jitter_ms: Some(3),
             transport_tier_badge: "Direct 18ms".to_owned(),
-            session_pill_line: "HOST · K7M-9P2 · 3/8 · Direct 18ms".to_owned(),
+            session_pill_line: "HOST — K7M-9P2 — 3/8 — Direct 18ms".to_owned(),
             friendly_fire: false,
             fair_play_no_godmode: true,
             is_public: false,
@@ -11071,8 +10809,8 @@ mod tests {
 
         // Legacy technical labels never alter the visible overlay.
         let mut noisy = live_host.clone();
-        noisy.session_pill_line = "HOST · CODE · Relay · [PW]".into();
-        noisy.transport_tier_badge = "IPv6 · LOCAL".into();
+        noisy.session_pill_line = "HOST — CODE — Relay — [PW]".into();
+        noisy.transport_tier_badge = "IPv6 — LOCAL".into();
         noisy.room_code.clear();
         renderer.canvas.clear();
         renderer.draw_coop_session_pill_from_hud(&noisy, &state.cfg);
@@ -11368,7 +11106,7 @@ mod tests {
 
         // Password and debug markers must not leak from the legacy session string.
         let mut pw_hud = hud.clone();
-        pw_hud.session_pill_line = "HOST · Locked Lobby · K7M-9P2 [PW] · 2/8 · 24ms".into();
+        pw_hud.session_pill_line = "HOST — Locked Lobby — K7M-9P2 [PW] — 2/8 — 24ms".into();
         renderer.canvas.clear();
         renderer.canvas.reset_dirty();
         renderer.draw_coop_session_pill_from_hud(&pw_hud, &cfg);
@@ -11733,15 +11471,15 @@ mod tests {
         };
         assert_eq!(
             MenyooRenderer::format_coop_race_standing_line(&first_fin, "en-US"),
-            "1st Alpha · FIN (42.3s)"
+            "1st Alpha — FIN (42.3s)"
         );
         assert_eq!(
             MenyooRenderer::format_coop_race_standing_line(&fourth_fin, "en-US"),
-            "4th Delta · FIN (51.8s)"
+            "4th Delta — FIN (51.8s)"
         );
         assert_eq!(
             MenyooRenderer::format_coop_race_standing_line(&fourth_fin_zero, "en-US"),
-            "4th Echo · FIN"
+            "4th Echo — FIN"
         );
         assert_eq!(
             MenyooRenderer::format_coop_race_standing_line(&second_live, "en-US"),

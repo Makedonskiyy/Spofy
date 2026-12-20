@@ -2,13 +2,6 @@
 //!
 //! Opt-in behind `MENYOO_DX12=1` (default OFF so automated A/B benchmarks
 //! remain 100% untouched). Provides:
-//! - Pixel-faithful Spofy UI (`Menu.cpp` geometry, gradients, rank-globe
-//!   ON/OFF orbs, Pricedown outlined titlebox, animated `MP_MENU_GLARE`,
-//!   `"REVAMPED FOR DirectX 12"` ribbon, 16 themes, colour swatch previews,
-//!   bottom-left overlay feed toasts, and bottom-right instructional buttons).
-//! - Authentic polyphonic frontend audio (`FocusIn`, `NAV_UP_DOWN`,
-//!   `NAV_LEFT_RIGHT`, `SELECT`, `BACK`, `Text_Arrive_Tone`, `ERROR`) + drop-in
-//!   custom `Spofy/Sounds/*.wav` support.
 //! - Authentic keyboard (`F8`, Arrows/Numpad, Enter, Backspace) + Gamepad
 //!   Controller (`RB + D-Pad Left`, D-Pad, A, B) controls with exact 630 ms
 //!   `MenuPressTimer` hold-repeat and real `Menu::DisableControls()` suppression.
@@ -37,7 +30,6 @@ pub mod postfx;
 pub mod previews;
 pub mod render;
 pub mod scripts;
-pub mod sound;
 pub mod trainer;
 
 use std::sync::atomic::{
@@ -3218,7 +3210,6 @@ pub(crate) fn apply_pasted_text_to_state(state: &mut MenyooState, raw: &str) -> 
     }
     p.buffer.push_str(&clean);
     state.dirty = true;
-    sound::play(sound::MenuSound::NavUpDown);
     clean.len()
 }
 
@@ -3376,8 +3367,55 @@ struct WinmmJoyFns {
     get_dev_caps_w: JoyGetDevCapsWFn,
 }
 
-/// Pure parser for the legacy WinMM joystick opt-in (`MENYOO_ENABLE_WINMM_JOY=1`).
-///
+/// Loads genuine `%SystemRoot%\System32\winmm.dll` directly (bypassing any partial third-party
+/// `winmm.dll` proxy or ASI loader dropped next to the host `.exe`!) and caches the handle.
+fn load_system32_winmm() -> *mut std::ffi::c_void {
+    use std::ffi::c_void;
+    type GetSystemDirectoryWFn = unsafe extern "system" fn(*mut u16, u32) -> u32;
+    static SYS_WINMM: OnceLock<usize> = OnceLock::new();
+    let raw = *SYS_WINMM.get_or_init(|| unsafe {
+        use windows_sys::Win32::System::LibraryLoader::{
+            GetModuleHandleA, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+            LoadLibraryW,
+        };
+        const WINMM_W: &[u16] = &[
+            b'w' as u16, b'i' as u16, b'n' as u16, b'm' as u16, b'm' as u16, b'.' as u16,
+            b'd' as u16, b'l' as u16, b'l' as u16, 0,
+        ];
+        let h = LoadLibraryExW(
+            WINMM_W.as_ptr(),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
+        if !h.is_null() {
+            return h as usize;
+        }
+        // Fallback: build explicit `<System32>\winmm.dll` path via `kernel32!GetSystemDirectoryW`.
+        let k32 = GetModuleHandleA(b"kernel32.dll\0".as_ptr());
+        if !k32.is_null()
+            && let Some(get_sys_dir_raw) = GetProcAddress(k32, b"GetSystemDirectoryW\0".as_ptr())
+        {
+            let get_sys_dir: GetSystemDirectoryWFn = std::mem::transmute(get_sys_dir_raw);
+            let mut sys_buf = [0u16; 512];
+            let n = get_sys_dir(sys_buf.as_mut_ptr(), sys_buf.len() as u32) as usize;
+            if n > 0 && n < sys_buf.len() - 12 {
+                let mut full: Vec<u16> = Vec::with_capacity(n + 12);
+                full.extend_from_slice(&sys_buf[..n]);
+                if full.last().copied() != Some(b'\\' as u16) {
+                    full.push(b'\\' as u16);
+                }
+                full.extend_from_slice(WINMM_W);
+                let fh = LoadLibraryW(full.as_ptr());
+                if !fh.is_null() {
+                    return fh as usize;
+                }
+            }
+        }
+        0
+    });
+    raw as *mut c_void
+}
+
 /// Disabled by default (`false`): invoking `winmm.dll!joyGetPosEx` / `joyGetDevCapsW` dynamically
 /// loads legacy 25-year-old `DINPUT.DLL`, which can crash (`0xC0000005` execute `0x0` inside
 /// `DINPUT.DLL`) on newer Windows 11 builds (e.g. Build 26300) and certain HID/DirectInput drivers
@@ -3416,7 +3454,7 @@ fn resolve_winmm_joy() -> Option<WinmmJoyFns> {
         use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
         // Always resolve from genuine `System32\winmm.dll` so third-party `winmm.dll` mod proxies
         // or ASI loaders in `bin\` never break WinMM joystick polling either!
-        let h = sound::load_system32_winmm();
+        let h = load_system32_winmm();
         if h.is_null() {
             return None;
         }
@@ -4941,7 +4979,7 @@ fn poll_keyboard_now() {
     let open_alt = open_raw && key_down(0x12); // GH #156: Never fire Open/Reload on Alt+F4 or Alt+<open_vk>!
     let ctrl = open_raw && !open_alt && key_down(0x11); // Only query VK_CONTROL when open_vk is held!
 
-    // Hot-reload `spofyConfig.ini`, `rvas.json`, `Favourites.ini`, and `Sounds/*.wav` on Ctrl + OpenKey!
+    // Hot-reload `spofyConfig.ini`, `rvas.json`, `Favourites.ini` on Ctrl + OpenKey!
     let reload_chord = ctrl && open_raw;
     let trigger_reload =
         (reload_chord && !PREV_RELOAD.swap(reload_chord, Ordering::Relaxed)) || wnd_reload;
@@ -5601,7 +5639,6 @@ fn poll_keyboard_now() {
                     {
                         p.buffer.clear();
                         rt.state.dirty = true;
-                        sound::play(sound::MenuSound::NavLeftRight);
                     }
                 } else {
                     rt.state.handle_text_input(None, true, false, false);

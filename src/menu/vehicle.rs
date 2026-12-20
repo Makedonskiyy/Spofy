@@ -299,14 +299,14 @@ impl MenyooState {
                 let fmt_veh_desc = |v: &CheatVehicleEntry, dev: bool| -> String {
                     if dev {
                         if v.model_name.is_empty() {
-                            format!("{} · 0x{:016X}", v.category, v.hash64)
+                            format!("{} — 0x{:016X}", v.category, v.hash64)
                         } else {
-                            format!("{} · {} (0x{:016X})", v.category, v.model_name, v.hash64)
+                            format!("{} — {} (0x{:016X})", v.category, v.model_name, v.hash64)
                         }
                     } else if v.model_name.is_empty() {
-                        format!("{} · Spawn in front of player", v.category)
+                        format!("{} — Spawn in front of player", v.category)
                     } else {
-                        format!("{} · {}", v.category, v.model_name)
+                        format!("{} — {}", v.category, v.model_name)
                     }
                 };
                 let needle = self.vehicle_search.trim().to_ascii_lowercase();
