@@ -81,6 +81,7 @@ El instalador verifica SHA-256. Para futuras actualizaciones, selecciona «Insta
 Cierra el juego y el lanzador. Instala Rust estable 1.88+ para `x86_64-pc-windows-msvc`, MSVC x64 y Windows SDK con la carga de trabajo Desarrollo para el escritorio con C++. Extrae el ZIP fuera de ambas carpetas o clona el repositorio con Git. Abre Developer PowerShell for VS junto a `Cargo.toml`.
 
 ```powershell
+$setup.Remove('ReleaseTag')
 & $installer @setup -BuildFromSource
 ```
 

@@ -81,6 +81,7 @@ The installer verifies SHA-256. For future updates, choose Install in Spofy and 
 Close the game and runner. Install stable Rust 1.88+ for `x86_64-pc-windows-msvc`, MSVC x64 and Windows SDK via the C++ desktop workload. Extract the source ZIP outside both folders or clone with Git. Open Developer PowerShell for VS at the root next to `Cargo.toml`.
 
 ```powershell
+$setup.Remove('ReleaseTag')
 & $installer @setup -BuildFromSource
 ```
 

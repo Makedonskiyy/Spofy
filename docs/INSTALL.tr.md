@@ -81,6 +81,7 @@ Yükleyici SHA-256 değerini doğrular. Sonraki güncellemeler için Spofy için
 Oyunu ve başlatıcıyı kapatın. `x86_64-pc-windows-msvc` için kararlı Rust 1.88+ sürümünü kurun. C++ ile masaüstü geliştirme iş yükünden MSVC x64 ve Windows SDK bileşenlerini yükleyin. ZIP dosyasını iki klasörün dışında bir yere çıkartın veya depoyu Git ile klonlayın. `Cargo.toml` klasöründe Developer PowerShell for VS açın.
 
 ```powershell
+$setup.Remove('ReleaseTag')
 & $installer @setup -BuildFromSource
 ```
 

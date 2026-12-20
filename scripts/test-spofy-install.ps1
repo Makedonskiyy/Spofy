@@ -80,6 +80,13 @@ try {
     Assert-SpofyFailure 'Release tag mismatch'
     $requestedTag = $null
     $params.Remove('ReleaseTag')
+    $params.Edition = 'Online'
+    $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Update')
+    try { $zip.GetEntry('Spofy-v1.2.3-Windows-x64/bins/online/Spofy.dll').Delete() } finally { $zip.Dispose() }
+    $fixtureHash = (Get-FileHash -LiteralPath $zipPath).Hash
+    Assert-SpofyFailure 'no online build for mods'
+    if (Test-Path -LiteralPath (Join-Path $secondTarget 'mods')) { throw 'Substituted an unavailable edition' }
+    $params.Remove('Edition')
     $params.RunnerDir = $runner
     # Exercise the source path without a compiler or the real workspace.
     $source = Join-Path $fixture 'Source'

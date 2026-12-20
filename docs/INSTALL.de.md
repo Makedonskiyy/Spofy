@@ -81,6 +81,7 @@ Das Skript prüft SHA-256. Wähle für spätere Updates in Spofy „Installieren
 Schließe Spiel und Launcher. Installiere Rust Stable ab 1.88 für `x86_64-pc-windows-msvc` sowie MSVC x64 und das Windows SDK über „Desktopentwicklung mit C++“. Entpacke die ZIP-Datei außerhalb beider Ordner oder klone das Repository mit Git. Öffne Developer PowerShell for VS im Ordner mit `Cargo.toml`.
 
 ```powershell
+$setup.Remove('ReleaseTag')
 & $installer @setup -BuildFromSource
 ```
 

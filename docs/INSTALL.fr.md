@@ -81,6 +81,7 @@ Le programme vérifie le SHA-256. Pour les mises à jour suivantes, cliquez sur 
 Fermez le jeu et le lanceur. Installez Rust stable 1.88+ pour `x86_64-pc-windows-msvc`, MSVC x64 et le SDK Windows via la charge de travail Développement Desktop en C++. Extrayez le ZIP hors des deux dossiers ou clonez le dépôt avec Git. Ouvrez Developer PowerShell for VS dans le dossier de `Cargo.toml`.
 
 ```powershell
+$setup.Remove('ReleaseTag')
 & $installer @setup -BuildFromSource
 ```
 

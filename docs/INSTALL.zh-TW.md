@@ -81,6 +81,7 @@ $setup.ConfirmModsSupport = $true
 關閉遊戲和啟動器。安裝適用於 `x86_64-pc-windows-msvc` 的 Rust 穩定版 1.88 或更新版本。透過「使用 C++ 的桌面開發」工作負載安裝 MSVC x64 和 Windows SDK。將 ZIP 解壓縮到遊戲和啟動器目錄以外的位置，或使用 Git 複製儲存庫。在 `Cargo.toml` 所在目錄開啟 Developer PowerShell for VS。
 
 ```powershell
+$setup.Remove('ReleaseTag')
 & $installer @setup -BuildFromSource
 ```
 

@@ -81,6 +81,7 @@ $setup.ConfirmModsSupport = $true
 Закройте игру и раннер. Нужны стабильный Rust 1.88+ для `x86_64-pc-windows-msvc`, MSVC x64 и Windows SDK из набора «Разработка классических приложений на C++». Распакуйте ZIP вне обеих папок или клонируйте проект через Git. Откройте Developer PowerShell for VS в папке с `Cargo.toml`.
 
 ```powershell
+$setup.Remove('ReleaseTag')
 & $installer @setup -BuildFromSource
 ```
 
