@@ -14,7 +14,7 @@
 
 Spofy is a **GTA 6 co-op mod and trainer** for Windows. Start a private session, send a friend a short code and meet in the same part of the world. For a group of two to five, one player can host from their PC.
 
-**[Download for Windows](https://github.com/Makedonskiyy/Spofy/releases/latest)** &nbsp; / &nbsp; [Spofy Docs](https://makedonskiyy.github.io/Spofy-Docs/) &nbsp; / &nbsp; [Report a problem](https://github.com/Makedonskiyy/Spofy/issues)
+**[Download for Windows](https://github.com/Makedonskiyy/Spofy/releases/latest)** &nbsp; / &nbsp; [Spofy Docs](https://makedonskiyy.github.io/Spofy-Docs/) &nbsp; / &nbsp; [Project board](https://github.com/users/Makedonskiyy/projects/3) &nbsp; / &nbsp; [Report a problem](https://github.com/Makedonskiyy/Spofy/issues)
 
 </div>
 
