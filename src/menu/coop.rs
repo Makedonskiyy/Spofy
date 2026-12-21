@@ -303,6 +303,27 @@ impl MenyooState {
                         )
                         .with_tag(roam_tag),
                     );
+                    #[cfg(feature = "coop")]
+                    if !crate::coop::is_connecting() {
+                        items.push(MenuItem::option(
+                            "Solo co-op test", Action::CoopToggleLoopbackPeer,
+                            "Start on an open street. A simulated player moves around the starting point and switches between walking and driving every 12 seconds if a vehicle is available.",
+                            true,
+                        ));
+                    }
+                } else if st.loopback_active {
+                    #[cfg(feature = "coop")]
+                    {
+                        items.push(MenuItem::option(
+                            "Pause packets for 4 s", Action::CoopPauseLoopback,
+                            "The player stops sending updates, then reconnects automatically. Watch the status on this row.",
+                            true,
+                        ).with_tag(crate::coop::practice::status()));
+                        items.push(MenuItem::option(
+                            "Stop solo test", Action::CoopToggleLoopbackPeer,
+                            "Remove the simulated player and close the local session.", true,
+                        ));
+                    }
                 } else {
                     if !st.room_code.is_empty() {
                         let is_pw = st.mode == crate::coop::COOP_MODE_HOST
@@ -934,16 +955,6 @@ impl MenyooState {
                             true,
                         ));
                     }
-                }
-                if self.cfg.developer_mode {
-                    items.push(MenuItem::sep("---Diagnostics---"));
-                    items.push(MenuItem::toggle(
-                        "Loopback Test Peer ([::1] IPv6)",
-                        st.loopback_active,
-                        Action::CoopToggleLoopbackPeer,
-                        "Spawns a local [::1] IPv6 test peer for offline testing.",
-                        true,
-                    ));
                 }
             }
 
@@ -1952,33 +1963,19 @@ impl MenyooState {
                     );
                 }
             }
+            Action::CoopPauseLoopback => {
+                #[cfg(feature = "coop")]
+                crate::coop::practice::pause();
+            }
             Action::CoopToggleLoopbackPeer => {
-                let active = crate::coop::status().loopback_active;
-                if active {
-                    if !hook::enqueue(MainThreadCmd::CoopStopLoopbackPeer) {
-                        crate::coop::stop_loopback_test_peer();
-                    }
-                    self.push_toast(
-                        "Online Co-Op",
-                        "Loopback Stopped",
-                        "Stopped the local [::1] test peer.",
-                        Duration::from_secs(3),
-                        false,
-                    );
+                let cmd = if crate::coop::status().loopback_active {
+                    MainThreadCmd::CoopStopLoopbackPeer
                 } else {
-                    if !hook::enqueue(MainThreadCmd::CoopStartLoopbackPeer) {
-                        let _ = crate::coop::start_loopback_test_peer(
-                            [0.0, 0.0, 10.0],
-                            self.rvas.protag_model_hash_0,
-                        );
-                    }
-                    self.push_toast(
-                        "Online Co-Op",
-                        "Loopback Peer Active",
-                        "Local [::1] test peer spawned nearby for offline testing.",
-                        Duration::from_secs(4),
-                        true,
-                    );
+                    MainThreadCmd::CoopStartLoopbackPeer
+                };
+                if !hook::enqueue(cmd) {
+                    self.push_toast("Spofy Online", "Game unavailable", "Try again after the world loads.",
+                        Duration::from_secs(3), false);
                 }
             }
             Action::CoopRideWithFriend => {

@@ -21931,7 +21931,7 @@ fn run_cmd_on_main_thread(base: u64, rvas: &RvaTable, cmd: MainThreadCmd) {
             apply_coop_start_loopback_peer(base, rvas);
         }
         MainThreadCmd::CoopStopLoopbackPeer => {
-            crate::coop::stop_loopback_test_peer();
+            if crate::coop::status().loopback_active { apply_coop_leave_lobby(base, rvas); }
         }
         MainThreadCmd::CoopRideWithFriend => {
             apply_coop_ride_with_friend(base, rvas);
@@ -89970,13 +89970,17 @@ fn sync_coop_peer_weapon(base: u64, rvas: &RvaTable, peer_ped: u64, weapon_hash:
     }
 }
 
+#[cfg(not(feature = "coop"))]
+fn apply_coop_start_loopback_peer(_: u64, _: &RvaTable) {}
+
+#[cfg(feature = "coop")]
 fn apply_coop_start_loopback_peer(base: u64, rvas: &RvaTable) {
-    let Some(ped) = read_local_ped(base, rvas) else {
-        let _ = crate::coop::start_loopback_test_peer([0.0, 0.0, 10.0], rvas.protag_model_hash_0);
+    let Some((ped, pos)) = read_local_ped(base,rvas)
+        .filter(|_| !is_world_transition_or_loading_live(base,rvas))
+        .and_then(|ped| trainer::read_entity_basis_and_pos(ped,rvas).map(|(_,_,_,p)|(ped,p))) else {
+        crate::coop::practice::report_error("Wait for your character to load", "Дождитесь загрузки персонажа");
         return;
     };
-    let pos = trainer::read_entity_basis_and_pos(ped, rvas)
-        .map_or([0.0, 0.0, 10.0], |(_, _, _, p)| p);
     let model = {
         let m = read_entity_model_hash64(ped);
         if m != 0 { m } else { rvas.protag_model_hash_0 }
@@ -89999,7 +90003,7 @@ fn apply_coop_start_loopback_peer(base: u64, rvas: &RvaTable) {
         })
         .or_else(|| rvas.builtin_vehicles.first().map(|v| v.hash64))
         .unwrap_or(0);
-    let _ = crate::coop::start_loopback_test_peer_ex(pos, model, veh_hash);
+    crate::coop::practice::start(pos, model, veh_hash);
 }
 
 /// Returns `true` when `g_PedPool` has at least `min_free` free slots (prevents pool-exhaustion crashes!).
@@ -93401,7 +93405,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         // Validate existing entities on a subsequent engine tick. A nonzero
         // spawn return value alone cannot prove streaming or seating succeeded.
         #[cfg(feature = "coop")]
-        if (peer.is_host && crate::coop::loading::visible()) || peer.join_ticket.is_some() {
+        if (peer.is_host && crate::coop::loading::visible()) || peer.join_ticket.is_some()
+            || crate::coop::practice::should_check(peer.peer_id) {
             let at_anchor = |ptr| trainer::read_entity_basis_and_pos(ptr, rvas)
                 .is_some_and(|(_, _, _, here)| {
                     (here[0] - peer_anchor[0]).powi(2) + (here[1] - peer_anchor[1]).powi(2)
@@ -93436,6 +93441,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     }
                 })
             };
+            crate::coop::practice::observe(peer.peer_id, actor, vehicle, peer.in_vehicle);
             if peer.is_host {
                 host_entities = (actor, vehicle);
             }

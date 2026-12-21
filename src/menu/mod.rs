@@ -1503,7 +1503,7 @@ pub(crate) fn migrate_legacy_favourite<'a>(
         ("coop_online", "Top Session Bar HUD") => ("coop_hud_chat", "Top Session Bar HUD"),
         ("coop_online", "Minimap Player Blips") => ("coop_hud_chat", "Minimap Player Blips"),
         ("coop_online", "Live Killfeed HUD") => ("coop_hud_chat", "Live Killfeed HUD"),
-        ("coop_online", "Loopback Test Peer ([::1] IPv6)") => ("coop_advanced_net", "Loopback Test Peer ([::1] IPv6)"),
+        ("coop_online" | "coop_advanced_net", "Loopback Test Peer ([::1] IPv6)") => ("coop_online", "Solo co-op test"),
         ("coop_online", "Direct LAN / VPN Host (No Room Code)") => ("coop_advanced_net", "Direct LAN / VPN Host (No Room Code)"),
         ("settings", "Open Keybind") => ("settings_input", "Open Keybind"),
         ("settings", "Block ALL Game Input While Menu Open") => ("settings_input", "Block ALL Game Input While Menu Open"),
@@ -2508,6 +2508,7 @@ pub enum Action {
     CoopToggleNametags,
     CoopTeleportToPeer,
     CoopToggleLoopbackPeer,
+    CoopPauseLoopback,
     CoopRideWithFriend,
     CoopSendQuickChat(usize),
     CoopSendTeleportInvite,
@@ -12181,6 +12182,7 @@ impl MenyooState {
             | Action::CoopToggleNametags
             | Action::CoopTeleportToPeer
             | Action::CoopToggleLoopbackPeer
+            | Action::CoopPauseLoopback
             | Action::CoopRideWithFriend
             | Action::CoopSendQuickChat(_)
             | Action::CoopSendTeleportInvite
@@ -24312,6 +24314,7 @@ impl MenyooState {
             | Action::CoopToggleNametags
             | Action::CoopTeleportToPeer
             | Action::CoopToggleLoopbackPeer
+            | Action::CoopPauseLoopback
             | Action::CoopRideWithFriend
             | Action::CoopSendQuickChat(_)
             | Action::CoopSendTeleportInvite
@@ -26179,15 +26182,14 @@ mod tests {
         assert!(s.cfg.keep_weapons_on_model_change);
         assert!(hook::keep_weapons_on_swap());
 
-        // Direct LAN / VPN & developer-gated Loopback Peer in CoopAdvancedNet
+        // The local test is available from Play without developer mode.
         #[cfg(feature = "coop")]
         {
             s.enter_sub(SubmenuId::CoopAdvancedNet);
             assert!(s.build_items().iter().any(|it| it.label.contains("Direct LAN / VPN Host")));
-            assert!(!s.build_items().iter().any(|it| it.label.contains("Loopback Test Peer")));
-            s.cfg.developer_mode = true;
-            assert!(s.build_items().iter().any(|it| it.label.contains("Loopback Test Peer")));
             s.cfg.developer_mode = false;
+            s.enter_sub(SubmenuId::CoopOnline);
+            assert!(s.build_items().iter().any(|it| it.action == Action::CoopToggleLoopbackPeer));
             s.execute(Action::CoopToggleNametags, 1);
             assert!(!crate::coop::status().show_nametags);
             s.execute(Action::CoopToggleNametags, 1);

@@ -20,6 +20,7 @@ mod schedule;
 pub(crate) mod loading;
 pub(crate) mod ready;
 mod recovery;
+pub(crate) mod practice;
 mod transport;
 use std::io::{Read, Write};
 use std::net::{
@@ -14451,6 +14452,10 @@ fn host_lobby_ephemeral(player_name: &str) -> Result<(String, u16), String> {
 }
 
 fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), String> {
+    open_direct_host(bind_port, player_name, false)
+}
+
+fn open_direct_host(bind_port: u16, player_name: &str, solo: bool) -> Result<(String, u16), String> {
     // Stop any lingering standalone/room-owned embedded relay (e.g. `:27019`) FIRST so Direct LAN /
     // VPN Host never collides with an old relay port or displays stale `:27019` relay metadata!
     stop_embedded_relay();
@@ -14461,7 +14466,14 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
     } else {
         bind_port
     };
-    let (sock, ipv4_socket, actual_port, is_v6) = bind_dual_stack_udp(requested_port)
+    let (sock, ipv4_socket, actual_port, is_v6) = if solo {
+        let local = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| e.to_string())?;
+        local.set_nonblocking(true).map_err(|e| e.to_string())?;
+        configure_coop_udp_socket(&local);
+        let port = local.local_addr().map_err(|e| e.to_string())?.port();
+        (local, None, port, false)
+    } else {
+        bind_dual_stack_udp(requested_port)
         .or_else(|first_err| {
             if requested_port != 0 {
                 // If the configured port is busy (e.g. second local instance or another app), fall back
@@ -14470,7 +14482,8 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
             } else {
                 Err(first_err)
             }
-        })?;
+        })?
+    };
     let actual_port = ipv4_socket
         .as_ref()
         .and_then(|s| s.local_addr().ok())
@@ -14478,10 +14491,10 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
         .map(|a| a.port())
         .filter(|&p| p != 0)
         .unwrap_or(actual_port);
-    let (beacon_tx_socket, beacon_tx_v6_socket) = create_lan_beacon_tx_sockets();
-    let lan_v4_opt = detect_local_ipv4();
+    let (beacon_tx_socket, beacon_tx_v6_socket) = if solo { (None, None) } else { create_lan_beacon_tx_sockets() };
+    let lan_v4_opt = if solo { None } else { detect_local_ipv4() };
     let v6_opt = if is_v6 { detect_local_ipv6() } else { None };
-    let has_v4_listener = !is_v6 || ipv4_socket.is_some();
+    let has_v4_listener = !solo && (!is_v6 || ipv4_socket.is_some());
     let lan_ipv4_display = if has_v4_listener {
         if let Some(v4) = lan_v4_opt {
             format!("{v4}:{actual_port}")
@@ -14498,7 +14511,9 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
     } else {
         String::new()
     };
-    let bind_display = if !lan_ipv4_display.is_empty() {
+    let bind_display = if solo {
+        format!("127.0.0.1:{actual_port}")
+    } else if !lan_ipv4_display.is_empty() {
         lan_ipv4_display.clone()
     } else if !ipv6_display.is_empty() {
         ipv6_display.clone()
@@ -14511,7 +14526,7 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
         player_name.trim().chars().take(12).collect()
     };
     let local_id = generate_peer_id();
-    {
+    if !solo {
         let beacon = encode_lan_beacon(local_id, actual_port, 0, &clean_name, v6_opt);
         broadcast_lan_beacon_v2(
             beacon_tx_socket.as_ref(),
@@ -14545,7 +14560,7 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
         rt.host_addr = None;
         rt.remote_display.clear();
         reset_runtime_session_fields(&mut rt);
-        rt.versioned_room = bind_port != 0;
+        rt.versioned_room = solo || bind_port != 0;
         rt.last_beacon_tx = Some(Instant::now());
         clear_session_room_meta();
         set_host_default_lobby_name(&rt.player_name);
@@ -15684,17 +15699,17 @@ pub fn start_loopback_test_peer_impaired(
     start_loopback_test_peer_ex(anchor_pos, default_ped_hash, default_veh_hash)
 }
 
-/// Local test peer exercising on-foot run/sprint, vehicle driving, lights/steering & chat.
+/// Local UDP peer exercising admission, running, driving and steering.
 pub fn start_loopback_test_peer_ex(
     anchor_pos: [f32; 3],
     default_ped_hash: u64,
     default_veh_hash: u64,
 ) -> Result<String, String> {
     if !is_active() {
-        let _ = host_lobby(DEFAULT_COOP_PORT, "Host")?;
+        open_direct_host(0, "Solo", true)?;
     }
     stop_loopback_test_peer();
-    let (target, sock) = {
+    let (target, sock, host_id) = {
         let rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
         // Binding IPv6 can succeed even on machines that drop ::1 datagrams.
         let local_sa = rt.ipv4_socket.as_ref().or(rt.socket.as_ref()).and_then(|s| s.local_addr().ok());
@@ -15707,7 +15722,7 @@ pub fn start_loopback_test_peer_ex(
                     0,
                 )))
                 .map_err(|e| format!("IPv4 127.0.0.1 loopback socket failed: {e}"))?;
-                (target, sock)
+                (target, sock, rt.local_peer_id)
             }
             _ => {
                 let target = SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0));
@@ -15718,15 +15733,17 @@ pub fn start_loopback_test_peer_ex(
                     0,
                 )))
                 .map_err(|e| format!("IPv6 [::1] loopback socket failed: {e}"))?;
-                (target, sock)
+                (target, sock, rt.local_peer_id)
             }
         }
     };
     let stop_flag = std::sync::Arc::new(AtomicBool::new(false));
     let stop_clone = stop_flag.clone();
-    let peer_id = generate_peer_id().wrapping_add(0x0001_0001);
-
-    let handle = std::thread::spawn(move || {
+    let mut peer_id = generate_peer_id().wrapping_add(0x0001_0001).max(1);
+    if peer_id == host_id { peer_id = peer_id.wrapping_add(1).max(1); }
+    sock.set_nonblocking(true).map_err(|e| e.to_string())?;
+    practice::begin(peer_id);
+    let handle = std::thread::Builder::new().name("Spofy solo".into()).spawn(move || {
         let init_pose = compute_loopback_orbit_pose(anchor_pos, 0.0, default_veh_hash != 0);
         let safe_anchor = if anchor_pos.iter().all(|v| v.is_finite() && v.abs() < 80_000.0) {
             [
@@ -15750,17 +15767,9 @@ pub fn start_loopback_test_peer_ex(
             ..CoopPacket::default()
         };
         let _ = sock.send_to(&hello.encode(), target);
-        let hello_chat = CoopEvent {
-            peer_id,
-            kind: CoopEventKind::QuickChat {
-                sender: "LoopbackP2".to_owned(),
-                text: "Hop in! Let's roll!".to_owned(),
-            },
-        };
-        let _ = sock.send_to(&hello_chat.encode(), target);
         let start = Instant::now();
         let mut seq = 1u16;
-        let mut sent_shot = false;
+        let mut feedback = practice::Feedback::new(host_id, peer_id);
         #[cfg(any(test, feature = "live-verify"))]
         let mut delay_queue: Vec<(Instant, Vec<u8>)> = Vec::new();
         #[cfg(any(test, feature = "live-verify"))]
@@ -15768,6 +15777,11 @@ pub fn start_loopback_test_peer_ex(
             .map_or(0x0401_5EED_C0DE_1234, |c| c.seed.max(1));
         while !stop_clone.load(Ordering::Relaxed) {
             let t = start.elapsed().as_secs_f32();
+            if feedback.paused() {
+                std::thread::sleep(Duration::from_millis(33));
+                continue;
+            }
+            feedback.receive(&sock, target);
             let pose = compute_loopback_orbit_pose(safe_anchor, t, default_veh_hash != 0);
             let flags = if pose.drive_phase { FLAG_IN_VEHICLE } else { 0 };
             let action_flags = if pose.drive_phase { ACT_IN_VEH } else { ACT_RUN };
@@ -15803,7 +15817,7 @@ pub fn start_loopback_test_peer_ex(
                 seq,
                 ..CoopPacket::default()
             };
-            let versioned = ready::State::guest(&pkt.encode(), 0, 0);
+            let versioned = feedback.state(&pkt.encode());
             let encoded = versioned.bytes();
             #[cfg(any(test, feature = "live-verify"))]
             {
@@ -15823,22 +15837,6 @@ pub fn start_loopback_test_peer_ex(
             #[cfg(not(any(test, feature = "live-verify")))]
             {
                 let _ = sock.send_to(&encoded, target);
-            }
-            if !sent_shot && seq == 18 {
-                sent_shot = true;
-                let shot = CoopEvent {
-                    peer_id,
-                    kind: CoopEventKind::WeaponShot {
-                        start: [pose.pos[0], pose.pos[1], pose.pos[2] + 1.35],
-                        end: [
-                            pose.pos[0] + pose.vel[0] * 2.5,
-                            pose.pos[1] + pose.vel[1] * 2.5,
-                            pose.pos[2] + 1.15,
-                        ],
-                        weapon_hash: 0,
-                    },
-                };
-                let _ = sock.send_to(&shot.encode(), target);
             }
             seq = seq.wrapping_add(1);
             #[cfg(any(test, feature = "live-verify"))]
@@ -15876,7 +15874,7 @@ pub fn start_loopback_test_peer_ex(
             ..CoopPacket::default()
         };
         let _ = sock.send_to(&bye.encode(), target);
-    });
+    }).map_err(|e| e.to_string())?;
 
     {
         let mut rt = COOP_RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -15902,6 +15900,7 @@ pub fn stop_loopback_test_peer() {
             let _ = jh.join();
         }
     }
+    practice::reset();
 }
 
 /// Returns `(peer_name, [x, y, z])` for the first active synced peer with a valid world pose (for `Teleport to Friend`).
