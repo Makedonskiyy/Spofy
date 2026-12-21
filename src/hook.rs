@@ -5245,7 +5245,15 @@ pub fn enqueue_load_saved_vehicle(
         warp_inside,
     })
 }
-static PENDING_VEH_WARP: Mutex<Option<(u64, i32, u8)>> = Mutex::new(None);
+struct PendingDriver {
+    veh: u64,
+    ped: u64,
+    entity: u32,
+    previous: Option<u64>,
+    ticks: u8,
+    confirmed: bool,
+}
+static PENDING_VEH_WARP: Mutex<Option<PendingDriver>> = Mutex::new(None);
 static PENDING_SPAWNED_VEH_UNLOCK: Mutex<Option<(u64, u8)>> = Mutex::new(None);
 /// Bounded tracker of manually spawned vehicles promoted to `POPTYPE_PERMANENT (6)` via
 /// `CVehicle::SetPopType` (`0x00cb6f80`) so ambient traffic culling never despawns them.
@@ -19778,7 +19786,7 @@ fn complete_veh_drop_ptr(
             }
             drop_vehicle_in_front_of_player(base, rvas, veh, warp_inside);
             if warp_inside {
-                let _ = warp_local_ped_into_vehicle_reliable(base, rvas, veh, 0);
+                queue_spawn_driver(base, rvas, veh);
             }
             if let Ok(mut g) = PENDING_SAVED_VEH_POST.try_lock()
                 && let Some(preset) = g.take()
@@ -19808,7 +19816,7 @@ fn complete_veh_drop_ptr(
                 drop_vehicle_in_front_of_player(base, rvas, veh, warp_inside);
             }
             if warp_inside {
-                let _ = warp_local_ped_into_vehicle_reliable(base, rvas, veh, 0);
+                queue_spawn_driver(base, rvas, veh);
             }
         }
         Some(VehPostSpawn::SpoonerPreview(hash64, preview_gen)) => {
@@ -19869,7 +19877,7 @@ fn complete_veh_drop_ptr(
             }
             drop_vehicle_in_front_of_player(base, rvas, veh, warp_inside);
             if warp_inside {
-                let _ = warp_local_ped_into_vehicle_reliable(base, rvas, veh, 0);
+                queue_spawn_driver(base, rvas, veh);
             }
             log_veh_spawn_breadcrumb(&format!(
                 "done handle=0x{handle_dbg:X} veh=0x{veh:X} warp={warp_inside}"
@@ -20583,7 +20591,7 @@ fn run_cmd_on_main_thread(base: u64, rvas: &RvaTable, cmd: MainThreadCmd) {
         MainThreadCmd::WarpIntoLastSpawnedVehicle => {
             let veh = DIAG_LAST_SPAWNED_VEH.load(Ordering::Relaxed);
             if veh > 0x10000 {
-                let _ = warp_local_ped_into_vehicle_reliable(base, rvas, veh, 0);
+                queue_spawn_driver(base, rvas, veh);
             }
         }
         MainThreadCmd::FlipVehicleUpright => apply_flip_vehicle_upright(base, rvas),
@@ -32433,68 +32441,79 @@ fn warp_local_ped_into_vehicle(base: u64, rvas: &RvaTable, veh: u64, seat_idx: i
     ok
 }
 
-/// Warps the local player into `veh` and, if frame-0 vehicle seat/physics initialization isn't
-/// complete yet (`read_current_vehicle != Some(veh)`), schedules a bounded ~15-tick main-thread
-/// retry until cleanly seated in the driver's seat with engine ON!
-fn warp_local_ped_into_vehicle_reliable(base: u64, rvas: &RvaTable, veh: u64, seat_idx: i32) -> bool {
-    if !vehicle_has_usable_seat(base, rvas, veh) {
-        if let Ok(mut w) = PENDING_VEH_WARP.try_lock() {
-            *w = None;
-        }
-        HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
-        return false;
+// A fresh vehicle may not have a seat manager on its creation frame. Let the
+// engine publish it before attaching the local player, then check both ends.
+fn queue_spawn_driver(base: u64, rvas: &RvaTable, veh: u64) {
+    let Ok(mut slot) = PENDING_VEH_WARP.try_lock() else { return };
+    *slot = None;
+    HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
+    if veh <= 0x10000 || read_vehicle_type(veh, rvas) == Some(14) {
+        return;
     }
-    let ok = warp_local_ped_into_vehicle(base, rvas, veh, seat_idx);
-    if read_current_vehicle(base, rvas) == Some(veh) {
-        if let Ok(mut w) = PENDING_VEH_WARP.try_lock() {
-            *w = None;
-        }
-        HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
-        ensure_warped_vehicle_ready(base, rvas, veh);
-        return true;
-    }
-    if let Ok(mut w) = PENDING_VEH_WARP.try_lock() {
-        *w = Some((veh, seat_idx, 15));
-        HAS_PENDING_VEH_WARP.store(true, Ordering::Release);
-    }
-    ok
+    let Some(ped) = read_local_ped(base, rvas) else { return };
+    *slot = Some(PendingDriver {
+        veh, ped,
+        entity: trainer::safe_read::<u32>((veh + rvas.ped_entity_id) as usize).unwrap_or(0),
+        previous: read_ped_vehicle_ptr(base, rvas, ped),
+        ticks: 0,
+        confirmed: false,
+    });
+    HAS_PENDING_VEH_WARP.store(true, Ordering::Release);
+}
+
+fn driver_attached(veh: u64, ped: u64, current: Option<u64>, driver: Option<u64>) -> bool {
+    current == Some(veh) && driver == Some(ped)
+}
+
+#[test]
+fn driver_requires_matching_vehicle_and_seat() {
+    assert!(!driver_attached(10, 11, Some(10), None));
+    assert!(!driver_attached(10, 11, Some(10), Some(12)));
+    assert!(!driver_attached(10, 11, None, Some(11)));
+    assert!(driver_attached(10, 11, Some(10), Some(11)));
 }
 
 fn step_pending_veh_warp(base: u64, rvas: &RvaTable) {
-    let item = match PENDING_VEH_WARP.try_lock() {
-        Ok(mut g) => match g.take() {
-            Some(v) => v,
-            None => {
-                HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
-                return;
-            }
-        },
-        Err(_) => return,
-    };
-    let (veh, seat_idx, rem) = item;
-    if veh < 0x10000 || !trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, veh) {
-        HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
+    let Ok(mut slot) = PENDING_VEH_WARP.try_lock() else { return };
+    HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
+    let Some(mut req) = slot.take() else { return };
+    let (veh, ped) = (req.veh, req.ped);
+    if read_local_ped(base, rvas) != Some(ped)
+        || !trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, veh)
+        || read_vehicle_type(veh, rvas) == Some(14)
+    {
         return;
     }
-    if read_current_vehicle(base, rvas) == Some(veh) {
-        ensure_warped_vehicle_ready(base, rvas, veh);
-        HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
-        return;
-    }
-    let _ = warp_local_ped_into_vehicle(base, rvas, veh, seat_idx);
-    if read_current_vehicle(base, rvas) == Some(veh) {
-        ensure_warped_vehicle_ready(base, rvas, veh);
-        HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
-        return;
-    }
-    if rem > 1 {
-        if let Ok(mut g) = PENDING_VEH_WARP.try_lock() {
-            *g = Some((veh, seat_idx, rem - 1));
+    let Some(entity) = trainer::safe_read::<u32>((veh + rvas.ped_entity_id) as usize) else { return };
+    if req.entity != 0 && req.entity != entity { return; }
+    req.entity = entity;
+    let current = read_ped_vehicle_ptr(base, rvas, ped);
+    if current.is_some() && current != Some(veh) && current != req.previous { return; }
+    if entity != 0 && vehicle_has_usable_seat(base, rvas, veh) {
+        let seat = resolve_driver_seat_idx(base, rvas, veh);
+        let driver = if rvas.fn_veh_get_ped_in_seat != 0 {
+            read_veh_seat_ped_safe(base, rvas, veh, seat)
         } else {
-            HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
+            (read_ped_seat_index_in_veh(base, rvas, veh, ped) == 0).then_some(ped)
+        };
+        if driver.is_some_and(|p| p != ped) { return; }
+        let attached = driver_attached(veh, ped, current, driver);
+        if attached && req.confirmed {
+            ensure_warped_vehicle_ready(base, rvas, veh);
+            crate::diagnostics::event("vehicle.driver_seated");
+            return;
         }
+        req.confirmed = attached;
+        if !attached && req.ticks % 4 == 0 {
+            let _ = warp_any_ped_into_vehicle(base, rvas, ped, veh, 0);
+        }
+    }
+    req.ticks += 1;
+    if req.ticks < 32 {
+        *slot = Some(req);
+        HAS_PENDING_VEH_WARP.store(true, Ordering::Release);
     } else {
-        HAS_PENDING_VEH_WARP.store(false, Ordering::Relaxed);
+        crate::diagnostics::event("vehicle.driver_seat_timeout");
     }
 }
 
@@ -33929,7 +33948,7 @@ fn step_fun_gun(base: u64, rvas: &RvaTable) {
                 &[ped],
             ) {
                 let _ = bypass_vehicle_immobilizer(base, rvas, veh, false);
-                let _ = warp_local_ped_into_vehicle_reliable(base, rvas, veh, 0);
+                queue_spawn_driver(base, rvas, veh);
             }
         }
         14 => {
@@ -53346,7 +53365,7 @@ fn apply_warp_to_nearest_train(base: u64, rvas: &RvaTable) {
         }
     }
     if let Some(v) = chosen {
-        let _ = warp_local_ped_into_vehicle_reliable(base, rvas, v, 0);
+        queue_spawn_driver(base, rvas, v);
     }
 }
 
@@ -57790,7 +57809,7 @@ fn spooner_target_veh_action(base: u64, rvas: &RvaTable, action: u8) {
         }
         5 => apply_ignite_vehicle_engine(base, rvas),
         6 => {
-            let _ = warp_local_ped_into_vehicle_reliable(base, rvas, ptr, 0);
+            queue_spawn_driver(base, rvas, ptr);
         }
         7 => apply_super_wash_vehicle(base, rvas),
         _ => {}
@@ -92365,17 +92384,15 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     // Auto-Teleport to Host on Join (paused cleanly while a Story Cutscene is playing!).
     // `coop.rs` already applies the single clean `(+2.5, 0.0, +0.3)` offset and origin guard.
     if !actions.cutscene_paused
-        && let Some((host_name, hpos)) = actions.auto_teleport_pos
+        && !coop_world_suspended
+        && let Some((_, hpos)) = actions.auto_teleport_pos
         && hpos[0].is_finite()
         && hpos[1].is_finite()
         && hpos[2].is_finite()
         && hpos[0].hypot(hpos[1]) > 10.0
     {
         apply_teleport_safe_ex(base, rvas, hpos, false, true);
-        push_coop_toast(
-            "Online Co-Op".to_owned(),
-            format!("Auto-teleported to {host_name}!"),
-        );
+        crate::diagnostics::event("net.join_move_requested");
     }
 
     // `v4.2.6` (`1581685043808575650`): Safe Host `Summon All` consumer with ocean/sky/origin/OOB
@@ -93245,6 +93262,11 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     }
     let connected_peer_count = actions.peers.len();
     let mut live_anchors: Vec<(u32, [f32; 3])> = Vec::with_capacity(connected_peer_count);
+    #[cfg(feature = "coop")]
+    let host_live = crate::coop::loading::visible() && actions.peers.iter().any(|peer| {
+        peer.is_host && peer.has_valid_pose && peer.spawned_ped_ptr > 0x10000
+            && trainer::is_entity_live_in_pool(base, rvas, rvas.ped_pool, peer.spawned_ped_ptr)
+    });
     let mut peer_veh_targets: Vec<(u32, u64)> = Vec::with_capacity(actions.peers.len());
     let mut pvp_proxy_peds: Vec<u64> = Vec::with_capacity(actions.peers.len().min(64));
     let mut peer_live_info: Vec<(u32, u64, u64, u64, u32, bool)> =
@@ -97868,7 +97890,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     if crate::coop::loading::visible() && !spawn_and_bridge_suspended {
         let pending = COOP_WORLD_SYNC_ENTS.try_lock().map_or(true, |ws| ws.iter().any(|slot|
             slot.ent_ptr <= 0x10000 && slot.model_hash != 0 && !slot.pending_dead));
-        crate::coop::loading::applied(join_gen, pending);
+        crate::coop::loading::applied(join_gen, pending, host_live);
     }
 }
 

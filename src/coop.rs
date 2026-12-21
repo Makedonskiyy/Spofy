@@ -1815,6 +1815,8 @@ struct CoopRuntime {
     client_last_ws_deliver_ms: u64,
     last_tx_discrete_sig: u64,
     pending_auto_tp_to_host: bool,
+    join_move: loading::JoinMove,
+    roster_checked: Option<Instant>,
     last_tx: Option<Instant>,
     last_active_tx_at: Option<Instant>,
     last_hole_punch_tx: Option<Instant>,
@@ -2010,6 +2012,8 @@ impl CoopRuntime {
             client_last_ws_deliver_ms: 0,
             last_tx_discrete_sig: 0,
             pending_auto_tp_to_host: false,
+            join_move: loading::JoinMove::EMPTY,
+            roster_checked: None,
             last_tx: None,
             last_active_tx_at: None,
             last_hole_punch_tx: None,
@@ -7074,6 +7078,31 @@ pub fn status() -> CoopStatus {
     st
 }
 
+// Same authenticated registration as NAT recovery. Existing members get
+// RoomJoined with the current roster, even in a full two-player room.
+fn room_registration(rt: &CoopRuntime) -> Vec<u8> {
+    if rt.room_pass_hash64 != 0 {
+        RelayMessage::JoinRoomWithSecret {
+            room_code: rt.room_code,
+            peer_id: rt.local_peer_id,
+            name: rt.player_name.clone(),
+            platform: PlatformTag::PcWindows,
+            local_lan_port: rt.bind_port,
+            pass_hash64: rt.room_pass_hash64,
+        }
+        .encode()
+    } else {
+        RelayMessage::JoinRoom {
+            room_code: rt.room_code,
+            peer_id: rt.local_peer_id,
+            name: rt.player_name.clone(),
+            platform: PlatformTag::PcWindows,
+            local_lan_port: rt.bind_port,
+        }
+        .encode()
+    }
+}
+
 fn send_udp_locked(rt: &CoopRuntime, bytes: &[u8], dst: SocketAddr) -> bool {
     if let Some(sent) = rt.transport.as_ref().and_then(|io| io.enqueue(bytes, dst)) {
         return sent;
@@ -7142,7 +7171,7 @@ fn send_relay_subset(rt: &CoopRuntime, bytes: &[u8], ids: &[u32]) -> bool {
     if ids.is_empty() || rt.room_code.is_zero() {
         return false;
     }
-    let targets = if ids.len() == rt.peers.len() { &[0][..] } else { ids };
+    let targets = if ids.len() == rt.peers.len() && rt.peers.iter().all(|p| ids.contains(&p.peer_id)) { &[0][..] } else { ids };
     let mut any = false;
     for &target_peer_id in targets {
         let fwd = RelayMessage::RelayForward {
@@ -12374,6 +12403,8 @@ fn reset_runtime_session_fields(rt: &mut CoopRuntime) {
     rt.client_last_ws_deliver_ms = 0;
     rt.last_tx_discrete_sig = 0;
     rt.pending_auto_tp_to_host = false;
+    rt.join_move = Default::default();
+    rt.roster_checked = Some(Instant::now());
     rt.last_tx = None;
     rt.last_active_tx_at = None;
     rt.last_hole_punch_tx = None;
@@ -17265,6 +17296,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                     peers,
                                     ..
                                 } if from_expected_ctrl && room_code == network.room_code => {
+                                    crate::diagnostics::value("net.roster_size", peers.len() as u64);
                                     rejoined_room = Some(host_peer_id);
                                     observed_public_update = Some(public_addr);
                                     need_punch_sync_broadcast = true;
@@ -17517,6 +17549,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         crate::diagnostics::event("net.host_migrated");
         rt.baseline = Default::default();
         rt.host_state_seen = false;
+        rt.join_move = loading::JoinMove::EMPTY;
         rt.last_keyframe = None;
         let new_host_name = if new_host_id == rt.local_peer_id {
             if rt.player_name.is_empty() {
@@ -17703,26 +17736,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                 "[COOP] Relay reported NotInRoom — auto re-registering ({}/3)",
                                 rt.relay_rejoin_attempts
                             );
-                            let rejoin = if rt.room_pass_hash64 != 0 {
-                                RelayMessage::JoinRoomWithSecret {
-                                    room_code: rt.room_code,
-                                    peer_id: rt.local_peer_id,
-                                    name: rt.player_name.clone(),
-                                    platform: PlatformTag::PcWindows,
-                                    local_lan_port: rt.bind_port,
-                                    pass_hash64: rt.room_pass_hash64,
-                                }
-                                .encode()
-                            } else {
-                                RelayMessage::JoinRoom {
-                                    room_code: rt.room_code,
-                                    peer_id: rt.local_peer_id,
-                                    name: rt.player_name.clone(),
-                                    platform: PlatformTag::PcWindows,
-                                    local_lan_port: rt.bind_port,
-                                }
-                                .encode()
-                            };
+                            let rejoin = room_registration(&rt);
                             let _ = send_udp_locked(&rt, &rejoin, r_addr);
                         } else {
                             crate::diagnostics::report_warning!("net.rejoin_failed",
@@ -17985,6 +17999,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         rt.host_peer_id = pkt.peer_id;
                     }
                     if pkt.kind == PKT_STATE {
+                        if !rt.host_state_seen {
+                            crate::diagnostics::event("net.first_host_state");
+                        }
                         rt.host_state_seen = true;
                         rt.host_traffic = rx_ext.traffic;
                         let host_ff = (pkt.flags & FLAG_FRIENDLY_FIRE) != 0;
@@ -18093,24 +18110,23 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                             }
                         }
                     }
-                    if pkt.kind == PKT_STATE && !actions.cutscene_paused && rt.pending_auto_tp_to_host
-                        && COOP_RIDING_PEER_ID.load(Ordering::Relaxed) == 0
-                    {
-                        let hpos = if (pkt.flags & FLAG_IN_VEHICLE) != 0 {
-                            pkt.veh_pos
-                        } else {
-                            pkt.pos
-                        };
-                        if hpos[0].is_finite()
-                            && hpos[1].is_finite()
-                            && hpos[2].is_finite()
-                            && hpos[0].hypot(hpos[1]) > 10.0
+                    if pkt.kind == PKT_STATE && !actions.cutscene_paused && rt.pending_auto_tp_to_host {
+                        let hpos = if pkt.flags & FLAG_IN_VEHICLE != 0 { pkt.veh_pos } else { pkt.pos };
+                        if !COOP_AUTO_TP_HOST.load(Ordering::Relaxed)
+                            || COOP_RIDING_PEER_ID.load(Ordering::Relaxed) != 0
                         {
                             rt.pending_auto_tp_to_host = false;
-                            actions.auto_teleport_pos = Some((
-                                format!("{} {}", pkt.platform.badge(), pkt.name),
-                                [hpos[0] + 2.5, hpos[1], hpos[2] + 0.3],
-                            ));
+                        } else {
+                            match rt.join_move.step(now_ms, local.pos, hpos) {
+                                loading::Move::Reached => {
+                                    rt.pending_auto_tp_to_host = false;
+                                    crate::diagnostics::event("net.join_at_host");
+                                }
+                                loading::Move::Request(target) => {
+                                    actions.auto_teleport_pos = Some((pkt.name.clone(), target));
+                                }
+                                loading::Move::Wait => {}
+                            }
                         }
                     }
                     if effective_sync_world() && (pkt.flags & FLAG_SYNC_WORLD) != 0 {
@@ -21647,6 +21663,19 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     peer.pending_direct_ping = Some(now_ms);
                 }
             }
+        }
+
+        // PeerIntro is a single UDP datagram. If it was lost, a host with
+        // no peers cannot authenticate the guest's direct probes at all.
+        if !rt.room_code.is_zero() && !rt.is_dedicated_server
+            && ((rt.mode == COOP_MODE_HOST && rt.peers.is_empty())
+                || (rt.mode == COOP_MODE_CLIENT && !rt.host_state_seen))
+            && rt.roster_checked.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(5))
+            && rt.relay_rejoin_attempts == 0
+        {
+            rt.roster_checked = Some(now);
+            let _ = send_udp_locked(&rt, &room_registration(&rt), r_addr);
+            crate::diagnostics::event("net.roster_refresh");
         }
 
         // Seamless < 2.5 s direct failover back to relay + 3-path background hole-punch upgrade!

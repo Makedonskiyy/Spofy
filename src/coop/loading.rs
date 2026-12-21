@@ -113,7 +113,40 @@ pub(crate) struct View {
     pub ping: Option<u32>,
 }
 
+#[derive(Default)]
+pub(super) struct JoinMove {
+    requested: Option<u64>,
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Move {
+    Wait,
+    Request([f32; 3]),
+    Reached,
+}
+
+impl JoinMove {
+    pub(super) const EMPTY: Self = Self { requested: None };
+    // Movement requests can be discarded by the engine during streaming.
+    // Only a subsequent local frame acknowledges arrival. Never chase a
+    // moving host once inside the streaming radius after a request.
+    pub(super) fn step(&mut self, now: u64, pos: [f32; 3], host: [f32; 3]) -> Move {
+        if !is_valid_world_pos(pos) || !is_valid_world_pos(host) { return Move::Wait; }
+        let d = dist3(pos, host);
+        if d <= 8. || (self.requested.is_some() && d <= WORLD_SYNC_PROXIMITY_M) {
+            return Move::Reached;
+        }
+        if host[0].hypot(host[1]) <= 10. || self.requested.is_some_and(|t| now.saturating_sub(t) < 2000) {
+            return Move::Wait;
+        }
+        self.requested = Some(now);
+        Move::Request([host[0] + 2.5, host[1], host[2] + 0.3])
+    }
+}
+
 struct Join {
+    traffic_since: Option<Instant>,
+    require_host_entity: bool,
     started: Instant,
     generation: Option<u64>,
     stage: Stage,
@@ -161,6 +194,8 @@ pub(super) fn notify(title: String, body: String) {
 pub(super) fn spawn(work: impl FnOnce() + Send + 'static) {
     CANCEL.store(false, Ordering::Release);
     *JOIN.lock().unwrap() = Some(Join {
+        traffic_since: None,
+        require_host_entity: false,
         started: Instant::now(),
         generation: None,
         stage: Stage::Connect,
@@ -243,7 +278,7 @@ pub(crate) fn view() -> Option<View> {
 }
 
 // Only the game thread acknowledges a frame, after applying the tick's actions.
-pub(crate) fn applied(generation: u64, pending_models: bool) {
+pub(crate) fn applied(generation: u64, pending_models: bool, host_live: bool) {
     if !visible() {
         return;
     }
@@ -251,11 +286,15 @@ pub(crate) fn applied(generation: u64, pending_models: bool) {
         && j.generation == Some(generation)
         && j.stage == Stage::Apply
     {
+        if j.require_host_entity && !host_live {
+            return;
+        }
         // Never block a session indefinitely on an unavailable cosmetic model.
         let since = j.applying.get_or_insert_with(Instant::now);
         if pending_models && since.elapsed() < Duration::from_secs(3) {
             return;
         }
+        crate::diagnostics::event("net.world_applied");
         j.stage = Stage::Ready;
         j.percent = 100;
         j.ready_at = Some(Instant::now());
@@ -270,21 +309,28 @@ pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
     if j.generation != Some(current_session_gen()) || j.ready_at.is_some() {
         return;
     }
+    // Never let an earlier Apply frame survive a disappearing host.
+    if j.stage == Stage::Apply && (paused || !is_valid_world_pos(pos)) {
+        j.stage = Stage::Position;
+        j.percent = 50;
+    }
+    j.require_host_entity = false;
     if rt.mode == COOP_MODE_HOST {
         // The relay elected us while the join screen was open. Our own world
         // is authoritative now. Do not report a successful join to an empty room.
         if !rt.peers.iter().any(|p| p.has_valid_pose) {
+            j.stage = Stage::Host;
+            j.percent = 25;
             return;
         }
     } else if !rt.is_dedicated_server {
-        if !rt.host_state_seen {
-            return;
-        }
-        let Some(host) = rt
-            .peers
-            .iter()
-            .find(|p| p.peer_id == rt.host_peer_id && p.has_valid_pose)
-        else {
+        let Some(host) = rt.peers.iter().find(|p| {
+            rt.host_state_seen && p.peer_id == rt.host_peer_id && p.has_valid_pose
+        }) else {
+            j.stage = Stage::Host;
+            j.percent = 25;
+            j.traffic_since = None;
+            j.applying = None;
             return;
         };
         let hp = if host.in_vehicle {
@@ -292,22 +338,30 @@ pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
         } else {
             host.interp_pos
         };
-        let near = dist3(hp, pos) <= WORLD_SYNC_PROXIMITY_M;
+        let near = is_valid_world_pos(pos) && is_valid_world_pos(hp) && dist3(hp, pos) <= WORLD_SYNC_PROXIMITY_M;
+        j.require_host_entity = near;
         if paused
             || rt.pending_auto_tp_to_host
-            || (COOP_AUTO_TP_HOST.load(Ordering::Relaxed) && !near)
+            || !is_valid_world_pos(hp)
         {
             j.stage = Stage::Position;
             j.percent = 50;
             return;
         }
-        if near && rt.host_traffic == Some(true) && !rt.baseline.complete() {
+        // Ambient traffic continues to stream after admission. A missing
+        // keyframe must not discard a live player session.
+        if near && rt.host_traffic == Some(true) && !rt.baseline.complete()
+            && j.traffic_since.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3)
+        {
             j.stage = Stage::Traffic;
             j.percent = 65 + (25 * rt.baseline.seen.count_ones() as u8) / rt.baseline.count.max(1);
             return;
         }
     }
     if !paused && is_valid_world_pos(pos) {
+        if j.stage != Stage::Apply {
+            crate::diagnostics::event("net.world_applying");
+        }
         j.stage = Stage::Apply;
         j.percent = 95;
     }
@@ -383,6 +437,18 @@ pub(crate) fn poll() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn join_retries_only_until_local_position_confirms_arrival() {
+        let mut m = JoinMove::default();
+        let host = [500., 200., 5.];
+        let far = [20., 30., 5.];
+        assert_eq!(m.step(1, [0.;3], host), Move::Wait);
+        assert!(matches!(m.step(2, far, host), Move::Request(_)));
+        assert_eq!(m.step(5, far, host), Move::Wait);
+        assert!(matches!(m.step(2002, far, host), Move::Request(_)));
+        assert_eq!(m.step(2010, [504.,200.,5.], host), Move::Reached);
+    }
 
     #[test]
     fn nearby_storefront_deltas_merge_without_duplicating_doors() {
@@ -547,6 +613,13 @@ mod tests {
         };
         tick();
         assert_eq!(view().unwrap().stage, Stage::Traffic);
+        // Simulate an empty/lost ambient baseline without sleeping in the test.
+        JOIN.lock().unwrap().as_mut().unwrap().traffic_since = Some(Instant::now() - Duration::from_secs(4));
+        tick_network_and_peers(&local);
+        assert_eq!(view().unwrap().stage, Stage::Apply);
+        applied(current_session_gen(), false, false);
+        assert_eq!(view().unwrap().percent, 95);
+        JOIN.lock().unwrap().as_mut().unwrap().traffic_since = None;
         for id in [88, 42] {
             let mut ws = encode_world_sync_chunks(id, &[], &[]).remove(0);
             label(&mut ws, 1, 0, 1);
@@ -557,10 +630,12 @@ mod tests {
             }
         }
         assert_eq!(view().unwrap().stage, Stage::Apply);
-        applied(current_session_gen(), true);
-        applied(current_session_gen().wrapping_sub(1), false);
+        applied(current_session_gen(), false, false);
         assert_eq!(view().unwrap().percent, 95);
-        applied(current_session_gen(), false);
+        applied(current_session_gen(), true, true);
+        applied(current_session_gen().wrapping_sub(1), false, true);
+        assert_eq!(view().unwrap().percent, 95);
+        applied(current_session_gen(), false, true);
         assert_eq!(view().unwrap().percent, 100);
         cancel();
         assert!(!visible() && !is_active());

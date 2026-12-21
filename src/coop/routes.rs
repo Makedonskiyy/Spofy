@@ -176,6 +176,82 @@ mod tests {
     }
 
     #[test]
+    fn lost_peer_intro_recovers_roster_without_handing_out_a_new_slot() {
+        use super::super::*;
+        let _guard = crate::TEST_INPUT_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let (_, port) = host_lobby_ephemeral("Host").unwrap();
+        let host = SocketAddr::from(([127, 0, 0, 1], port));
+        let relay = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let guest = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = guest.local_addr().unwrap();
+        let code = RoomCode::parse("ABCDEF").unwrap();
+        let id = {
+            let mut rt = COOP_RUNTIME.lock().unwrap();
+            rt.relay_addr = Some(relay.local_addr().unwrap());
+            rt.room_code = code;
+            rt.room_pass_hash64 = 123;
+            rt.roster_checked = Some(Instant::now() - Duration::from_secs(6));
+            rt.local_peer_id
+        };
+        let frame = LocalCoopFrame {
+            pos: [15., 15., 20.],
+            ..Default::default()
+        };
+        assert!(tick_network_and_peers(&frame).peers.is_empty());
+        relay
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        let mut buf = [0; 1500];
+        let registered = (0..32).any(|_| {
+            let n = relay.recv(&mut buf).expect("roster refresh");
+            matches!(RelayMessage::decode(&buf[..n]),
+                Some(RelayMessage::JoinRoomWithSecret { room_code, peer_id, pass_hash64: 123, .. })
+                if room_code == code && peer_id == id)
+        });
+        assert!(registered);
+        let guest_id = id.wrapping_add(1).max(1);
+        relay
+            .send_to(
+                &RelayMessage::RoomJoined {
+                    room_code: code,
+                    assigned_slot: 0,
+                    host_peer_id: id,
+                    public_addr: WireAddr::from_socket_addr(host),
+                    peers: vec![PeerEndpoint {
+                        peer_id: guest_id,
+                        platform: PlatformTag::PcWindows,
+                        slot: 1,
+                        local_lan_port: addr.port(),
+                        public_addr: WireAddr::from_socket_addr(addr),
+                        name: "Guest".into(),
+                    }],
+                }
+                .encode(),
+                host,
+            )
+            .unwrap();
+        COOP_RUNTIME
+            .lock()
+            .unwrap()
+            .transport
+            .as_ref()
+            .unwrap()
+            .wait_for_input(1);
+        assert!(tick_network_and_peers(&frame).peers.is_empty());
+        {
+            let rt = COOP_RUNTIME.lock().unwrap();
+            assert!(
+                rt.pending_punch_targets
+                    .iter()
+                    .any(|m| m.peer_id == guest_id && m.public_addr == addr)
+            );
+        }
+        let _ = leave_lobby();
+    }
+
+    #[test]
     fn only_a_fresh_matching_reply_can_nominate_a_path() {
         let mut checks = Checks::default();
         let a = "127.0.0.1:8000".parse().unwrap();
