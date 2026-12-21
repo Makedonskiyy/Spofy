@@ -204,6 +204,7 @@ fn export_spofy_trainer() {
         s.veh_spawner_folder = None;
         if name == "preview" {
             s.live_vehicles = vec![crate::trainer::CheatVehicleEntry {
+                preset: 0,
                 name: "Truffade Thrax".into(),
                 model_name: "thrax".into(),
                 category: "Super".into(),

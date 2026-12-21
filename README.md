@@ -18,6 +18,8 @@ Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Au
 
 **Item previews** — Trainer and Both include [studio images by afkarxyz for Menyoo](https://github.com/joeplenty/menyoo-dx12/pull/170) for all 327 vehicle IDs. Builds from main also include 113 weapon and inventory entries. Highlight a model in **Vehicle → Spawner** or select an item in **Weapon Locker**. No separate download is needed. If previews were disabled in an older config, enable **Settings → Show Item Preview PNGs**. [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings and prices appear for verified base vehicles only. Speed is a score out of 10.
 
+**Catalogs on main after v4.6.2** — Open **Vehicle → Spawner → Police** for 42 police configurations, or **Weapon Locker → Unique Variants** for named weapons. **Object Spooner** searches all 4,760 bundled props plus live entries across pages. These catalogs use [Kerosene data](https://github.com/ACDevkit/Kerosene/tree/0fc654d9e759595af89479eea26faaaafe138d46/data) under MIT. Variants can share a base preview. Missing artwork never hides an item. The game must support the selected model and preset.
+
 For source builds, run `./scripts/prepare-vehicle-art.ps1` before Cargo. Pass `-Archive <path>` to use a local copy of the original archive. Release CI and the Windows packaging scripts do this automatically.
 
 **Object editor** — Press **F9** by default. Hold the left mouse button to move an object, use **Alt + wheel** to change its distance and right-click for properties. Character flight is a separate **Camera → Noclip Flight** option with no default toggle key.

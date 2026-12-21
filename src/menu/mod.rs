@@ -921,7 +921,7 @@ fn catalog_worker_loop() {
         CATALOG_ACTIVE_KIND.store(job.kind.tag(), Ordering::Release);
         let res = match job.kind {
             CatalogScanKind::Vehicles => CatalogScanResult::Vehicles {
-                items: trainer::scan_live_vehicle_catalog(job.base, &job.rvas),
+                items: crate::catalog::vehicles(trainer::scan_live_vehicle_catalog(job.base, &job.rvas)),
                 silent: job.silent,
             },
             CatalogScanKind::Peds => CatalogScanResult::Peds {
@@ -929,7 +929,7 @@ fn catalog_worker_loop() {
                 silent: job.silent,
             },
             CatalogScanKind::Props => CatalogScanResult::Props {
-                items: trainer::scan_live_prop_catalog(job.base, &job.rvas),
+                items: crate::catalog::objects(trainer::scan_live_prop_catalog(job.base, &job.rvas)),
                 silent: job.silent,
             },
             CatalogScanKind::Weapons { give_all_after } => {
@@ -949,7 +949,7 @@ fn catalog_worker_loop() {
                         .collect()
                 };
                 CatalogScanResult::Weapons {
-                    items: scanned,
+                    items: crate::catalog::weapons(scanned),
                     give_items,
                     silent: job.silent,
                     give_all_after,
@@ -1835,6 +1835,7 @@ pub enum Action {
     CycleWeaponCategory,
     ClearWeaponSearch,
     GiveLiveWeapon(usize),
+    GiveWeaponVariant(usize),
     CycleFunGunMode,
     ToggleTeleportGun,
     ToggleDeleteGun,
@@ -1880,6 +1881,7 @@ pub enum Action {
     ToggleSpoonerMode,
     ScanLiveProps,
     ClearPropSearch,
+    PropPage(usize),
     SpoonerSpawn(usize),
     SpoonerSpawnLiveProp(usize),
     SpoonerTrackLastVehicle,
@@ -3583,6 +3585,7 @@ pub const VEHICLE_CATEGORIES: &[&str] = &[
     "Planes",
     "Trains",
     "Special Vehicles",
+    "Police",
     "Built-In Cheats",
 ];
 
@@ -3600,12 +3603,13 @@ pub(super) const VEH_SPAWNER_FOLDERS: &[(&str, &[&str])] = &[
     ("Motorcycles", &["Motorcycles"]),
     ("Vans", &["Vans"]),
     ("Trucks & Utility", &["Commercial", "Industrial", "Utility", "Service"]),
-    ("Emergency / Police", &["Emergency"]),
+    ("Emergency / Police", &["Emergency", "Police"]),
     ("Military & Armored", &["Military", "Armored", "Weaponized"]),
     ("Helicopters", &["Helicopters"]),
     ("Planes", &["Planes"]),
     ("Boats", &["Boats"]),
     ("Cycles & Trains", &["Cycles", "Trains", "Special Vehicles"]),
+    ("Police", &["Police"]),
     ("All Vehicles", &[]),
 ];
 
@@ -3641,6 +3645,8 @@ pub(super) const WEAPON_BROWSER_FOLDERS: &[&str] = &[
     "Melee",
     "All Player Weapons",
     "Vehicle & Special",
+    "Props & Toys",
+    "Unique Variants",
 ];
 
 /// Clickable slot folders for `Player -> Wardrobe -> Clothing & Hair` (empty slice = `All Items`).
@@ -4069,6 +4075,8 @@ pub struct MenyooState {
     pub vehicle_search: String,
     pub weapon_search: String,
     pub prop_search: String,
+    prop_page: usize,
+    prop_matches: Vec<usize>,
     pub ped_search: String,
     pub custom_themes: Vec<String>,
     pub custom_fonts: Vec<String>,
@@ -4405,6 +4413,7 @@ pub struct MenyooState {
     last_ui_anim_tick: Option<Instant>,
     // v3.1.9 Community Mega-Wave state (last hashes for 1-click Copy Hash & Spawn Last Vehicle, NPC toughness)
     pub last_spawned_veh_hash64: u64,
+    last_factory_preset: u32,
     pub last_spawned_ped_hash64: u64,
     pub last_spawned_prop_hash64: u64,
     pub last_equipped_wardrobe_hash32: u32,
@@ -4796,6 +4805,8 @@ impl MenyooState {
             vehicle_search: String::new(),
             weapon_search: String::new(),
             prop_search: String::new(),
+            prop_page: 0,
+            prop_matches: Vec::new(),
             ped_search: String::new(),
             custom_themes,
             custom_fonts,
@@ -5085,6 +5096,7 @@ impl MenyooState {
             search_btn_hover_t: 0.0,
             last_ui_anim_tick: None,
             last_spawned_veh_hash64: 0,
+            last_factory_preset: 0,
             last_spawned_ped_hash64: 0,
             last_spawned_prop_hash64: 0,
             last_equipped_wardrobe_hash32: 0,
@@ -5907,6 +5919,7 @@ impl MenyooState {
                 CatalogScanResult::Props { items, silent } => {
                     let n = items.len();
                     self.live_props = items;
+                    self.filter_props();
                     self.live_props_scanned = n > 0;
                     if !silent {
                         self.push_toast(
@@ -6368,7 +6381,8 @@ impl MenyooState {
         if needle.is_empty() {
             return true;
         }
-        if v.name.to_ascii_lowercase().contains(needle)
+        if (v.category == "Police" && ("полиция".starts_with(needle) || "полицейские".starts_with(needle)))
+            || v.name.to_ascii_lowercase().contains(needle)
             || (!v.model_name.is_empty() && v.model_name.to_ascii_lowercase().contains(needle))
             || v.category.to_ascii_lowercase().contains(needle)
             || (!hex_needle.is_empty() && format!("{:016x}", v.hash64).contains(hex_needle))
@@ -6380,7 +6394,7 @@ impl MenyooState {
     }
 
     pub fn rebuild_veh_filter(&mut self) {
-        let needle = self.vehicle_search.trim().to_ascii_lowercase();
+        let needle = self.vehicle_search.trim().to_lowercase();
         let hex_needle = needle.strip_prefix("0x").unwrap_or(&needle);
         let cat_lbl = VEHICLE_CATEGORIES[self.veh_category_idx % VEHICLE_CATEGORIES.len()];
         let show_all = self.veh_category_idx == 0;
@@ -6402,7 +6416,7 @@ impl MenyooState {
                 .live_vehicles
                 .iter()
                 .filter(|v| {
-                    !matches!(
+                    v.preset == 0 && !matches!(
                         v.category.as_str(),
                         "Boats" | "Planes" | "Helicopters" | "Trains"
                     )
@@ -6607,6 +6621,19 @@ impl MenyooState {
         }
     }
 
+    fn filter_props(&mut self) {
+        self.prop_page = 0;
+        self.prop_matches.clear();
+        let needle = self.prop_search.trim().to_ascii_lowercase();
+        if needle.is_empty() { return; }
+        let hex = needle.strip_prefix("0x").unwrap_or(&needle);
+        let by_hash = !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit());
+        self.prop_matches.extend(self.live_props.iter().enumerate().filter_map(|(i, p)| {
+            (p.name.to_ascii_lowercase().contains(&needle)
+                || (by_hash && format!("{:016x}", p.hash64).contains(hex))).then_some(i)
+        }));
+    }
+
     fn rescan_live_props(&mut self, silent: bool) {
         let base = BRIDGE.title_image_base.load(Ordering::Relaxed);
         if base == 0 {
@@ -6696,6 +6723,7 @@ impl MenyooState {
         }
         if !props.is_empty() {
             self.live_props = props;
+            self.filter_props();
             self.live_props_scanned = true;
         }
         if !weps.is_empty() {
@@ -7085,6 +7113,7 @@ impl MenyooState {
             }
             TextPromptKind::PropSearch => {
                 self.prop_search = val.to_owned();
+                self.filter_props();
                 self.current_op = 0;
                 self.clamp_selection(true);
                 self.push_toast(
@@ -12951,8 +12980,10 @@ impl MenyooState {
                 self.last_ghost_preview_hash64 = 0;
                 if let Some(v) = self.live_vehicles.get(idx).cloned() {
                     self.last_spawned_veh_hash64 = v.hash64;
-                    if hook::enqueue(MainThreadCmd::SpawnVehicleHash64 {
+                    self.last_factory_preset = v.preset;
+                    if hook::enqueue(MainThreadCmd::SpawnFactoryVehicle {
                         hash64: v.hash64,
+                        preset: v.preset,
                         keep_prev: self.cfg.keep_spawned_vehicles,
                         warp_inside: self.cfg.spawn_inside_vehicle,
                     }) {
@@ -13636,6 +13667,16 @@ impl MenyooState {
                 self.current_op = 0;
                 self.clamp_selection(true);
             }
+            Action::GiveWeaponVariant(idx) => {
+                if let Some(part) = crate::catalog::parts().get(idx)
+                    && let Some(w) = self.live_weapons.iter().find(|w| w.hash32 == part.weapon)
+                    && hook::enqueue(MainThreadCmd::GiveWeaponVariant {
+                        index: idx, award: w.award_hash32, ammo: w.ammo_award_hash32
+                    })
+                {
+                    self.push_toast("Spofy", "", part.name, Duration::from_secs(2), false);
+                }
+            }
             Action::GiveLiveWeapon(idx) => {
                 if let Some(w) = self.live_weapons.get(idx).cloned() {
                     if hook::enqueue(MainThreadCmd::GiveWeapon {
@@ -14070,8 +14111,13 @@ impl MenyooState {
                 self.current_op = 0;
                 self.clamp_selection(true);
             }
+            Action::PropPage(page) => {
+                self.prop_page = page;
+                self.clamp_selection(true);
+            }
             Action::ClearPropSearch => {
                 self.prop_search.clear();
+                self.filter_props();
                 self.current_op = 0;
                 self.clamp_selection(true);
             }
@@ -22423,8 +22469,9 @@ impl MenyooState {
             Action::SpawnLastVehicle => {
                 let h64 = self.last_spawned_veh_hash64;
                 if h64 != 0
-                    && hook::enqueue(MainThreadCmd::SpawnVehicleHash64 {
+                    && hook::enqueue(MainThreadCmd::SpawnFactoryVehicle {
                         hash64: h64,
+                        preset: self.last_factory_preset,
                         keep_prev: self.cfg.keep_spawned_vehicles,
                         warp_inside: self.cfg.spawn_inside_vehicle,
                     })
@@ -29754,6 +29801,40 @@ mod tests {
 
     #[cfg(not(feature = "coop-standalone"))]
     #[test]
+    fn catalog_folders_use_real_actions_and_keep_search_indices() {
+        let _guard = crate::TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = MenyooState::new();
+        s.rvas.loaded = true;
+        s.live_vehicles = crate::catalog::vehicles(Vec::new());
+        s.veh_spawner_folder = VEH_SPAWNER_FOLDERS.iter().position(|f| f.0 == "Police").map(|i|i as u8);
+        let cars = s.build_items_for(SubmenuId::VehicleSpawner);
+        let police: Vec<_> = cars.iter().filter_map(|row| match row.action {
+            Action::SpawnLiveVehicle(i) => Some(&s.live_vehicles[i]),
+            _ => None,
+        }).collect();
+        assert_eq!(police.len(),42);
+        assert!(police.iter().all(|v| v.preset!=0 && v.category=="Police"));
+        s.veh_spawner_folder = None;
+        s.vehicle_search = "Полиция".into();
+        s.rebuild_veh_filter();
+        assert_eq!(s.filtered_veh_indices.len(),42);
+        s.live_props = crate::catalog::objects(Vec::new());
+        s.prop_page = 1;
+        let rows = s.build_items_for(SubmenuId::ObjectSpooner);
+        assert_eq!(rows.iter().filter(|r| matches!(r.action,Action::SpoonerSpawnLiveProp(_))).count(),64);
+        assert!(rows.iter().any(|r|matches!(r.action,Action::SpoonerSpawnLiveProp(64))));
+        s.prop_search = format!("0x{:016X}",s.live_props.last().unwrap().hash64);
+        s.filter_props();
+        let rows = s.build_items_for(SubmenuId::ObjectSpooner);
+        assert!(rows.iter().any(|r|matches!(r.action,Action::SpoonerSpawnLiveProp(4759))));
+        s.live_weapons = crate::catalog::weapons(Vec::new());
+        s.weapon_browser_folder = WEAPON_BROWSER_FOLDERS.iter().position(|&f|f=="Unique Variants").map(|i|i as u8);
+        let weapons = s.build_items_for(SubmenuId::WeaponBrowser);
+        assert!(weapons.iter().any(|r|matches!(r.action, Action::GiveWeaponVariant(0))));
+    }
+
+    #[cfg(not(feature = "coop-standalone"))]
+    #[test]
     fn v360_police_siren_and_emergency_spawner_ui() {
         let _guard = crate::TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = MenyooState::new();
@@ -29800,6 +29881,7 @@ mod tests {
             .expect("VEHICLE_CATEGORIES must contain Emergency");
         s.live_vehicles = vec![
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x1001,
                 name: "Police Cruiser".to_owned(),
                 model_name: "police".to_owned(),
@@ -29807,6 +29889,7 @@ mod tests {
                 has_display_name: true,
             },
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x1002,
                 name: "Super Coupe".to_owned(),
                 model_name: "cheetah".to_owned(),
@@ -31498,6 +31581,7 @@ mod tests {
         s.veh_category_idx = 0; // All Vehicles
         s.live_vehicles = vec![
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x0000_0000_1111_0001,
                 name: "Interceptor Cruiser".to_owned(),
                 model_name: "police3".to_owned(),
@@ -31505,6 +31589,7 @@ mod tests {
                 has_display_name: true,
             },
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x0000_0000_1111_0002,
                 name: "Sheriff Patrol".to_owned(),
                 model_name: "policeb".to_owned(),
@@ -31512,6 +31597,7 @@ mod tests {
                 has_display_name: true,
             },
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x0000_0000_1111_0003,
                 name: "Apex GT".to_owned(),
                 model_name: "cheetah2".to_owned(),
@@ -31521,6 +31607,7 @@ mod tests {
         ];
         s.rvas.builtin_vehicles = vec![
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x0000_0000_2222_0001,
                 name: "Unmarked Cruiser".to_owned(),
                 model_name: "police4".to_owned(),
@@ -31528,6 +31615,7 @@ mod tests {
                 has_display_name: true,
             },
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x0000_0000_2222_0002,
                 name: "Street Coupe".to_owned(),
                 model_name: "elegy".to_owned(),
@@ -32065,6 +32153,7 @@ mod tests {
         //    and Back pops cleanly from the folder drawer without leaving VehicleSpawner!
         s.live_vehicles = vec![
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x101,
                 name: "Apex GT".into(),
                 model_name: "apexgt".into(),
@@ -32072,6 +32161,7 @@ mod tests {
                 has_display_name: true,
             },
             CheatVehicleEntry {
+                preset: 0,
                 hash64: 0x102,
                 name: "Street Patrol".into(),
                 model_name: "police".into(),

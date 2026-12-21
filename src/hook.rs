@@ -10,6 +10,7 @@
 //!   and runs all active trainer loops with ~10 ns idle overhead.
 
 mod boarding;
+mod factory;
 mod world_frame;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -271,6 +272,8 @@ pub enum MainThreadCmd {
     CycleWeather,
     ForceWeather { prev: i32, next: i32, interp: f32, lock: bool },
     SpawnVehicleHash64 { hash64: u64, keep_prev: bool, warp_inside: bool },
+    SpawnFactoryVehicle { hash64: u64, preset: u32, keep_prev: bool, warp_inside: bool },
+    GiveWeaponVariant { index: usize, award: u32, ammo: u32 },
     SetClockTime { hour: i32, minute: i32, second: i32 },
     SetClockPaused(bool),
     SetClockMsPerMinute(u32),
@@ -1532,6 +1535,7 @@ struct SpoonerVehPlacement {
 
 #[derive(Clone, Copy, Debug)]
 enum VehPostSpawn {
+    Factory(u64, u32),
     Launch(CarLaunchSpec),
     Chaos(ChaosVehSpec),
     GhostPreview(u64),
@@ -1720,6 +1724,7 @@ struct PendingEscortConvoy {
 
 #[derive(Clone, Copy, Debug)]
 struct PendingWeaponEquip {
+    variant: Option<usize>,
     hashes: [u32; 8],
     count: usize,
     ticks_left: u32,
@@ -19330,7 +19335,7 @@ fn drop_vehicle_in_front_of_player(base: u64, rvas: &RvaTable, veh: u64, warp_in
 /// skipping high-frequency background spawns (`GhostPreview`, `Chaos`, `Launch`) from log breadcrumbs.
 #[inline]
 fn is_manual_veh_spawn(post: Option<VehPostSpawn>) -> bool {
-    matches!(post, None | Some(VehPostSpawn::SavedCustom))
+    matches!(post, None | Some(VehPostSpawn::SavedCustom | VehPostSpawn::Factory(..)))
 }
 
 /// Appends one concise crash-diagnostic breadcrumb line to `Spofy/spofy_proxy.log`
@@ -19867,7 +19872,16 @@ fn complete_veh_drop_ptr(
                 );
             }
         }
-        None => {
+        None | Some(VehPostSpawn::Factory(..)) => {
+            if let Some(VehPostSpawn::Factory(model, preset)) = post
+                && !factory::apply(base, rvas, veh, model, preset)
+            {
+                log_veh_spawn_breadcrumb(&format!("unsupported preset {preset:08X} on {model:016X}"));
+                let msg = if crate::i18n::active_language().starts_with("ru") {
+                    "Комплектация недоступна для этой модели"
+                } else { "Vehicle preset unavailable" };
+                push_coop_toast("Spofy".into(), msg.into());
+            }
             DIAG_LAST_SPAWNED_VEH.store(veh, Ordering::Relaxed);
             SP_LAST_SPAWNED_VEH_PTR.store(veh, Ordering::Release);
             if crate::config::auto_claim_spawned_vehicle() {
@@ -20456,6 +20470,11 @@ fn run_cmd_on_main_thread(base: u64, rvas: &RvaTable, cmd: MainThreadCmd) {
         MainThreadCmd::ForceWeather { prev, next, interp, lock } => {
             apply_force_weather_with_precip(base, rvas, prev, next, interp, lock);
         }
+        MainThreadCmd::SpawnFactoryVehicle { hash64, preset, keep_prev, warp_inside } => {
+            clear_ghost_vehicle_preview(base, rvas);
+            let post = (preset != 0).then_some(VehPostSpawn::Factory(hash64,preset));
+            start_vehicle_spawn_ex(base, rvas, hash64, keep_prev, warp_inside, post);
+        }
         MainThreadCmd::SpawnVehicleHash64 {
             hash64,
             keep_prev,
@@ -20514,6 +20533,15 @@ fn run_cmd_on_main_thread(base: u64, rvas: &RvaTable, cmd: MainThreadCmd) {
             apply_seatbelt(base, rvas, on, loops);
         }
         MainThreadCmd::SetIgnoredByAll(on) => apply_ignored_by_all(base, rvas, on),
+        MainThreadCmd::GiveWeaponVariant { index, award, ammo } => {
+            if let Some(part) = crate::catalog::parts().get(index)
+                && !IS_ANIMAL_PLAYER.load(Ordering::Relaxed)
+                && read_local_ped(base,rvas).is_some_and(|p| ped_has_metaped(base,rvas,p))
+            {
+                give_single_weapon(base, rvas, part.weapon, award, ammo, false);
+                schedule_weapon_with_variant(&[part.weapon], Some(index));
+            }
+        }
         MainThreadCmd::GiveWeapon {
             hash32,
             award_hash32,
@@ -20524,6 +20552,13 @@ fn run_cmd_on_main_thread(base: u64, rvas: &RvaTable, cmd: MainThreadCmd) {
                 || read_local_ped(base, rvas).is_some_and(|ped| !ped_has_metaped(base, rvas, ped))
             {
                 return;
+            }
+            // A newer manual selection supersedes an unfinished variant grant.
+            if equip && let Ok(mut pending) = PENDING_WEP_EQUIP.try_lock()
+                && pending.as_ref().is_some_and(|job| job.variant.is_some())
+            {
+                *pending = None;
+                HAS_PENDING_WEP_EQUIP.store(false, Ordering::Relaxed);
             }
             give_single_weapon(base, rvas, hash32, award_hash32, ammo_award_hash32, equip);
         }
@@ -23337,6 +23372,7 @@ fn collect_model_owned_veh_kits(
     base: u64,
     rvas: &RvaTable,
     target_h64: u64,
+    requested: Option<u32>,
 ) -> Vec<(u32, u32, Vec<u32>)> {
     if target_h64 == 0
         || base <= 0x10000
@@ -23386,6 +23422,8 @@ fn collect_model_owned_veh_kits(
             continue;
         }
         let preset_hash = reader.read::<u32>((entry + 0x20) as usize).unwrap_or(0);
+        // Several preset rows can share a kit. Filter before deduplicating kits.
+        if requested.is_some_and(|id| id != preset_hash) { continue; }
         let Some(data_ptr) = reader
             .read::<u64>((entry + 0x10) as usize)
             .filter(|&p| p > 0x10000)
@@ -23401,6 +23439,9 @@ fn collect_model_owned_veh_kits(
         }
         let kit_ptr = find_veh_mod_kit_ptr_in_store(base, rvas, kit_hash);
         if kit_ptr > 0x10000 {
+            if requested.is_some() {
+                return vec![(kit_hash, preset_hash, Vec::new())];
+            }
             let items = collect_items_for_veh_mod_kit_ptr(base, rvas, kit_ptr);
             out.push((kit_hash, preset_hash, items));
             if out.len() >= 16 {
@@ -23442,7 +23483,7 @@ fn ensure_best_model_owned_veh_kit_for_saved(
         return;
     }
     let cur_kit_hash = trainer::safe_read::<u32>((mc + 0x2e0) as usize).unwrap_or(0);
-    let model_kits = collect_model_owned_veh_kits(base, rvas, target_h64);
+    let model_kits = collect_model_owned_veh_kits(base, rvas, target_h64, None);
     if let Some((best_kit, best_preset)) =
         select_best_model_owned_veh_kit(v.mod_kit, cur_kit_hash, &v.mod_items, &model_kits)
         && best_kit != 0
@@ -28172,6 +28213,10 @@ fn give_weapons_batch_native(base: u64, rvas: &RvaTable, weapon_hashes: &[u32]) 
 }
 
 fn schedule_deferred_weapon_equip(hashes: &[u32]) {
+    schedule_weapon_with_variant(hashes, None);
+}
+
+fn schedule_weapon_with_variant(hashes: &[u32], variant: Option<usize>) {
     let mut arr = [0u32; 8];
     let mut count = 0usize;
     for &h in hashes {
@@ -28185,6 +28230,7 @@ fn schedule_deferred_weapon_equip(hashes: &[u32]) {
     }
     if let Ok(mut slot) = PENDING_WEP_EQUIP.try_lock() {
         *slot = Some(PendingWeaponEquip {
+            variant,
             hashes: arr,
             count,
             ticks_left: 24,
@@ -28210,6 +28256,13 @@ fn step_pending_weapon_equip(base: u64, rvas: &RvaTable) {
     };
     for &h in &job.hashes[..job.count] {
         if force_equip_weapon_in_hand(base, rvas, ped, h) {
+            if let Some(idx) = job.variant {
+                // A grant can finish before the weapon in hand changes.
+                if read_local_player_active_weapon_hash(base, rvas) != h { continue; }
+                if let Some(part) = crate::catalog::parts().get(idx).filter(|p| p.weapon == h) {
+                    apply_equip_weapon_attachment(base, rvas, part.item, part.slot);
+                }
+            }
             HAS_PENDING_WEP_EQUIP.store(false, Ordering::Relaxed);
             return;
         }
@@ -83328,7 +83381,7 @@ fn apply_remote_veh_appearance_bag(
         if target_h64 != 0 {
             let cur_kit = trainer::safe_read::<u32>((mc_ptr + 0x2e0) as usize).unwrap_or(0);
             if cur_kit != *mod_kit {
-                let model_kits = collect_model_owned_veh_kits(base, rvas, target_h64);
+                let model_kits = collect_model_owned_veh_kits(base, rvas, target_h64, None);
                 if model_kits.iter().any(|k| k.0 == *mod_kit) {
                     let set_kit: extern "system" fn(u64, u32) = unsafe {
                         std::mem::transmute((base + rvas.fn_veh_mod_comp_set_kit_hash) as usize)

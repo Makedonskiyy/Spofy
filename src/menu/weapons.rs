@@ -3,6 +3,27 @@
 use super::*;
 
 impl MenyooState {
+    fn weapon_variants(&self, mut items: Option<&mut Vec<MenuItem>>) -> usize {
+        let query = self.weapon_search.trim().to_lowercase();
+        let mut count = 0;
+        for (i, part) in crate::catalog::parts().iter().enumerate() {
+            let Some(w) = self.live_weapons.iter().find(|w| w.hash32 == part.weapon) else { continue };
+            if !query.is_empty() && !part.name.to_lowercase().contains(&query)
+                && !w.name.to_lowercase().contains(&query)
+                && !format!("{:08x}",part.item).contains(query.trim_start_matches("0x")) { continue; }
+            count += 1;
+            if let Some(rows) = items.as_deref_mut() {
+                rows.push(MenuItem::option(part.name,Action::GiveWeaponVariant(i),&w.name,true)
+                    .with_preview_spec(PreviewSpec {
+                        kind: PreviewKind::Weapon, title: part.name.into(), subtitle: w.name.clone(),
+                        badge: "VARIANT".into(), exact_slug: slugify(&w.name),
+                        hash_hex:format!("{:08x}",w.hash32),category_slug:weapon_category_slug(&w.category).into(),
+                    }));
+            }
+        }
+        count
+    }
+
     pub(super) fn build_weapons_items(&self, sub: SubmenuId, proxy: bool, _has_trainer: bool) -> Option<Vec<MenuItem>> {
         let mut items = Vec::with_capacity(24);
         match sub {
@@ -99,6 +120,10 @@ impl MenyooState {
                     if !self.weapon_search.is_empty() {
                         items.push(MenuItem::option("Clear Weapon Search", Action::ClearWeaponSearch, "Show all weapons in this folder.", true));
                     }
+                    if folder_name == "Unique Variants" {
+                        self.weapon_variants(Some(&mut items));
+                        return Some(items);
+                    }
                     let needle = self.weapon_search.trim().to_ascii_lowercase();
                     let hex_needle = needle.strip_prefix("0x").unwrap_or(&needle);
                     let matched: Vec<usize> = self
@@ -178,7 +203,7 @@ impl MenyooState {
                     if !self.live_weapons.is_empty() && !show_flat {
                         items.push(MenuItem::sep("---Weapon Folders---"));
                         for (fidx, &fname) in WEAPON_BROWSER_FOLDERS.iter().enumerate() {
-                            let cnt = self
+                            let cnt = if fname == "Unique Variants" { self.weapon_variants(None) } else { self
                                 .live_weapons
                                 .iter()
                                 .filter(|w| {
@@ -188,7 +213,7 @@ impl MenyooState {
                                         other => wf == other,
                                     }
                                 })
-                                .count();
+                                .count() };
                             if cnt == 0 {
                                 continue;
                             }
@@ -249,7 +274,10 @@ impl MenyooState {
                                 category_slug: w_slug.into(),
                             }));
                         }
-                        if shown == 0 {
+                        let variants = if !self.weapon_search.is_empty() && self.wep_category_idx == 0 {
+                            self.weapon_variants(Some(&mut items))
+                        } else { 0 };
+                        if shown == 0 && variants == 0 {
                             items.push(MenuItem::tag("No Weapons Match Filter", "0 Found".into(), "Clear Weapon Search above to browse weapon folders.", true));
                         }
                     }

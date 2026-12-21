@@ -110,15 +110,21 @@ impl MenyooState {
                     ));
                 }
                 if !self.live_props.is_empty() {
-                    let needle = self.prop_search.to_ascii_lowercase();
-                    items.push(MenuItem::sep(&format!("---All Live Props ({})---", self.live_props.len())));
-                    for (idx, p) in self.live_props.iter().enumerate() {
-                        if !needle.is_empty()
-                            && !p.name.to_ascii_lowercase().contains(&needle)
-                            && !format!("{:016x}", p.hash64).contains(&needle)
-                        {
-                            continue;
-                        }
+                    const PAGE: usize = 64;
+                    let filtered = !self.prop_search.trim().is_empty();
+                    let count = if filtered { self.prop_matches.len() } else { self.live_props.len() };
+                    let pages = count.div_ceil(PAGE).max(1);
+                    let page = self.prop_page.min(pages - 1);
+                    items.push(MenuItem::sep(&format!("---{} / {} ({count})---",page+1,pages)));
+                    if page > 0 {
+                        items.push(MenuItem::option("Previous Page", Action::PropPage(page-1), "", true));
+                    }
+                    if page + 1 < pages {
+                        items.push(MenuItem::option("Next Page", Action::PropPage(page+1), "", true));
+                    }
+                    for row in page*PAGE..count.min((page+1)*PAGE) {
+                        let idx = if filtered { self.prop_matches[row] } else { row };
+                        let Some(p) = self.live_props.get(idx) else { continue };
                         items.push(MenuItem::option(
                             &p.name,
                             Action::SpoonerSpawnLiveProp(idx),
@@ -380,7 +386,7 @@ impl MenyooState {
                         let _ = idx;
                     }
                 } else {
-                    for v in &self.live_vehicles {
+                    for v in self.live_vehicles.iter().filter(|v| v.preset == 0) {
                         let lbl = if v.name.trim().is_empty() {
                             format!("Vehicle 0x{:08X}", (v.hash64 >> 32) as u32)
                         } else {

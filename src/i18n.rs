@@ -480,6 +480,17 @@ fn tr_slow(key: &str) -> Cow<'_, str> {
         return Cow::Owned(hit);
     }
 
+    // DLL-only updates can run with a language pack predating the catalog.
+    if pack.code.starts_with("ru") {
+        match key {
+            "Police" => return Cow::Borrowed("Полиция"),
+            "Unique Variants" => return Cow::Borrowed("Именное оружие"),
+            "Props & Toys" => return Cow::Borrowed("Предметы и игрушки"),
+            "Next Page" => return Cow::Borrowed("Следующая страница"),
+            "Previous Page" => return Cow::Borrowed("Предыдущая страница"),
+            _ => {}
+        }
+    }
     Cow::Borrowed(crate::update::translated(&pack.code, key).unwrap_or(key))
 }
 

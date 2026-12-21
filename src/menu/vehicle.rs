@@ -309,7 +309,7 @@ impl MenyooState {
                         format!("{} — {}", v.category, v.model_name)
                     }
                 };
-                let needle = self.vehicle_search.trim().to_ascii_lowercase();
+                let needle = self.vehicle_search.trim().to_lowercase();
                 let hex_needle = needle.strip_prefix("0x").unwrap_or(&needle);
 
                 if let Some(fidx) = self.veh_spawner_folder {

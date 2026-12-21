@@ -30,6 +30,7 @@ pub mod postfx;
 pub mod previews;
 pub mod render;
 pub mod scripts;
+mod catalog;
 pub mod trainer;
 mod update;
 pub use update::arm_startup;

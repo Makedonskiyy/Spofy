@@ -24,6 +24,7 @@ pub const RVA_SCHEMA_VERSION: u32 = 60;
 /// Named vehicle entry loaded dynamically from `rvas.json` or live RAM (kept strictly outside git).
 #[derive(Clone, Debug)]
 pub struct CheatVehicleEntry {
+    pub preset: u32,
     pub name: String,
     pub model_name: String,
     pub category: String,
@@ -3399,6 +3400,7 @@ fn decode_embedded_builtin_vehicles() -> Vec<CheatVehicleEntry> {
             let has_display_name = !name.contains("[0x") && !name.eq_ignore_ascii_case("vehicle");
             let model_name = db_name.unwrap_or_default();
             out.push(CheatVehicleEntry {
+                preset: 0,
                 name,
                 model_name,
                 category: category.to_owned(),
@@ -8275,6 +8277,7 @@ fn parse_builtin_vehicles(text: &str) -> Vec<CheatVehicleEntry> {
             let has_display_name = !name.contains("[0x") && !name.eq_ignore_ascii_case("vehicle");
             let model_name = db_name.unwrap_or_default();
             out.push(CheatVehicleEntry {
+                preset: 0,
                 name,
                 model_name,
                 category,
@@ -10174,6 +10177,7 @@ pub fn scan_live_vehicle_catalog(base: u64, rvas: &RvaTable) -> Vec<CheatVehicle
             .filter(|d| !d.eq_ignore_ascii_case(&name))
             .unwrap_or_default();
         out.push(CheatVehicleEntry {
+            preset: 0,
             name,
             model_name,
             category,
@@ -11127,7 +11131,7 @@ pub fn scan_live_prop_catalog(base: u64, rvas: &RvaTable) -> Vec<PropCatalogEntr
     }
 
     loaded_raw.extend(table_raw);
-    loaded_raw.truncate(256);
+    // Include both nearby props and table entries. The offline catalog is merged separately.
 
     // Calibrate any `.gxt2` text hash offsets inside `CBaseModelInfo` + probe `hash64` halves!
     let mut text_map = std::collections::HashMap::<u32, String>::new();
