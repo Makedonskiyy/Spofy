@@ -1,0 +1,54 @@
+name: Release downloads
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/downloads.yml]
+
+permissions:
+  contents: write
+
+concurrency: release-downloads
+
+jobs:
+  badge:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish only a complete count to an isolated badge branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          count=$(jq -er '[.[][] | select(.draft == false) | .assets[].download_count] | add | select(. > 0)' "$RUNNER_TEMP/releases.json")
+          [[ "$count" =~ ^[0-9]+$ ]]
+          branch=codex/stats
+          gh auth setup-git
+          git init -q -b "$branch"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if [[ -n "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+            git fetch --depth=1 origin "$branch"
+            git checkout -B "$branch" FETCH_HEAD
+          fi
+          cat > downloads.svg <<EOF
+          <svg xmlns="http://www.w3.org/2000/svg" width="247" height="28" role="img" aria-label="Release downloads: $count">
+            <title>Release downloads: $count</title>
+            <path fill="#111827" d="M0 0h175v28H0z"/>
+            <path fill="#1878ed" d="M175 0h72v28h-72z"/>
+            <path d="M16 7v9m-4-4 4 4 4-4m-10 5v3h12v-3" stroke="white" fill="none" stroke-width="1.6"/>
+            <g fill="white" text-anchor="middle" font-family="Verdana, sans-serif" font-size="10" font-weight="bold" letter-spacing="1">
+              <text x="99" y="18">RELEASE DOWNLOADS</text>
+              <text x="211" y="18">$count</text>
+            </g>
+          </svg>
+          EOF
+          git add downloads.svg
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Refresh release download count"
+          git push origin "HEAD:refs/heads/$branch"

@@ -16,7 +16,7 @@ Spofy is an unofficial **GTA 6 trainer and online co-op mod** for Grand Theft Au
 
 > **Compatibility** — Windows clients from v4.6.1 include the address map and names catalog from [Menyoo DX12 v4.3.2](https://github.com/joeplenty/menyoo-dx12/releases/tag/v4.3.2) for GTA VI 1.0.2.1. Check integration in the main menu. Overlay-only mode cannot spawn vehicles or run co-op.
 
-**Vehicle previews** — Trainer and Both include [studio images by afkarxyz for Menyoo](https://github.com/joeplenty/menyoo-dx12/pull/170) for all 327 vehicle IDs. Open **Vehicle → Spawner** and highlight a model. No separate download is needed. If previews were disabled in an older config, enable **Settings → Show Item Preview PNGs**. [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings and prices appear for verified base vehicles only. Speed is a score out of 10.
+**Item previews** — Trainer and Both include [studio images by afkarxyz for Menyoo](https://github.com/joeplenty/menyoo-dx12/pull/170) for all 327 vehicle IDs. Builds from main also include 113 weapon and inventory entries. Highlight a model in **Vehicle → Spawner** or select an item in **Weapon Locker**. No separate download is needed. If previews were disabled in an older config, enable **Settings → Show Item Preview PNGs**. [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings and prices appear for verified base vehicles only. Speed is a score out of 10.
 
 For source builds, run `./scripts/prepare-vehicle-art.ps1` before Cargo. Pass `-Archive <path>` to use a local copy of the original archive. Release CI and the Windows packaging scripts do this automatically.
 
@@ -78,7 +78,9 @@ Already installed the skill? Use `$install-spofy`. You can also review the [agen
 2. Follow the [Windows setup guide](docs/INSTALL.md) to check your paths with `-WhatIf`. VODKA can be installed anywhere outside the game directory. Other runners need verified support for loading x64 DLLs from `mods`.
 3. Extract the full release and run `Install-Spofy.cmd`, or use the verified PowerShell installer. Open the menu with <kbd>F7</kbd> or <kbd>RB / R1</kbd> + <kbd>D-pad ↓</kbd> unless you changed your bindings.
 
-Spofy checks GitHub once at startup. Choose **Install** to update the active client DLL, then restart the game. **Skip** keeps the current version. Use the manual download for the launcher, server or relay.
+Choose **Install** to update the active client DLL, then restart the game. **Skip** keeps the current version. Use the manual download for the launcher, server or relay.
+
+**In builds from main after v4.6.2**, Spofy checks on startup and every 15 minutes while up to date. If the GitHub API is unavailable, Spofy tries the stable release checksum file. A failed check is retried after one minute. Open **Settings → About** or **Online → Network** to check manually or enable **Install updates automatically** (off by default). Automatic installation verifies the download and preserves your edition. Restart the game to load the new version. If an older client misses the prompt, install the latest published ZIP manually with the game closed.
 
 ## How to play GTA 6 online with friends
 
@@ -149,8 +151,8 @@ Based on [Menyoo DX12](https://github.com/joeplenty/menyoo-dx12) under the [MIT 
 ### Spofy on GitHub
 
 [![GitHub stars](https://img.shields.io/github/stars/Makedonskiyy/Spofy?style=for-the-badge&logo=github&logoColor=white&label=Stars&labelColor=111827&color=1878ed)](https://github.com/Makedonskiyy/Spofy/stargazers)
-[![Total downloads of release files](https://img.shields.io/github/downloads/Makedonskiyy/Spofy/total?style=for-the-badge&logo=files&logoColor=white&label=Release%20downloads&labelColor=111827&color=1878ed)](https://github.com/Makedonskiyy/Spofy/releases)
+[![Total downloads of release files](https://raw.githubusercontent.com/Makedonskiyy/Spofy/codex/stats/downloads.svg)](https://github.com/Makedonskiyy/Spofy/releases)
 
-<sub>Downloads count individual files across all releases, including updates and checksums.</sub>
+<sub>Downloads count individual files across all releases, including updates and checksums. The badge shows the last successful count, refreshed every six hours.</sub>
 
 </div>
