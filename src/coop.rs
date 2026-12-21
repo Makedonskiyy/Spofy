@@ -19,6 +19,7 @@ mod routes;
 mod schedule;
 pub(crate) mod loading;
 pub(crate) mod ready;
+mod recovery;
 mod transport;
 use std::io::{Read, Write};
 use std::net::{
@@ -1820,6 +1821,8 @@ struct CoopRuntime {
     pending_auto_tp_to_host: bool,
     join_move: loading::JoinMove,
     roster_checked: Option<Instant>,
+    recovery: recovery::Watch,
+    versioned_room: bool,
     last_tx: Option<Instant>,
     last_active_tx_at: Option<Instant>,
     last_hole_punch_tx: Option<Instant>,
@@ -2017,6 +2020,8 @@ impl CoopRuntime {
             pending_auto_tp_to_host: false,
             join_move: loading::JoinMove::EMPTY,
             roster_checked: None,
+            recovery: recovery::Watch::EMPTY,
+            versioned_room: false,
             last_tx: None,
             last_active_tx_at: None,
             last_hole_punch_tx: None,
@@ -2548,6 +2553,11 @@ fn set_conn_status(status: impl Into<String>) {
 fn connection_error_kind(text: &str) -> &'static str {
     let lower = text.to_lowercase();
     for (id, patterns) in [
+        ("net.version", &["versions", "версии spofy"][..]),
+        ("game.character", &["character", "персонаж"]),
+        ("game.vehicle", &["vehicle", "транспорт", "сидень"]),
+        ("game.stream", &["location", "локаци", "area still", "переместиться"]),
+        ("net.host_state", &["game data", "игровых данных"]),
         ("net.dns", &["dns", "resolve", "lookup address"][..]),
         ("net.auth", &["password", "unauthorized", "парол"]),
         ("net.timeout", &["timeout", "timed out", "no reply", "не ответ", "тайм-аут"]),
@@ -3712,6 +3722,39 @@ pub fn bind_local_veh_net_id(veh_net_id: u64, veh_ptr: u64) {
             }
         }
     }
+}
+
+#[test]
+fn admission_checks_known_owner_and_vehicle_together() {
+    let mut records = [VehOwnershipRecord {
+        veh_net_id: 7, owner_peer_id: 12, epoch: 1, seat_mask: 1, local_veh_ptr: 91,
+        released: false, updated_ms: 0,
+    }];
+    assert!(matching_claims(&records, 7, 91, 12));
+    assert!(!matching_claims(&records, 7, 92, 12));
+    assert!(!matching_claims(&records, 7, 91, 13));
+    assert!(!matching_claims(&records, 0, 91, 13));
+    records[0].released = true;
+    assert!(!matching_claims(&records, 7, 91, 12));
+}
+
+/// A late arrival may not have received the original claim. When one exists
+/// it must agree with both the engine vehicle and the driver.
+pub(crate) fn matches_driver(net: u64, car: u64, driver: u32) -> bool {
+    let Ok(rt) = COOP_RUNTIME.try_lock() else { return false };
+    matching_claims(&rt.veh_ownership, net, car, driver)
+}
+
+fn matching_claims(claims: &[VehOwnershipRecord], net: u64, car: u64, driver: u32) -> bool {
+    claims.iter().all(|rec| {
+        if net != 0 && rec.veh_net_id == net {
+            !rec.released && rec.local_veh_ptr == car &&
+                (rec.owner_peer_id == 0 || rec.owner_peer_id == driver)
+        } else {
+            rec.local_veh_ptr != car || rec.released || rec.owner_peer_id == 0 ||
+                (net == 0 && rec.owner_peer_id == driver)
+        }
+    })
 }
 
 /// Looks up the local `CVehicle*` bound to `veh_net_id` (`0` if unknown).
@@ -7010,6 +7053,12 @@ pub(crate) fn append_diagnostics(line: &mut String) {
         COOP_MODE.load(Ordering::Relaxed), is_connecting(), COOP_PEER_COUNT.load(Ordering::Relaxed),
         COOP_TX_PACKETS.load(Ordering::Relaxed), COOP_RX_PACKETS.load(Ordering::Relaxed),
         COOP_ADAPTIVE_INTERP_MS.load(Ordering::Relaxed));
+    if let Ok(rt) = COOP_RUNTIME.try_lock() {
+        let now = coop_now_ms();
+        let fresh = rt.peers.iter().filter(|p| p.has_valid_pose && p.arrival.fresh(now)).count();
+        let (received, total) = rt.baseline.progress();
+        let _ = write!(line, " fresh_poses={fresh} host_state={} snapshot={received}/{total}", rt.host_state_seen);
+    }
     if is_active() && let Ok(cache) = COOP_STATUS_CACHE.try_lock()
         && let Some(s) = cache.as_ref()
     {
@@ -10025,6 +10074,8 @@ fn submit_host_world_sync_inner(
         &safe_vehs, eff_peds, veh_cap, npc_cap, now_ms,
         |e| schedule::world_cadence(e, &observers, combat_candidates, rtt),
     );
+    // Even an empty street needs an explicit baseline for a joining guest.
+    let delta_opt = delta_opt.or_else(|| keyframe.then(|| (Vec::new(), Vec::new())));
     let delta_skipped = delta_opt.is_none();
 
     let mut sent_any = false;
@@ -12408,6 +12459,8 @@ fn reset_runtime_session_fields(rt: &mut CoopRuntime) {
     rt.pending_auto_tp_to_host = false;
     rt.join_move = Default::default();
     rt.roster_checked = Some(Instant::now());
+    rt.recovery = recovery::Watch::default();
+    rt.versioned_room = false;
     rt.last_tx = None;
     rt.last_active_tx_at = None;
     rt.last_hole_punch_tx = None;
@@ -13749,6 +13802,7 @@ fn register_room(
         rt.host_addr = None;
         rt.remote_display = relay_str.clone();
         reset_runtime_session_fields(&mut rt);
+        rt.versioned_room = true;
         rt.room_pass_hash64 = pass_hash64;
         rt.ice_base = ice_base;
         rt.local_public_addr = local_public_addr;
@@ -14333,6 +14387,7 @@ fn join_room_by_code_with_secret(
         rt.ice_base = ice_base;
         rt.local_public_addr = local_public_addr;
         rt.punch_epoch = 1;
+        rt.versioned_room = true;
         rt.pending_punch_targets = seed_punch_targets;
         rt.pending_auto_tp_to_host = COOP_AUTO_TP_HOST.load(Ordering::Relaxed);
         rt.last_relay_hb_tx = Some(Instant::now());
@@ -14490,6 +14545,7 @@ fn host_lobby_inner(bind_port: u16, player_name: &str) -> Result<(String, u16), 
         rt.host_addr = None;
         rt.remote_display.clear();
         reset_runtime_session_fields(&mut rt);
+        rt.versioned_room = bind_port != 0;
         rt.last_beacon_tx = Some(Instant::now());
         clear_session_room_meta();
         set_host_default_lobby_name(&rt.player_name);
@@ -15747,7 +15803,8 @@ pub fn start_loopback_test_peer_ex(
                 seq,
                 ..CoopPacket::default()
             };
-            let encoded = pkt.encode();
+            let versioned = ready::State::guest(&pkt.encode(), 0, 0);
+            let encoded = versioned.bytes();
             #[cfg(any(test, feature = "live-verify"))]
             {
                 if let Some(imp) = loopback_net_impairment() {
@@ -17076,6 +17133,7 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
         .last_step
         .map_or(1.0 / 60.0, |prev| now.duration_since(prev).as_secs_f32())
         .clamp(1.0 / 240.0, 0.1);
+    let resumed = rt.last_step.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_millis(750));
     rt.last_step = Some(now);
     actions.tick_dt_s = dt;
     rt.story.local_cutscene_active =
@@ -17192,7 +17250,7 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
     let mut rejoined_room: Option<u32> = None;
     let mut need_late_join_bag_push = false;
     let mut late_join_party_targets: Vec<(u32, Option<SocketAddr>)> = Vec::new();
-    let mut need_immediate_state_tx = false;
+    let mut need_immediate_state_tx = resumed;
     let mut observed_public_update: Option<WireAddr> = None;
     let mut incoming_room_meta: Option<(RoomCode, u32, u8, u8, String)> = None;
     let mut dedicated_disconnect_reason: Option<String> = None;
@@ -17981,6 +18039,32 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                     }
                     continue;
                 }
+                // Check before forwarding or applying host policy, travel or a position.
+                if pkt.kind == PKT_STATE && !rt.is_dedicated_server {
+                    let host = rt.mode == COOP_MODE_CLIENT && (pkt.peer_id == rt.host_peer_id
+                        || (rt.host_peer_id == 0 && pkt.flags & FLAG_IS_HOST != 0));
+                    if host && (rt.versioned_room || loading::visible())
+                        && !matches!(rx_ext.readiness, ready::Message::Host(_)) {
+                        if !rt.host_state_seen { loading::incompatible(); }
+                        continue;
+                    }
+                    if rt.mode == COOP_MODE_HOST && rt.versioned_room &&
+                        !matches!(rx_ext.readiness, ready::Message::Guest | ready::Message::Joining | ready::Message::Snapshot | ready::Message::Request(_)) {
+                        if !rt.recovery.warned {
+                            rt.recovery.warned = true;
+                            crate::diagnostics::event("net.guest_version_mismatch");
+                            let msg = if crate::i18n::active_language().starts_with("ru") {
+                                "У гостя другая версия Spofy"
+                            } else { "Guest Spofy version mismatch" };
+                            actions.toasts.push(("Spofy Online".into(),msg.into()));
+                        }
+                        continue;
+                    }
+                    if rt.mode == COOP_MODE_HOST && rx_ext.readiness == ready::Message::Snapshot
+                        && rt.last_keyframe.is_some_and(|t| now.saturating_duration_since(t) >= Duration::from_secs(1)) {
+                        rt.last_keyframe = None;
+                    }
+                }
                 // Direct-P2P Host relays incoming State packets to all OTHER peers cleanly.
                 if is_direct_host_relay && pkt.kind == PKT_STATE {
                     let encoded = pkt.encode();
@@ -18197,7 +18281,8 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                 } else {
                     pkt.pos
                 };
-                let pose_valid = raw_pose_valid || (in_veh && veh_pose_valid);
+                let pose_valid = (raw_pose_valid || (in_veh && veh_pose_valid))
+                    && (pkt.kind == PKT_STATE || !(rt.versioned_room || loading::visible()));
                 let eff_veh_pos = if veh_pose_valid { pkt.veh_pos } else { eff_ped_pos };
                 let rx_door_mask =
                     (pkt.door_mask & DOOR_MASK_ALL) | door_mask_from_veh_flags(pkt.veh_flags);
@@ -18703,7 +18788,6 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                         .iter()
                         .find(|m| m.peer_id == pkt.peer_id)
                         .cloned();
-                    let join_banner = format!("{} {} joined!", pkt.platform.badge(), pkt.name);
                     rt.peers.push(RemotePeer {
                         arrival: Default::default(),
                         peer_id: pkt.peer_id,
@@ -18826,24 +18910,7 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                         punch_burst_count: 0,
                     });
                     let join_peer_id = pkt.peer_id;
-                    let join_peer_name = rt
-                        .peers
-                        .last()
-                        .map_or_else(|| "Player".to_owned(), |p| p.name.clone());
                     reconcile_designated_story_partner_locked(&mut rt);
-                    push_feed_record_locked(
-                        &mut rt,
-                        0,
-                        join_peer_id,
-                        "Session".to_owned(),
-                        join_peer_name.clone(),
-                        String::new(),
-                        0,
-                        false,
-                        false,
-                        CoopFeedKind::PeerJoined,
-                        format!("{join_peer_name} joined the session."),
-                    );
                     // Trigger monotonic resync + immediate cached skin/outfit/vehicle bag push + immediate
                     // live `PKT_STATE` burst for EVERY newly joined peer (Direct P2P AND Relay modes)!
                     need_late_join_bag_push = true;
@@ -18855,12 +18922,20 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                             .push((join_peer_id, (!via_relay).then_some(src)));
                     }
                     need_immediate_state_tx = true;
-                    actions.toasts.push(("Multiplayer v4".to_owned(), join_banner));
                 }
+                let wait_for_ack = rt.mode == COOP_MODE_HOST && rt.versioned_room;
                 if pkt.kind == PKT_STATE && pose_valid
                     && let Some(p) = rt.peers.iter_mut().find(|p| p.peer_id == pkt.peer_id && p.last_seq == Some(pkt.seq))
                 {
+                    let joined = !p.arrival.announced && (!wait_for_ack ||
+                        (rx_ext.readiness == ready::Message::Guest && p.arrival.echo(now_ms).is_some()));
                     p.arrival.receive(rx_ext.readiness, arrival_ms);
+                    if joined {
+                        p.arrival.announced = true;
+                        let name = p.name.clone();
+                        push_feed_record_locked(&mut rt, 0, pkt.peer_id, "Session".into(), name.clone(),
+                            String::new(),0,false,false,CoopFeedKind::PeerJoined,format!("{name} joined the session."));
+                    }
                 }
             }
             MycpPacket::Event(evt) => {
@@ -19624,6 +19699,11 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                     && rt.mode == COOP_MODE_CLIENT
                     && (rt.host_peer_id == 0 || ws.host_peer_id == rt.host_peer_id)
                 {
+                    if loading::visible() && !rt.is_dedicated_server
+                        && (!rt.host_state_seen || streaming || rt.pending_auto_tp_to_host
+                            || actions.auto_teleport_pos.is_some()) {
+                        continue;
+                    }
                     if let Some(chunk) = rx_ext.chunk
                         && (rt.host_peer_id != ws.host_peer_id || !rt.baseline.accept(chunk))
                     {
@@ -21332,6 +21412,12 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
         }
     }
 
+    // Never count chunks from the old streaming cell towards admission.
+    if loading::visible() && (streaming || actions.auto_teleport_pos.is_some()) {
+        rt.baseline = loading::Baseline::EMPTY;
+        rt.client_last_ws_digest = 0;
+    }
+    recovery::tick(&mut rt, now, now_ms, resumed);
     // 2. Evict silently timed-out peers (`20 s` steady-state, `30 s` initial join/Auto-TP grace so
     //    cross-map teleport & model-streaming freezes never kick freshly joined Direct LAN/VPN friends;
     //    explicit `PKT_BYE` / `KickPeer` / `PeerRemoved` still disconnect instantaneously).
@@ -21624,9 +21710,12 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
             let peers = if streaming || actions.cutscene_paused { &[][..] } else { &rt.peers[..] };
             extended = ready::State::host(&pkt, proximity_traffic_sync_enabled(), peers, now_ms);
             extended.bytes()
-        } else if !rt.is_dedicated_server && !streaming && !actions.cutscene_paused
-            && let Some(nonce) = loading::ticket(rt.host_peer_id) {
-            extended = ready::State::guest(&pkt, rt.host_peer_id, nonce);
+        } else if !rt.is_dedicated_server {
+            extended = match loading::outgoing(rt.host_peer_id, streaming || actions.cutscene_paused) {
+                ready::Message::Request(nonce) => ready::State::guest(&pkt, rt.host_peer_id, nonce),
+                ready::Message::Guest => ready::State::guest(&pkt, 0, 0),
+                other => ready::State::joining(&pkt, other == ready::Message::Snapshot),
+            };
             extended.bytes()
         } else { &pkt };
         let mut sent_any = false;
@@ -23214,7 +23303,7 @@ mod tests {
             },
         };
         for inner in [
-            ps5_state.encode().to_vec(),
+            ready::test_guest(ps5_state.encode()),
             ps5_chat.encode(),
             ps5_bag.encode(),
             ps5_enemy_hit.encode(),
@@ -23565,10 +23654,22 @@ mod tests {
             room_code: parsed_code,
             sender_peer_id: guest_id,
             target_peer_id: 0,
-            payload: guest_state.to_vec(),
+            payload: ready::State::guest(&guest_state, local_peer_id(), 17).bytes().to_vec(),
         }
         .encode();
         guest_sock.send_to(&fwd_state, relay_sa).expect("send guest state");
+        std::thread::sleep(Duration::from_millis(25));
+        let _ = tick_network_and_peers(&local);
+        assert!(!active_killfeed().iter().any(|k| k.feed_kind == CoopFeedKind::PeerJoined));
+        ready::confirm(current_session_gen(), guest_id, 17, true);
+        let mut ack = CoopPacket::decode(&guest_state).unwrap();
+        ack.seq += 1;
+        guest_sock.send_to(&RelayMessage::RelayForward {
+            room_code: parsed_code,
+            sender_peer_id: guest_id,
+            target_peer_id: 0,
+            payload: ready::test_guest(ack.encode()),
+        }.encode(), relay_sa).expect("guest acknowledges admission");
 
         let kn = KillNoticePacket {
             killer_peer_id: local_peer_id(),
@@ -23615,8 +23716,13 @@ mod tests {
 
         // 4. Host Kick+Ban evicts guest, sends RoomError(Banned), and blocks re-join!
         assert!(kick_or_ban_peer(guest_id, true));
+        // Admission can queue several snapshots before moderation. Bound by
+        // time rather than assuming the ban is among the first eight frames.
         let mut saw_banned = false;
-        for _ in 0..8 {
+        guest_sock
+            .set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
             if let Ok((rn, _)) = guest_sock.recv_from(&mut rbuf)
                 && let Some(RelayMessage::RoomError {
                     code: RoomErrorCode::Banned,
@@ -24185,7 +24291,7 @@ mod tests {
             seq: 1,
             ..CoopPacket::default()
         };
-        let _ = peer_sock.send_to(&pkt.encode(), target_addr);
+        let _ = peer_sock.send_to(&ready::test_guest(pkt.encode()), target_addr);
         let local = LocalCoopFrame {
             pos: [100.0, 200.0, 10.0],
             heading_deg: 0.0,
@@ -24282,7 +24388,7 @@ mod tests {
             seq: 2,
             ..pkt.clone()
         };
-        let _ = peer_sock.send_to(&steady_pkt.encode(), target_addr);
+        let _ = peer_sock.send_to(&ready::test_guest(steady_pkt.encode()), target_addr);
         std::thread::sleep(Duration::from_millis(10));
         let act_fb = tick_network_and_peers(&local);
         assert!(
@@ -24298,7 +24404,7 @@ mod tests {
             seq: 3,
             ..pkt
         };
-        let _ = peer_sock.send_to(&switch_pkt.encode(), target_addr);
+        let _ = peer_sock.send_to(&ready::test_guest(switch_pkt.encode()), target_addr);
         std::thread::sleep(Duration::from_millis(10));
         let act_sw = tick_network_and_peers(&local);
         assert!(
@@ -24501,7 +24607,7 @@ mod tests {
             room_code: eu_code,
             sender_peer_id: host_s1.peer_id,
             target_peer_id: 0,
-            payload: host_s1.encode().to_vec(),
+            payload: ready::test_host(host_s1.encode()),
         };
         eu_host_sock.send_to(&bootstrap.encode(), eu_srv.local_addr()).unwrap();
         for _ in 0..20 {
@@ -24509,7 +24615,7 @@ mod tests {
             if !tick_network_and_peers(&local).peers.is_empty() { break; }
         }
         assert_eq!(transport_summary().relayed_peers, 1);
-        let _ = eu_host_sock.send_to(&host_s1.encode(), my_direct_dst);
+        let _ = eu_host_sock.send_to(&ready::test_host(host_s1.encode()), my_direct_dst);
         std::thread::sleep(Duration::from_millis(12));
         let _ = tick_network_and_peers(&local);
         assert_eq!(transport_summary().direct_peers, 0);
@@ -24519,7 +24625,7 @@ mod tests {
             tx_stamp_ms: 1033,
             ..host_s1
         };
-        let _ = eu_host_sock.send_to(&host_s2.encode(), my_direct_dst);
+        let _ = eu_host_sock.send_to(&ready::test_host(host_s2.encode()), my_direct_dst);
         std::thread::sleep(Duration::from_millis(12));
         let _ = tick_network_and_peers(&local);
         assert_eq!(transport_summary().direct_peers, 0, "two packets cannot prove the return path");
@@ -24819,7 +24925,7 @@ mod tests {
                         ..CoopPacket::default()
                     }
                     .encode();
-                    let _ = guest_sock_bg.send_to(&st, host_sa);
+                    let _ = guest_sock_bg.send_to(&ready::test_guest(st), host_sa);
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -24943,7 +25049,7 @@ mod tests {
             ..CoopPacket::default()
         }
         .encode();
-        guest_sock.send_to(&rejoin_pkt, host_sa).expect("rejoin from same SocketAddr");
+        guest_sock.send_to(&ready::test_guest(rejoin_pkt), host_sa).expect("rejoin from same SocketAddr");
         std::thread::sleep(Duration::from_millis(15));
         let act_rejoin = tick_network_and_peers(&host_local);
         assert_eq!(status().peer_count, 1);
@@ -26224,7 +26330,7 @@ mod tests {
             room_code,
             sender_peer_id: host_id,
             target_peer_id: 0,
-            payload: drv_pkt.encode().to_vec(),
+            payload: ready::State::host(&drv_pkt.encode(), true, &[], 0).bytes().to_vec(),
         }
         .encode();
         host_sock.send_to(&fwd_drv, relay_sa).expect("send host drive state");
@@ -26962,7 +27068,7 @@ mod tests {
                     room_code,
                     sender_peer_id: host_id,
                     target_peer_id: 0,
-                    payload: host_empty_pkt.encode().to_vec(),
+                    payload: ready::test_host(host_empty_pkt.encode()),
                 }
                 .encode(),
                 relay_sa,
@@ -27000,7 +27106,7 @@ mod tests {
                     room_code,
                     sender_peer_id: host_id,
                     target_peer_id: 0,
-                    payload: host_sync_pkt.encode().to_vec(),
+                    payload: ready::test_host(host_sync_pkt.encode()),
                 }
                 .encode(),
                 relay_sa,

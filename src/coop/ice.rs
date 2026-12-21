@@ -589,8 +589,7 @@ mod tests {
             )
             .unwrap();
         };
-        forward(
-            CoopPacket {
+        forward(ready::test_host(CoopPacket {
                 kind: PKT_STATE,
                 peer_id: id,
                 flags: FLAG_IS_HOST,
@@ -600,8 +599,7 @@ mod tests {
                 pos: [20., 30., 5.],
                 ..Default::default()
             }
-            .encode()
-            .to_vec(),
+            .encode()),
         );
         host.set_nonblocking(true).unwrap();
         let frame = LocalCoopFrame {

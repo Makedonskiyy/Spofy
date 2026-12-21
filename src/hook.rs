@@ -87274,7 +87274,7 @@ pub(crate) fn coop_seat_matches_target(
     if actual_seat == eff_target {
         return true;
     }
-    seat_cached && (actual_seat < 0 || (eff_target > 0 && actual_seat > 0))
+    seat_cached && actual_seat < 0
 }
 
 /// `#601` §3 + `v4.2.8` `P1-8`: Reads exact normalized seat index (`-1` = not seated, `0` = driver,
@@ -93408,11 +93408,34 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                         + (here[2] - peer_anchor[2]).powi(2) <= 25.0_f32.powi(2)
                 });
             let actor = !spawn_and_bridge_suspended && p_live && at_anchor(p_ptr);
-            let vehicle = !peer.in_vehicle || (actor && read_ped_vehicle_ptr(base, rvas, p_ptr)
-                .is_some_and(|car| car > 0x10000 && ((v_live && car == v_ptr)
-                    || (peer.ride_host_peer_id != 0
-                        && trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, car)))
-                    && at_anchor(car)));
+            let vehicle = actor && if !peer.in_vehicle {
+                read_ped_vehicle_ptr(base, rvas, p_ptr).unwrap_or(0) <= 0x10000
+            } else {
+                read_ped_vehicle_ptr(base, rvas, p_ptr).is_some_and(|car| {
+                    if peer.seat_idx < 0 || car <= 0x10000
+                        || !trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, car)
+                        || !at_anchor(car)
+                        || (peer.veh_model != 0 && read_entity_model_hash64(car) != peer.veh_model)
+                        || read_ped_seat_index_in_veh(base, rvas, car, p_ptr) != peer.seat_idx
+                    {
+                        return false;
+                    }
+                    let owner = peer.ride_host_peer_id;
+                    if peer.seat_idx == 0 {
+                        owner == 0 && v_live && car == v_ptr && !(car == local_veh && seat_idx == 0)
+                            && crate::coop::matches_driver(peer.veh_net_id, car, peer.peer_id)
+                    } else if owner == 0 {
+                        // AI driver, or the driver ID has not arrived yet.
+                        v_live && car == v_ptr
+                    } else if owner == my_peer_id {
+                        car == local_veh && seat_idx == 0
+                            && crate::coop::matches_driver(0, car, owner)
+                    } else {
+                        driver_vehs.iter().any(|&(id, ptr, _)| id == owner && ptr == car)
+                            && crate::coop::matches_driver(0, car, owner)
+                    }
+                })
+            };
             if peer.is_host {
                 host_entities = (actor, vehicle);
             }
@@ -94443,8 +94466,6 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     })
                 })
                 .unwrap_or(false);
-            // If the engine picked a different valid passenger slot (e.g. a
-            // disabled seat), keep it until the requested seat actually changes.
             if coop_seat_matches_target(
                 seated_shared, cur_seat_in_shared, target_seat, 8, seat_cached,
             ) {
@@ -96762,6 +96783,11 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 }
             }
         }
+        for candidate in &mut ws_ped_candidates {
+            let e = &candidate.entity;
+            let score = world_frame::approach_sq(pos, local_frame.vel, e.pos, e.vel);
+            candidate.dist_m = candidate.dist_m.min(score.sqrt());
+        }
         if let Ok(mut hm) = COOP_WS_HOST_NET_MAP.try_lock() {
             let map = hm.get_or_insert_with(|| std::collections::HashMap::with_capacity(256));
             // `v4.3.0` (`#1783` §3b): NEVER `.clear()` `COOP_WS_HOST_NET_MAP` mid-fight! Evict ONLY
@@ -97189,7 +97215,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 })
                 .map(|(i, s)| {
                     s.waiting_frames = s.waiting_frames.saturating_add(1);
-                    let d2 = (s.target_pos[0] - pos[0]).powi(2) + (s.target_pos[1] - pos[1]).powi(2);
+                    let d2 = world_frame::approach_sq(pos, local_frame.vel, s.target_pos, s.last_vel);
                     (i, world_frame::priority(s.is_mission, s.waiting_frames), d2)
                 })
                 .collect();
@@ -126045,9 +126071,9 @@ mod tests {
         assert!(coop_seat_matches_target(true, 0, 0, 2, true));
         // 1-seat vehicle clamps target passenger seat to 0 (no infinite loop).
         assert!(coop_seat_matches_target(true, 0, 1, 1, false));
-        // Cached passenger seat tolerates transient `-1` readback or `find_any_pass=1` fallback seat 2.
+        // A short cache grace covers missing readback only, never another live seat.
         assert!(coop_seat_matches_target(true, -1, 1, 2, true));
-        assert!(coop_seat_matches_target(true, 2, 1, 4, true));
+        assert!(!coop_seat_matches_target(true, 2, 1, 4, true));
         // Unseated ped ALWAYS triggers warp even if previously cached.
         assert!(!coop_seat_matches_target(false, -1, 1, 2, true));
     }

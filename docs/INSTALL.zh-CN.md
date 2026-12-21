@@ -95,6 +95,8 @@ Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorit
 
 通过启动器进入游戏，按 **F7** 或 **RB/R1 + 方向键下**。在 **Online** 中创建私人房间并分享邀请码。好友需使用相同版本并通过邀请码加入。如果无法打开菜单，请检查 `mods\Spofy\spofy_proxy.log`。
 
+在 main 分支构建的版本中，按 **F5** 或按住 **RB/R1** 再按**方向键右**可直接打开 Online。
+
 **更新或卸载。** 关闭游戏和启动器，将 `mods\Spofy.dll` 移出启动器目录。保留 `Spofy` 中的设置和翻译。更新时使用新版文件重复安装步骤。
 
 > [!WARNING]

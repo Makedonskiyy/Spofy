@@ -4627,7 +4627,7 @@
     "Shotguns": "Дробовики",
     "Show 3D Peer Nametags": "3D-ники игроков",
     "Show 3D Peer Nametags (30 Hz)": "3D-ники игроков (30 Гц)",
-    "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)": "Уведомление при запуске (ВЫКЛ = нулевая нагрузка кадра 0 для Frame Gen)",
+    "Show a brief welcome on startup, only when no other notification is visible.": "Показать короткое приветствие при запуске, если нет других уведомлений.",
     "Show Bounding Box": "Показать рамку объекта",
     "Show Description Bar": "Панель описаний",
     "Show FPS & Stats Bar": "Панель FPS и статистики",

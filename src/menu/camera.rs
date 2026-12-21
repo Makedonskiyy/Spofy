@@ -730,7 +730,7 @@ impl MenyooState {
                 items.push(MenuItem::toggle("Cinematic Bars (2.39:1)", self.cfg.cinematic_bars, Action::ToggleCinematicBars, "Widescreen film letterbox bars", true));
                 items.push(MenuItem::slider("Custom Crosshair", CROSSHAIR_STYLES[self.cfg.crosshair_style].into(), Action::CycleCrosshair, "Centre-screen aiming reticle", true));
                 items.push(MenuItem::toggle("Feed Notifications", self.cfg.show_notifications, Action::ToggleShowNotifications, "Show classic bottom-left feed popups", true));
-                items.push(MenuItem::toggle("Startup Welcome Toast", self.cfg.startup_toast, Action::ToggleStartupToast, "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)", true));
+                items.push(MenuItem::toggle("Startup Welcome Toast", self.cfg.startup_toast, Action::ToggleStartupToast, "Show a brief welcome on startup, only when no other notification is visible.", true));
                 items.push(MenuItem::toggle("Instructional Buttons", self.cfg.show_instructional, Action::ToggleShowInstructional, "Show bottom-right Select / Back / Exit legend", true));
                 items.push(MenuItem::toggle("Show Description Bar", self.cfg.show_description_bar, Action::ToggleShowDescriptionBar, "Optional tooltip box under menu footer (OFF = pure 1:1 Spofy)", true));
             }

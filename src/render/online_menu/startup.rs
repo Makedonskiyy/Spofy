@@ -140,7 +140,7 @@ impl MenyooRenderer {
         let offer = matches!(page, Page::Offer | Page::Error);
         let navy = rgb(1, 9, 21);
         let muted = rgb(157, 164, 175);
-        let title = if page == Page::Restart {
+        let title = if matches!(page, Page::Download | Page::Restart) {
             format!("Spofy v{version}")
         } else {
             format!("Spofy v{VERSION} {loaded}")
@@ -169,24 +169,19 @@ impl MenyooRenderer {
         } else {
             available
         };
-        let width = (self.text.measure(&title, BOLD, 23, true).0 + 56)
-            .max(self.text.measure(alert, REG, 14, false).0 + 76)
-            .max(self.text.measure(line, REG, 17, false).0 + 52)
-            .max(306)
-            .min(w - 36);
-        let height = if offer { 144 } else { 100 };
-        let x = w - width - 24;
-        let y = 1080 - height - 48;
-        self.panel_fill(Rect(x, y, width, height), 21., navy);
-        self.panel_text(&title, x + 26, y + 34, width - 40, 23, true, INK);
-        self.panel_text(line, x + 26, y + 65, width - 38, 17, false, muted);
         if !offer {
+            let width = (self.text.measure(&title, BOLD, 23, true).0 + 56)
+                .max(self.text.measure(line, REG, 17, false).0 + 52)
+                .max(306)
+                .min(w - 36);
+            let height = 100;
+            let x = w - width - 24;
+            let y = 1080 - height - 48;
+            self.panel_fill(Rect(x, y, width, height), 21., navy);
+            self.panel_text(&title, x + 26, y + 34, width - 40, 23, true, INK);
+            self.panel_text(line, x + 26, y + 65, width - 38, 17, false, muted);
             return;
         }
-        self.panel_fill(Rect(x + 20, y + 88, width - 40, 33), 16., rgb(221, 53, 53));
-        self.panel_fill(Rect(x + 31, y + 99, 11, 11), 5.5, rgb(121, 1, 1));
-        self.panel_text(alert, x + 49, y + 104, width - 72, 14, false, rgb(16, 3, 4));
-        self.canvas.commit_dirty_region();
 
         let (box_rect, buttons) = update::geometry(w);
         self.panel_fill(box_rect, 30., navy);

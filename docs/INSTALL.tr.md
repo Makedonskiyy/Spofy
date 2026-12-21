@@ -95,6 +95,8 @@ Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorit
 
 Oyunu başlatıcıdan açın. **F7** veya **RB/R1 + yön tuşlarında aşağı** kombinasyonunu kullanın. **Online** bölümünde özel oturum oluşturup kodu paylaşın. Arkadaşınız aynı sürümle kod üzerinden katılmalıdır. Menü açılmazsa `mods\Spofy\spofy_proxy.log` dosyasına bakın.
 
+main sürümlerinde Online için **F5** tuşuna basın veya **RB/R1** düğmesini basılı tutup **yön tuşlarında sağa** basın.
+
 **Güncelleme veya kaldırma.** İki programı da kapatın ve `mods\Spofy.dll` dosyasını başlatıcı klasörünün dışına taşıyın. Ayarlar ve çeviriler için `Spofy` klasörünü saklayın. Güncellemek için yeni sürümle kurulumu tekrarlayın.
 
 > [!WARNING]

@@ -24,6 +24,8 @@ pub mod host_bridge;
 pub mod i18n;
 pub mod keybinds;
 pub mod menu;
+#[cfg(feature = "coop")]
+mod online_shortcut;
 pub mod names;
 pub mod plugins;
 pub mod postfx;
@@ -5072,6 +5074,10 @@ fn poll_keyboard_now() {
 
     let menu_open = BRIDGE.menu_open.load(Ordering::Acquire);
     let capture_active = full_keyboard_capture_active();
+    #[cfg(feature = "coop")]
+    if online_shortcut::keyboard(capture_active || open_raw) {
+        return;
+    }
 
     #[cfg(not(feature = "coop-standalone"))]
     let trigger_detached_cam = {
@@ -6253,6 +6259,13 @@ fn feed_gamepad_buttons_inner(buttons: u32, pad_connected: bool) -> bool {
         return true;
     }
 
+    #[cfg(feature = "coop")]
+    if online_shortcut::pad(effective, pad_connected && combo_on) {
+        clear_pending_pad_open_combo_edges();
+        let mut pt = PAD_TIMER.lock().unwrap_or_else(|e| e.into_inner());
+        sync_timer_to_raw(&mut pt, buttons);
+        return true;
+    }
     let both_live = pad_connected && combo_on && (effective & combo_mask) == combo_mask;
     let pending_open =
         pad_connected && combo_on && PENDING_PAD_OPEN_COMBO.swap(false, Ordering::AcqRel);
@@ -6503,6 +6516,10 @@ fn blocks_game_vk_with_mods(vk: u32, ctrl_held: bool, alt_held: bool) -> bool {
         return true;
     }
     let open_vk = BRIDGE.open_vk.load(Ordering::Relaxed);
+    #[cfg(feature = "coop")]
+    if !alt_held && !ctrl_held && online_shortcut::reserved(vk) {
+        return true;
+    }
     if !alt_held && open_vk != 0 && vk == open_vk {
         return true;
     }
@@ -6796,6 +6813,8 @@ pub fn blocks_game_sdl_gamepad_button(btn: i32) -> bool {
     if !enabled() || !config::controller_support_enabled() || !(0..=14).contains(&btn) {
         return false;
     }
+    #[cfg(feature = "coop")]
+    if btn == 14 && online_shortcut::suppress(BRIDGE.pad_buttons.load(Ordering::Acquire), 0x0800, 0x0200) { return true; }
     if blocks_game_pad_capture() {
         // Suppress all buttons except L3(7) / R3(8) during modal text_prompt / rebind capture.
         return !matches!(btn, 7 | 8);
@@ -6996,6 +7015,8 @@ pub fn xinput_toggle_chord_suppress_mask_for(user_index: u32, raw_buttons: u16) 
     if !enabled() || !config::controller_support_enabled() || !config::pad_open_combo_enabled() {
         return 0;
     }
+    #[cfg(feature = "coop")]
+    if online_shortcut::suppress(raw_buttons as u32, 0x0200, 0x0008) { return 0x0008; }
     let (combo_mask, trigger_bit) = active_pad_combo_spec();
     let trig_xb = config::bridge_pad_mask_to_xinput(trigger_bit);
     if trig_xb == 0 || (raw_buttons & trig_xb) == 0 {
@@ -7037,6 +7058,8 @@ pub fn raw_hid_toggle_chord_suppress_bridge_mask(bridge_mask: u32) -> u32 {
     if !enabled() || !config::controller_support_enabled() || !config::pad_open_combo_enabled() {
         return 0;
     }
+    #[cfg(feature = "coop")]
+    if online_shortcut::suppress(bridge_mask, 0x0800, 0x0200) { return 0x0200; }
     let (combo_mask, trigger_bit) = active_pad_combo_spec();
     if trigger_bit == 0 || (bridge_mask & trigger_bit) == 0 {
         return 0;

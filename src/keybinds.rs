@@ -1329,3 +1329,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[cfg(all(feature = "coop", not(feature = "coop-standalone")))]
+pub(crate) fn reserves(vk: u32) -> bool {
+    has_bindings() && bindings_store().try_read()
+        .map_or(true, |entries| entries.iter().any(|entry| entry.combo.vk == vk))
+}

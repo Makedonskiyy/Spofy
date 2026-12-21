@@ -4627,7 +4627,7 @@
     "Shotguns": "Pompalı Tüfekler",
     "Show 3D Peer Nametags": "3B Oyuncu İsimlerini Göster",
     "Show 3D Peer Nametags (30 Hz)": "3B Oyuncu İsimleri (30 Hz)",
-    "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)": "Başlangıçta 7sn yükleme bildirimi göster (KAPALI = Frame Gen / Smooth Motion için 0. kare GPU gönderimi yok)",
+    "Show a brief welcome on startup, only when no other notification is visible.": "Başka bir bildirim yoksa açılışta kısa bir karşılama göster.",
     "Show Bounding Box": "Sınır Kutusunu Göster",
     "Show Description Bar": "Açıklama Çubuğunu Göster",
     "Show FPS & Stats Bar": "FPS ve İstatistik Çubuğunu Göster",

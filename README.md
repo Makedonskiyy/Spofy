@@ -82,15 +82,17 @@ Already installed the skill? Use `$install-spofy`. You can also review the [agen
 
 Choose **Install** to update the active client DLL, then restart the game. **Skip** keeps the current version. Use the manual download for the launcher, server or relay.
 
-**In builds from main after v4.6.2**, Spofy checks in the background when the runner initializes the mod. The first available game frames show the startup card, followed by an update prompt if a newer stable release is available. While up to date, Spofy checks again every 15 minutes. If the GitHub API is unavailable, Spofy tries the stable release checksum file. A failed check is retried after one minute. Open **Settings → About** or **Online → Network** to check manually or enable **Install updates automatically** (off by default). Automatic installation verifies the download and preserves your edition. Restart the game to load the new version. If an older client misses the prompt, install the latest published ZIP manually with the game closed.
+**In builds from main after v4.6.2**, Spofy checks in the background when the runner initializes the mod. The welcome card is off by default. Available updates still appear when the game can display the prompt. While up to date, Spofy checks again every 15 minutes. If the GitHub API is unavailable, Spofy tries the stable release checksum file. A failed check is retried after one minute. Open **Settings → About** or **Online → Network** to check manually or enable **Install updates automatically** (off by default). Automatic installation verifies the download and preserves your edition. Restart the game to load the new version. If an older client misses the prompt, install the latest published ZIP manually with the game closed.
 
 ## How to play GTA 6 online with friends
+
+In current main builds with Online, press **F5** or hold **RB/R1** and press **D-pad right** to open Online directly. Repeat to close it. The trainer shortcut still works.
 
 Install the same Spofy build on each PC. For a private game, one player hosts the session. You can [run a dedicated server](docs/DEDICATED_SERVERS.md) if you want a persistent world.
 
 **When is the world ready?** In player-hosted sessions with both players on the latest main build, the guest waits for the area to load and checks the host character and occupied vehicle in the game. The host checks the guest on its own game thread and sends a confirmation. This synchronizes the nearby world without replacing either player's save. Ambient traffic can continue loading after entry.
 
-If you disable automatic travel and join far away, characters appear when you get close. Older hosts and dedicated servers use local readiness checks. If entry stalls, note the last loading step and collect diagnostics from both PCs.
+If you disable automatic travel and join far away, characters appear when you get close. Player-hosted sessions check the protocol and release version before travel. Use the same build on both PCs. Dedicated servers retain their separate admission flow. If entry stalls, note the last loading step and collect diagnostics from both PCs.
 
 **What does the invite code do?** It finds the host through a session lookup service. You can share the code without sending friends your IP address. Keep the code and password private.
 

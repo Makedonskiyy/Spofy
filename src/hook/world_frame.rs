@@ -54,6 +54,37 @@ impl SpawnBudget {
 }
 
 // Older requests eventually outrank even mission retries for unavailable models.
+/// Score closest approach over two seconds without giving distant fast
+/// objects priority over the immediate surroundings. No extra pool reads.
+pub(super) fn approach_sq(
+    center: [f32; 3],
+    velocity: [f32; 3],
+    target: [f32; 3],
+    motion: [f32; 3],
+) -> f32 {
+    let x = target[0] - center[0];
+    let y = target[1] - center[1];
+    let d = x * x + y * y;
+    let vx = motion[0] - velocity[0];
+    let vy = motion[1] - velocity[1];
+    let vv = vx * vx + vy * vy;
+    if d <= 400.0 || !(0.25..=40000.0).contains(&vv) {
+        return d;
+    }
+    let t = (-(vx * x + vy * y) / vv).clamp(0.0, 2.0);
+    ((x + t * vx).powi(2) + (y + t * vy).powi(2))
+        .max(400.0)
+        .max(d * 0.25)
+}
+
+#[test]
+fn prioritize_approaching_objects_without_displacing_nearby_ones() {
+    let score = |x, v| approach_sq([0.; 3], [5., 0., 0.], [x, 0., 0.], [v, 0., 0.]);
+    assert!(score(50., -15.) < score(40., 12.));
+    assert!(score(15., 10.) < score(50., -15.));
+    assert_eq!(score(50., f32::NAN), 2500.);
+}
+
 pub(super) fn priority(mission: bool, waiting: u16) -> (u8, std::cmp::Reverse<u16>) {
     let class = if waiting >= 12 {
         0

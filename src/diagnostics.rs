@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, SyncSender};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LIMIT: u64 = 2 * 1024 * 1024;
-const INTERVAL: Duration = Duration::from_secs(2);
+const INTERVAL: Duration = Duration::from_secs(5);
 const CAP: usize = 128;
 static TX: OnceLock<SyncSender<Event>> = OnceLock::new();
 static LOST: AtomicU64 = AtomicU64::new(0);
@@ -19,7 +19,6 @@ static LAST_HITCH: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Copy)]
 enum Entry {
     Code(&'static str, Option<u64>),
-    Page(crate::menu::SubmenuId),
 }
 struct Event {
     at: SystemTime,
@@ -56,11 +55,6 @@ pub(crate) fn value(code: &'static str, n: u64) {
 #[track_caller]
 pub(crate) fn event(code: &'static str) {
     emit(Entry::Code(code, None));
-}
-
-#[track_caller]
-pub(crate) fn page(sub: crate::menu::SubmenuId) {
-    emit(Entry::Page(sub));
 }
 
 // Keep tracing for embedding applications while mirroring only safe warning IDs.
@@ -335,9 +329,6 @@ fn writer(dir: PathBuf, rx: mpsc::Receiver<Event>) {
                     if let Some(value) = value {
                         let _ = write!(line, " value={value}");
                     }
-                }
-                Entry::Page(sub) => {
-                    let _ = write!(line, "menu.page={sub:?}");
                 }
             }
             let file = Path::new(e.source.file()).file_name().unwrap_or_default();

@@ -4628,7 +4628,7 @@
     "Shotguns": "Shotguns",
     "Show 3D Peer Nametags": "Show 3D Peer Nametags",
     "Show 3D Peer Nametags (30 Hz)": "Show 3D Peer Nametags (30 Hz)",
-    "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)": "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)",
+    "Show a brief welcome on startup, only when no other notification is visible.": "Show a brief welcome on startup, only when no other notification is visible.",
     "Show Bounding Box": "Show Bounding Box",
     "Show Description Bar": "Show Description Bar",
     "Show FPS & Stats Bar": "Show FPS & Stats Bar",

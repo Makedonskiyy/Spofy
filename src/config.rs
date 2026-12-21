@@ -1441,6 +1441,7 @@ pub const BODY_PROFILE_LABELS: [&str; BODY_PROFILE_COUNT] = [
 pub struct MenyooConfig {
     pub sync_with_config: bool,
     pub open_key_vk: u8,
+    pub online_key_vk: u8,
     pub menu_pos_x: f32,
     pub menu_pos_y: f32,
     pub titlebox_globe: bool,
@@ -1930,6 +1931,7 @@ impl Default for MenyooConfig {
         let t = &THEMES[0];
         Self {
             sync_with_config: true,
+            online_key_vk: 0x74, // F5
             open_key_vk: 0x76, // VK_F7
             menu_pos_x: 0.0,
             menu_pos_y: 0.0,
@@ -1969,7 +1971,7 @@ impl Default for MenyooConfig {
             cinematic_bars: false,
             crosshair_style: 0,
             show_notifications: true,
-            startup_toast: true,
+            startup_toast: false,
             show_instructional: true,
             show_description_bar: true,
             uptime_badge: false,
@@ -2344,6 +2346,11 @@ impl MenyooConfig {
             let b = || matches!(v, "1" | "true" | "True" | "TRUE");
             match (section.as_str(), k) {
                 ("settings", "sync_with_config_at_intervals") => cfg.sync_with_config = b(),
+                ("settings", "online_key") | ("", "online_key") => {
+                    if let Some(vk @ (0 | 0x70..=0x7B)) = parse_vk_any(v) {
+                        cfg.online_key_vk = vk;
+                    }
+                }
                 ("settings", "open_key") | ("settings", "startup_key") | ("", "open_key") | ("", "startup_key") => {
                     if let Some(vk) = Self::parse_vk(v) {
                         cfg.open_key_vk = vk;
@@ -2470,9 +2477,8 @@ impl MenyooConfig {
                     }
                 }
                 ("hud", "show_notifications") => cfg.show_notifications = b(),
-                ("hud", "startup_toast")
-                | ("settings", "startup_toast")
-                | ("", "startup_toast") => cfg.startup_toast = b(),
+                // Legacy startup_toast was written as true even when never selected.
+                ("hud", "welcome_hint") | ("settings", "welcome_hint") | ("", "welcome_hint") => cfg.startup_toast = b(),
                 ("hud", "show_instructional") => cfg.show_instructional = b(),
                 ("hud", "show_description_bar") => cfg.show_description_bar = b(),
                 ("hud", "uptime_badge") => cfg.uptime_badge = b(),
@@ -3491,6 +3497,7 @@ impl MenyooConfig {
              [settings]\n\
              sync_with_config_at_intervals = {}\n\
              open_key = {}\n\
+             online_key = {}\n\
              waypoint_key = {}\n\
              menuPosX = {:.4}\n\
              menuPosY = {:.4}\n\
@@ -3569,7 +3576,7 @@ impl MenyooConfig {
              cinematic_bars = {}\n\
              crosshair_style = {}\n\
              show_notifications = {}\n\
-             startup_toast = {}\n\
+             welcome_hint = {}\n\
              show_instructional = {}\n\
              show_description_bar = {}\n\
              uptime_badge = {}\n\
@@ -3804,6 +3811,7 @@ impl MenyooConfig {
              partner_god_mode = {}\n",
             b(self.sync_with_config),
             self.open_key_vk,
+            self.online_key_vk,
             self.waypoint_key_vk,
             self.menu_pos_x,
             self.menu_pos_y,
@@ -5207,7 +5215,10 @@ mod tests {
         cfg.permanent_skin_enabled = true;
         cfg.permanent_skin_hash64 = 0x1234_5678_9ABC_DEF0;
         cfg.disable_clone_key = true;
-        assert!(cfg.startup_toast);
+        assert!(!cfg.startup_toast);
+        assert!(!MenyooConfig::parse_ini("[hud]\nstartup_toast=true").startup_toast);
+        cfg.startup_toast = true;
+        assert!(MenyooConfig::parse_ini(&cfg.format_ini()).startup_toast);
         assert!(cfg.plugins_enabled);
         cfg.startup_toast = false;
         cfg.plugins_enabled = false;

@@ -3879,6 +3879,7 @@ pub struct MenyooState {
     pub first_open_done: bool,
     pub current_sub: SubmenuId,
     /// Last open submenu (`Menu::LOOCsub` in MenyooSP!).
+    shortcut_online: bool,
     pub looc_sub: SubmenuId,
     pub current_op: usize,
     pub stack: Vec<(SubmenuId, usize)>,
@@ -4636,6 +4637,7 @@ impl MenyooState {
             driver_prompt: None,
             first_open_done: false,
             current_sub: SubmenuId::MainMenu,
+            shortcut_online: false,
             looc_sub: SubmenuId::MainMenu,
             current_op: 0,
             stack: Vec::new(),
@@ -5293,32 +5295,12 @@ impl MenyooState {
         state.sync_bridge();
         state.sync_hook_loops();
         crate::plugins::sync_rvas(&state.rvas);
-        // Authentic Routine.cpp:94 compact Sandbox bottom-left load ticker (optional for zero frame-0 submits).
-        if state.cfg.startup_toast {
-            let key = state.cfg.open_key_short().to_owned();
-            let msg = if state.cfg.pad_open_combo_enabled {
-                let use_ps = state.cfg.controller_glyphs == 2;
-                let combo = crate::config::format_pad_combo_name_ordered(
-                    state.cfg.pad_open_combo_mask,
-                    state.cfg.pad_open_combo_trigger,
-                    use_ps,
-                );
-                format!("Spofy loaded. Press {key} or {combo}.")
-            } else {
-                format!("Spofy loaded. Press {key}.")
-            };
-            state.push_toast(
-                "",
-                "",
-                &msg,
-                Duration::from_secs(7),
-                false,
-            );
-        }
         state
     }
 
     pub fn sync_bridge(&self) {
+        #[cfg(feature = "coop")]
+        crate::online_shortcut::configure(&self.cfg);
         crate::DRIVER_RESPONSE_ACTIVE.store(self.driver_focused(), Ordering::Release);
         BRIDGE.menu_open.store(self.is_open, Ordering::Release);
         BRIDGE
@@ -10195,10 +10177,29 @@ impl MenyooState {
         }
     }
 
+    #[cfg(feature = "coop")]
+    pub(crate) fn toggle_online(&mut self, pad: bool) {
+        if self.driver_focused() || self.text_prompt.is_some() || self.pending_rebind.is_some()
+            || self.pending_confirm.is_some() { return; }
+        self.using_controller = pad;
+        if self.online_open() {
+            self.close_menu();
+            return;
+        }
+        if !self.is_open {
+            self.open_menu();
+            self.shortcut_online = true;
+        }
+        if !self.online_open() {
+            self.enter_sub(SubmenuId::CoopOnline);
+        }
+        self.sync_bridge();
+        self.dirty = true;
+    }
+
     pub fn open_menu(&mut self) {
         #[cfg(feature = "coop")]
         { self.driver_prompt = None; }
-        crate::diagnostics::event("menu.open");
         self.panel = Default::default();
         self.is_open = true;
         self.pending_confirm = None;
@@ -10219,7 +10220,6 @@ impl MenyooState {
             self.current_sub = SubmenuId::MainMenu;
             self.current_op = 0;
         }
-        crate::diagnostics::page(self.current_sub);
         self.clamp_selection(true);
         let now = Instant::now();
         self.search_btn_hovered = false;
@@ -10242,10 +10242,12 @@ impl MenyooState {
         }
         self.coop_selected_peer_id = None;
         self.coop_clipboard_last_poll = None;
-        crate::diagnostics::event("menu.close");
-        self.looc_sub = self.current_sub;
-        self.looc_op = self.current_op;
-        self.looc_stack = self.stack.clone();
+        if !self.shortcut_online {
+            self.looc_sub = self.current_sub;
+            self.looc_op = self.current_op;
+            self.looc_stack = self.stack.clone();
+        }
+        self.shortcut_online = false;
         self.pending_confirm = None;
         self.is_open = false;
         self.fav_grab_idx = None;
@@ -10746,7 +10748,6 @@ impl MenyooState {
             }
             self.coop_selected_peer_id = None;
             self.current_sub = prev_sub;
-            crate::diagnostics::page(prev_sub);
             self.current_op = prev_op;
             self.panel.first = 0;
             if prev_sub == SubmenuId::CoopOnline {
@@ -10850,7 +10851,6 @@ impl MenyooState {
     }
 
     fn enter_sub(&mut self, next: SubmenuId) {
-        crate::diagnostics::page(next);
         self.panel.first = 0;
         self.pending_confirm = None;
         self.fav_grab_idx = None;

@@ -95,6 +95,8 @@ Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorit
 
 Start the game through the runner. Press **F7** or **RB/R1 + D-pad down**. Under **Online → Play**, host a private session and share the code. Your friend selects **Join by Code** with the same build. Check `mods\Spofy\spofy_proxy.log` if the menu does not open.
 
+On main, open Online directly with **F5** or hold **RB/R1** and press **D-pad right**.
+
 **Update or remove.** Close both programs and move `mods\Spofy.dll` outside the runner. Keep `Spofy` for settings and translations. To update, repeat setup from the newer revision.
 
 > [!WARNING]

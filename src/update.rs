@@ -36,7 +36,7 @@ static MODAL: AtomicBool = AtomicBool::new(false);
 static EVENT: AtomicU8 = AtomicU8::new(0);
 // The worker can finish before the first present. Keep the two events independent.
 static START_PENDING: AtomicBool = AtomicBool::new(false);
-const LOADED_FOR: Duration = Duration::from_secs(5);
+const LOADED_FOR: Duration = Duration::from_secs(2);
 const AVAILABLE: u8 = 2;
 const DONE: u8 = 3;
 const FAILED: u8 = 4;
@@ -177,13 +177,7 @@ impl Startup {
     }
     pub fn poll(&mut self, now: Instant, busy: bool) -> bool {
         let before = self.page;
-        if !busy && START_PENDING.swap(false, AcqRel) {
-            self.show(Page::Loaded, now);
-            return true;
-        }
-        let showing_intro = self.page == Page::Loaded && self.deadline.is_some_and(|end|
-            end.saturating_duration_since(now) > LOADED_FOR - Duration::from_millis(850));
-        if !busy && !showing_intro && EVENT.load(Acquire) != 0 {
+        if !busy && EVENT.load(Acquire) != 0 {
             match EVENT.swap(0, AcqRel) {
                 AVAILABLE => self.show(Page::Offer, now),
                 DONE => self.show(Page::Restart, now),
@@ -325,6 +319,15 @@ pub(crate) fn poll(s: &mut MenyooState, now: Instant) -> bool {
             Duration::from_secs(4),
             false,
         );
+        s.dirty = true;
+    }
+    let welcome = START_PENDING.swap(false, AcqRel) && s.cfg.startup_toast;
+    if s.startup.page == Page::Loaded && (busy || !s.toasts.is_empty()) {
+        s.startup.show(Page::Hidden, now);
+        s.dirty = true;
+    }
+    if welcome && !busy && s.toasts.is_empty() && EVENT.load(Acquire) == 0 && s.startup.page == Page::Hidden {
+        s.startup.show(Page::Loaded, now);
         s.dirty = true;
     }
     if s.startup.poll(now, busy) {

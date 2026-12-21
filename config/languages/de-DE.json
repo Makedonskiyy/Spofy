@@ -4627,7 +4627,7 @@
     "Shotguns": "Schrotflinten",
     "Show 3D Peer Nametags": "3D-Spieler-Namensschilder anzeigen",
     "Show 3D Peer Nametags (30 Hz)": "3D-Spieler-Namensschilder anzeigen (30 Hz)",
-    "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)": "7s-Startmeldung anzeigen (AUS = kein Frame-0-GPU-Submit für Frame Gen / Smooth Motion)",
+    "Show a brief welcome on startup, only when no other notification is visible.": "Kurz beim Start begrüßen, wenn keine andere Meldung sichtbar ist.",
     "Show Bounding Box": "Begrenzungsrahmen anzeigen",
     "Show Description Bar": "Beschreibungsleiste anzeigen",
     "Show FPS & Stats Bar": "FPS- & Statusleiste anzeigen",

@@ -4627,7 +4627,7 @@
     "Shotguns": "霰弹枪",
     "Show 3D Peer Nametags": "显示联机玩家名牌",
     "Show 3D Peer Nametags (30 Hz)": "显示 3D 好友名牌 (30 Hz)",
-    "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)": "启动时显示 7 秒加载提示（关 = 不在首帧提交 GPU，兼容帧生成/Smooth Motion）",
+    "Show a brief welcome on startup, only when no other notification is visible.": "启动时若无其他通知，短暂显示欢迎消息。",
     "Show Bounding Box": "显示包围盒",
     "Show Description Bar": "显示描述栏",
     "Show FPS & Stats Bar": "显示 FPS 与状态栏",

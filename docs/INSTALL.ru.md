@@ -95,6 +95,8 @@ Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorit
 
 Запустите игру через раннер. Нажмите **F7** или **RB/R1 + вниз на крестовине**. В разделе **Online → Играть** создайте приватную сессию и отправьте код другу. Другу нужна та же сборка и пункт **Войти по коду**. Если меню не открывается, проверьте `mods\Spofy\spofy_proxy.log`.
 
+В сборках из main открыть Online сразу можно по **F5**. На геймпаде зажмите **RB/R1** и нажмите **вправо на крестовине**.
+
 [![Spofy Online](screenshots/spofy-play.png)](screenshots/spofy-play.png)
 
 [Ввод кода](screenshots/spofy-code.png) / [Карточка игрока](screenshots/spofy-player.png) / [Диагностика](diagnostics-ru.md)

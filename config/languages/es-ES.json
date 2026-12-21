@@ -4627,7 +4627,7 @@
     "Shotguns": "Escopetas",
     "Show 3D Peer Nametags": "Mostrar Nombres 3D",
     "Show 3D Peer Nametags (30 Hz)": "Nombres 3D de Jugadores (30 Hz)",
-    "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)": "Muestra aviso de carga 7s al iniciar (OFF = cero envíos GPU en frame-0 para Frame Gen).",
+    "Show a brief welcome on startup, only when no other notification is visible.": "Mostrar un saludo breve al iniciar si no hay otros avisos.",
     "Show Bounding Box": "Mostrar Caja Delimitadora",
     "Show Description Bar": "Barra de Descripción",
     "Show FPS & Stats Bar": "Mostrar Barra de FPS y Stats",

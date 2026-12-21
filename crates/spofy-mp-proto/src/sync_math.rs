@@ -705,8 +705,17 @@ impl<const N: usize> SnapshotJitterBuffer<N> {
             (1.0 - 0.35 * extra).clamp(0.5, 1.0)
         };
         let eff_vel = vec3_scale(latest.vel, damp);
-        let pos = vec3_add(latest.pos, vec3_scale(eff_vel, dt_s));
-        let yaw_deg = wrap_angle_deg(latest.yaw_deg + latest.yaw_rate_deg_s * dt_s * damp);
+        // Integrate the damping curve. Multiplying the whole displacement by
+        // the final speed made cars reverse near the end of a packet gap.
+        let travel = if self.max_extrapolation_ms > DEFAULT_HIGH_LATENCY_MAX_EXTRAP_MS {
+            dt_s - (dt_s - 0.250).max(0.0) * (1.0 - damp) * 0.5
+        } else if fast_straight && clamped_ms > 120 {
+            0.120 * 0.95 + (dt_s - 0.120) * (0.85 - (0.85 - damp) / 3.0)
+        } else {
+            dt_s * (1.0 - (1.0 - damp) / 3.0)
+        };
+        let pos = vec3_add(latest.pos, vec3_scale(latest.vel, travel));
+        let yaw_deg = wrap_angle_deg(latest.yaw_deg + latest.yaw_rate_deg_s * travel);
         let pitch_deg = wrap_angle_deg(latest.pitch_deg);
         let roll_deg = wrap_angle_deg(latest.roll_deg);
         let rot_quat = Quat::from_euler_zxy_deg(yaw_deg, pitch_deg, roll_deg);
@@ -1864,6 +1873,12 @@ mod tests {
             "180 ms tail extrap must damp cleanly (got {})",
             ex_180.vel[0]
         );
+        let mut x = f32::NEG_INFINITY;
+        for ms in 0..=210 {
+            let next = jb.sample_with_delay(1060 + ms, 60).unwrap().pos[0];
+            assert!(next >= x, "backwards prediction at {ms} ms");
+            x = next;
+        }
     }
 
     #[test]

@@ -2,7 +2,21 @@
 //! No new port, separate retransmit queue or changes to the 160-byte core.
 use super::*;
 
-const HEADER: usize = COOP_PACKET_SIZE + 4;
+const HEADER: usize = COOP_PACKET_SIZE + 12;
+// Protocol generation plus release version, shared by every Windows proxy flavor.
+const RELEASE: [u8; 8] = {
+    let v = env!("CARGO_PKG_VERSION").as_bytes();
+    let mut tag = 0xcbf29ce484222325_u64;
+    let mut i = 0;
+    while i < v.len() {
+        tag = (tag ^ v[i] as u64).wrapping_mul(0x100000001b3);
+        i += 1;
+    }
+    tag.to_le_bytes()
+};
+const GUEST: u8 = 3;
+const SNAPSHOT: u8 = 4;
+const JOINING: u8 = 5;
 const MAX: usize = HEADER + MAX_LOBBY_PLAYERS as usize * 8;
 const REQUEST: u8 = 2;
 const FRESH_MS: u64 = 3000;
@@ -26,6 +40,9 @@ pub(super) enum Message {
     #[default]
     Legacy,
     Host(u32),
+    Guest,
+    Joining,
+    Snapshot,
     Request(u32),
 }
 
@@ -33,9 +50,24 @@ pub(super) fn read(raw: &[u8], local: u32) -> Message {
     if raw.get(5) != Some(&PKT_STATE) || raw.len() > MAX {
         return Message::Legacy;
     }
-    let Some([b'S', b'P', 2, flag, payload @ ..]) = raw.get(COOP_PACKET_SIZE..) else {
+    let Some([b'S', b'P', 3, flag, rest @ ..]) = raw.get(COOP_PACKET_SIZE..) else {
         return Message::Legacy;
     };
+    let Some((release, payload)) = rest.split_at_checked(8) else {
+        return Message::Legacy;
+    };
+    if release != RELEASE {
+        return Message::Legacy;
+    }
+    if *flag == JOINING && payload.is_empty() {
+        return Message::Joining;
+    }
+    if *flag == SNAPSHOT && payload.is_empty() {
+        return Message::Snapshot;
+    }
+    if *flag == GUEST && payload.is_empty() {
+        return Message::Guest;
+    }
     if *flag > REQUEST || payload.len() % 8 != 0 || (*flag == REQUEST && payload.len() != 8) {
         return Message::Legacy;
     }
@@ -67,6 +99,7 @@ pub(super) struct Peer {
     pub message: Message,
     pub received: u64,
     confirmed: Option<u64>,
+    pub(super) announced: bool,
 }
 
 impl Peer {
@@ -80,7 +113,8 @@ impl Peer {
     }
 
     pub(super) fn fresh(self, now: u64) -> bool {
-        now.saturating_sub(self.received) < FRESH_MS
+        (self.received != 0 || self.message != Message::Legacy)
+            && now.saturating_sub(self.received) < FRESH_MS
     }
 
     pub(super) fn request(self, now: u64) -> Option<u32> {
@@ -96,7 +130,7 @@ impl Peer {
             && now.saturating_sub(self.received) < FRESH_MS
     }
 
-    fn echo(self, now: u64) -> Option<u32> {
+    pub(super) fn echo(self, now: u64) -> Option<u32> {
         self.confirmed
             .filter(|t| now.saturating_sub(*t) < FRESH_MS)?;
         self.request(now)
@@ -131,7 +165,8 @@ impl State {
     fn new(core: &[u8; COOP_PACKET_SIZE], flags: u8) -> Self {
         let mut bytes = [0; MAX];
         bytes[..COOP_PACKET_SIZE].copy_from_slice(core);
-        bytes[COOP_PACKET_SIZE..HEADER].copy_from_slice(&[b'S', b'P', 2, flags]);
+        bytes[COOP_PACKET_SIZE..COOP_PACKET_SIZE + 4].copy_from_slice(&[b'S', b'P', 3, flags]);
+        bytes[COOP_PACKET_SIZE + 4..HEADER].copy_from_slice(&RELEASE);
         Self { bytes, len: HEADER }
     }
 
@@ -159,7 +194,13 @@ impl State {
         state
     }
 
+    pub(super) fn joining(core: &[u8; COOP_PACKET_SIZE], snapshot: bool) -> Self {
+        Self::new(core, if snapshot { SNAPSHOT } else { JOINING })
+    }
     pub(super) fn guest(core: &[u8; COOP_PACKET_SIZE], host: u32, nonce: u32) -> Self {
+        if host == 0 || nonce == 0 {
+            return Self::new(core, GUEST);
+        }
         let mut state = Self::new(core, REQUEST);
         state.append(host, nonce);
         state
@@ -261,6 +302,19 @@ mod tests {
         assert!(!distant_join(new_ticket(false)));
         assert!(distant_join(new_ticket(true)));
         let guest = State::guest(&core, 11, 77);
+        assert_eq!(read(State::guest(&core, 11, 0).bytes(), 11), Message::Guest);
+        assert_eq!(
+            read(State::joining(&core, true).bytes(), 11),
+            Message::Snapshot
+        );
+        assert_eq!(
+            read(State::joining(&core, false).bytes(), 11),
+            Message::Joining
+        );
+        let mut wrong = guest.bytes().to_vec();
+        wrong[COOP_PACKET_SIZE + 4] ^= 1;
+        assert_eq!(read(&wrong, 11), Message::Legacy);
+        assert_eq!(read(&core, 11), Message::Legacy);
         let mut p = Peer::default();
         p.receive(read(guest.bytes(), 11), 50);
         assert_eq!(p.request(60), Some(77));
@@ -289,4 +343,13 @@ mod tests {
         p.receive(Message::Legacy, 90);
         assert!(p.capable && !p.acknowledged(77, 100));
     }
+}
+
+#[cfg(test)]
+pub(super) fn test_guest(core: [u8; COOP_PACKET_SIZE]) -> Vec<u8> {
+    State::guest(&core, 0, 0).bytes().to_vec()
+}
+#[cfg(test)]
+pub(super) fn test_host(core: [u8; COOP_PACKET_SIZE]) -> Vec<u8> {
+    State::host(&core, false, &[], 0).bytes().to_vec()
 }

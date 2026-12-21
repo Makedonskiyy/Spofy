@@ -95,6 +95,8 @@ Get-FileHash -LiteralPath (Join-Path $setup.RunnerDir 'mods\Spofy.dll') -Algorit
 
 Starte das Spiel über den Launcher. Drücke **F7** oder **RB/R1 + Steuerkreuz nach unten**. Erstelle unter **Online** eine private Sitzung und teile den Code. Dein Mitspieler braucht dieselbe Version und tritt per Code bei. Bleibt das Menü geschlossen, prüfe `mods\Spofy\spofy_proxy.log`.
 
+In Builds aus main öffnet **F5** Online direkt. Alternativ **RB/R1** halten und **Steuerkreuz rechts** drücken.
+
 **Update oder Deinstallation.** Schließe beide Programme und verschiebe `mods\Spofy.dll` aus dem Launcher-Ordner. Behalte `Spofy` für Einstellungen und Übersetzungen. Für ein Update wiederhole die Installation mit der neuen Version.
 
 > [!WARNING]

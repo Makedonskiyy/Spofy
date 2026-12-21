@@ -4627,7 +4627,7 @@
     "Shotguns": "Fusils à Pompe",
     "Show 3D Peer Nametags": "Afficher les Noms 3D",
     "Show 3D Peer Nametags (30 Hz)": "Noms 3D des Joueurs (30 Hz)",
-    "Show 7s loaded toast on launch (OFF = zero frame-0 GPU submit for Frame Gen / Smooth Motion)": "Afficher la bannière de 7 s au lancement (OFF = zéro soumission GPU image 0 pour Frame Gen / Smooth Motion)",
+    "Show a brief welcome on startup, only when no other notification is visible.": "Afficher un bref message de bienvenue au démarrage si aucune autre notification n’est visible.",
     "Show Bounding Box": "Afficher la boîte englobante",
     "Show Description Bar": "Barre de Description",
     "Show FPS & Stats Bar": "Afficher Barre FPS et Stats",
