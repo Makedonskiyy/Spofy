@@ -2646,6 +2646,8 @@ pub enum Action {
     ClearAllFavourites,
     // v3.3.6 Community QoL: Discord Invite, No Recoil & Perfect Acc, Dismember Filter,
     // Corpse Carry & RV Interior Walk-Around
+    CheckForUpdates,
+    ToggleAutoInstallUpdates,
     OpenDiscordInvite,
     OpenFluxerInvite,
     ToggleNoRecoilPerfectAcc,
@@ -12262,6 +12264,8 @@ impl MenyooState {
             | Action::ToggleRainbow
             | Action::ToggleRememberLastMenu
             | Action::ToggleProxyLog
+            | Action::CheckForUpdates
+            | Action::ToggleAutoInstallUpdates
             | Action::OpenDiscordInvite
             | Action::OpenFluxerInvite
             | Action::SaveConfigNow
@@ -23363,6 +23367,15 @@ impl MenyooState {
                     Duration::from_secs(3),
                     false,
                 );
+            }
+            Action::ToggleAutoInstallUpdates => {
+                self.cfg.auto_install_updates = !self.cfg.auto_install_updates;
+            }
+            Action::CheckForUpdates => {
+                if dir == 0 && crate::update::request_check() {
+                    self.close_menu();
+                    self.push_toast("Spofy", &crate::i18n::tr("Checking for updates..."), "", Duration::from_secs(2), false);
+                }
             }
             Action::OpenDiscordInvite => {
                 if dir != 0 {

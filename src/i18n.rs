@@ -480,7 +480,7 @@ fn tr_slow(key: &str) -> Cow<'_, str> {
         return Cow::Owned(hit);
     }
 
-    Cow::Borrowed(key)
+    Cow::Borrowed(crate::update::translated(&pack.code, key).unwrap_or(key))
 }
 
 const MAX_LANGUAGE_FILE_BYTES: u64 = 2 * 1024 * 1024;

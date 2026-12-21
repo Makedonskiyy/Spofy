@@ -69,7 +69,14 @@ fn member(version: &str, role: &str, dll: &str) -> String {
 }
 
 fn package(value: &Value, version: &str, client: Client) -> Option<Package> {
-    let (url, digest, size) = artifact(value, version)?;
+    client_package(artifact(value, version)?, version, client)
+}
+
+fn client_package(
+    (url, digest, size): (String, String, u64),
+    version: &str,
+    client: Client,
+) -> Option<Package> {
     let target = crate::names::current_module_path()?;
     let name = target.file_name()?.to_str()?;
     // Wine/Proton also loads a PE proxy. Linux server and relay archives are never client assets.
@@ -101,21 +108,104 @@ fn agent(seconds: u64) -> ureq::Agent {
         .new_agent()
 }
 
-pub(super) fn check(client: Client) -> Result<Option<Offer>> {
-    let mut response = match agent(8).get(API).call() {
-        Err(ureq::Error::StatusCode(404)) => return Ok(None),
-        r => r?,
-    };
+fn api_release() -> Result<Value> {
+    let mut response = agent(10)
+        .get(API)
+        .header("Cache-Control", "no-cache")
+        .call()?;
     let bytes = response
         .body_mut()
         .with_config()
         .limit(512 * 1024)
         .read_to_vec()?;
     let value: Value = serde_json::from_slice(&bytes)?;
-    Ok(select(&value, VERSION).map(|version| Offer {
-        package: package(&value, &version, client),
+    if !value["tag_name"].is_string() || value["draft"] != false || value["prerelease"] != false {
+        return Err("Missing stable release metadata".into());
+    }
+    Ok(value)
+}
+
+// GitHub's release download domain remains usable when the public API is
+// throttled. Accept only the unique full Windows ZIP in our own manifest.
+fn manifest_entry(text: &str) -> Option<(String, String)> {
+    let mut entries = text.lines().filter_map(|line| {
+        let (sha, name) = line.split_once("  ")?;
+        let version = name
+            .strip_prefix("Spofy-v")?
+            .strip_suffix("-Windows-x64.zip")?;
+        Some((version, sha))
+    });
+    let (tag, sha) = entries.next()?;
+    if entries.next().is_some()
+        || tag.len() > 24
+        || sha.len() != 64
+        || !sha.bytes().all(|c| c.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let version = Version::parse(tag).ok()?;
+    (version.pre.is_empty() && version.build.is_empty())
+        .then(|| (tag.into(), sha.to_ascii_lowercase()))
+}
+
+fn check_manifest(client: Client) -> Result<Option<Offer>> {
+    let http = agent(12);
+    let mut response = http
+        .get("https://github.com/Makedonskiyy/Spofy/releases/latest/download/SHA256SUMS.txt")
+        .call()?;
+    let bytes = response
+        .body_mut()
+        .with_config()
+        .limit(32768)
+        .read_to_vec()?;
+    let (version, digest) =
+        manifest_entry(std::str::from_utf8(&bytes)?).ok_or("Invalid release manifest")?;
+    if Version::parse(&version)? <= Version::parse(VERSION)? {
+        return Ok(None);
+    }
+    let url = format!("{DOWNLOAD}/v{version}/Spofy-v{version}-Windows-x64.zip");
+    let size = http
+        .head(&url)
+        .call()?
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+        .filter(|n| (1..=MAX_ZIP).contains(n))
+        .ok_or("Invalid asset size")?;
+    Ok(Some(Offer {
+        package: client_package((url, digest, size), &version, client),
         version,
     }))
+}
+
+pub(super) fn check(client: Client) -> Result<Option<Offer>> {
+    match api_release() {
+        Ok(value) => {
+            let Some(version) = select(&value, VERSION) else {
+                return Ok(None);
+            };
+            if artifact(&value, &version).is_none() {
+                crate::diagnostics::event("update.asset.incomplete");
+                return check_manifest(client)?
+                    .filter(|o| o.version == version)
+                    .map(Some)
+                    .ok_or_else(|| "Release still publishing".into());
+            }
+            Ok(Some(Offer {
+                package: package(&value, &version, client),
+                version,
+            }))
+        }
+        Err(err) => {
+            if let Some(ureq::Error::StatusCode(code)) = err.downcast_ref::<ureq::Error>() {
+                crate::diagnostics::value("update.api.http", u64::from(*code));
+            } else {
+                crate::diagnostics::event("update.api.unavailable");
+            }
+            crate::diagnostics::event("update.manifest.check");
+            check_manifest(client)
+        }
+    }
 }
 
 fn verified_archive(mut input: impl Read, size: u64, digest: &str) -> Result<File> {

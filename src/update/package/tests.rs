@@ -2,6 +2,26 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn fallback_requires_one_stable_full_client_and_its_checksum() {
+    let hash = "ab".repeat(32);
+    let full = format!("{hash}  Spofy-v4.6.2-Windows-x64.zip");
+    let online = format!("{hash}  Spofy-Online-v4.6.2-Windows-x64.zip");
+    assert_eq!(
+        manifest_entry(&format!("{online}\r\n{full}")),
+        Some(("4.6.2".into(), hash))
+    );
+    for bad in [
+        online,
+        full.replace("4.6.2", "4.6.2-rc.1"),
+        full.replace("4.6.2", "../4.6.2"),
+        full.replace("ab", "z0"),
+        format!("{full}\n{full}"),
+    ] {
+        assert!(manifest_entry(&bad).is_none());
+    }
+}
+
+#[test]
 fn only_newer_stable_versions_and_exact_client_assets() {
     let mut r = json!({"draft":false,"prerelease":false,"tag_name":"v4.10.1","assets":[
         {"name":"spofy-server-v4.10.1-linux-x86_64-musl.tar.gz"},
@@ -188,7 +208,10 @@ fn bundled_game_data_works_without_a_previous_installation() {
         let dir = tempfile::tempdir().unwrap();
         let fallback = crate::trainer::RvaTable::load(dir.path());
         assert_eq!(fallback.main_tick_callsite, map.main_tick_callsite);
-        assert_eq!(crate::names::lookup_vehicle(0x98616824b640027a).as_deref(), Some("Truffade Thrax"));
+        assert_eq!(
+            crate::names::lookup_vehicle(0x98616824b640027a).as_deref(),
+            Some("Truffade Thrax")
+        );
     }
 }
 

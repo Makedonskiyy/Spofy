@@ -708,6 +708,7 @@ impl MenyooState {
             }
 
             SubmenuId::CoopAdvancedNet => {
+                self.append_update_options(&mut items);
                 let st = crate::coop::status();
                 let ts = crate::coop::transport_summary();
                 let tier_badge = if !st.transport_tier_badge.is_empty() {
@@ -966,19 +967,10 @@ impl MenyooState {
                         truncate_menu_label(&ps, 36)
                     }
                 };
-                let browser_desc = {
-                    let ps = crate::coop::public_rooms_status();
-                    if ps.is_empty() {
-                        "Live lobby browser status (press Scan / Refresh Lobbies to update)."
-                            .to_owned()
-                    } else {
-                        truncate_menu_label(&ps, 90)
-                    }
-                };
                 items.push(MenuItem::tag(
                     "Lobby Browser Status",
                     browser_st,
-                    &browser_desc,
+                    "Live lobby browser status (press Scan / Refresh Lobbies to update).",
                     true,
                 ));
                 if let Some(err) = crate::coop::status()

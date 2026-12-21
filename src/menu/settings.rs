@@ -3,6 +3,18 @@
 use super::*;
 
 impl MenyooState {
+    pub(super) fn append_update_options(&self, items: &mut Vec<MenuItem>) {
+        items.push(MenuItem::option(
+            "Check for updates", Action::CheckForUpdates,
+            "Check GitHub for a stable release", true,
+        ));
+        items.push(MenuItem::toggle(
+            "Install updates automatically",
+            self.cfg.auto_install_updates, Action::ToggleAutoInstallUpdates,
+            "Install stable Spofy releases from GitHub. Restart the game to apply.", true,
+        ));
+    }
+
     pub(super) fn build_settings_items(&self, sub: SubmenuId, proxy: bool, has_trainer: bool) -> Option<Vec<MenuItem>> {
         let mut items = Vec::with_capacity(24);
         match sub {
@@ -329,6 +341,7 @@ impl MenyooState {
                     "Spofy Overlay — Pure-Rust DirectX 12 Mod Menu",
                 );
                 items.push(MenuItem::sep(about_sep));
+                self.append_update_options(&mut items);
                 items.push(MenuItem::tag(
                     "Spofy Version",
                     format!("v{}", env!("CARGO_PKG_VERSION")),

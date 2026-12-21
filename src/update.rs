@@ -3,7 +3,7 @@ mod package;
 use crate::menu::{MenyooState, online_panel::Rect};
 use std::sync::{
     OnceLock,
-    atomic::{AtomicBool, AtomicU8, Ordering::*},
+    atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::*},
 };
 use std::time::{Duration, Instant};
 
@@ -38,6 +38,17 @@ const START: u8 = 1;
 const AVAILABLE: u8 = 2;
 const DONE: u8 = 3;
 const FAILED: u8 = 4;
+const CURRENT: u8 = 5;
+const UNAVAILABLE: u8 = 6;
+static CHECKING: AtomicBool = AtomicBool::new(false);
+static REQUESTED: AtomicBool = AtomicBool::new(false);
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+static NEXT_CHECK: AtomicU64 = AtomicU64::new(u64::MAX);
+
+fn due() -> bool {
+    let next = NEXT_CHECK.load(Relaxed);
+    next != u64::MAX && crate::monotonic_ms() >= next
+}
 
 pub fn arm_startup(dll: &'static str, wine: bool) {
     if CLIENT.set(Client { dll, wine }).is_ok() {
@@ -45,15 +56,34 @@ pub fn arm_startup(dll: &'static str, wine: bool) {
     }
 }
 pub(crate) fn active() -> bool {
-    ACTIVE.load(Acquire) || EVENT.load(Acquire) != 0
+    ACTIVE.load(Acquire) || EVENT.load(Acquire) != 0 || due()
 }
 pub(crate) fn modal() -> bool {
     MODAL.load(Acquire)
 }
 
+pub(crate) fn request_check() -> bool {
+    if CLIENT.get().is_none() {
+        return false;
+    }
+    if INSTALLED.load(Acquire) {
+        EVENT.store(DONE, Release);
+    } else if OFFER.get().is_some() {
+        EVENT.store(AVAILABLE, Release);
+    } else {
+        REQUESTED.store(true, Release);
+        check();
+    }
+    true
+}
+
 fn check() {
     let Some(&client) = CLIENT.get() else { return };
-    let _ = std::thread::Builder::new()
+    if CHECKING.swap(true, AcqRel) {
+        return;
+    }
+    NEXT_CHECK.store(u64::MAX, Relaxed);
+    if std::thread::Builder::new()
         .name("spofy-release".into())
         .spawn(move || {
             crate::diagnostics::event(if client.wine {
@@ -61,15 +91,44 @@ fn check() {
             } else {
                 "update.windows"
             });
-            match package::check(client) {
-                Ok(Some(offer)) => {
+            let result = std::panic::catch_unwind(|| package::check(client).ok())
+                .ok()
+                .flatten();
+            let (event, delay) = match result {
+                Some(Some(offer)) => {
+                    crate::diagnostics::event(if offer.package.is_some() {
+                        "update.available"
+                    } else {
+                        "update.manual_only"
+                    });
                     let _ = OFFER.set(offer);
-                    EVENT.store(AVAILABLE, Release);
+                    (AVAILABLE, None)
                 }
-                Ok(None) => {}
-                Err(_) => crate::diagnostics::event("update.check.unavailable"),
+                Some(None) => {
+                    crate::diagnostics::event("update.current");
+                    (CURRENT, Some(15 * 60_000))
+                }
+                None => {
+                    crate::diagnostics::event("update.check.unavailable");
+                    (UNAVAILABLE, Some(60_000))
+                }
+            };
+            if let Some(ms) = delay {
+                NEXT_CHECK.store(crate::monotonic_ms().saturating_add(ms), Relaxed);
             }
-        });
+            CHECKING.store(false, Release);
+            if REQUESTED.swap(false, AcqRel) || event == AVAILABLE {
+                EVENT.store(event, Release);
+            }
+        })
+        .is_err()
+    {
+        CHECKING.store(false, Release);
+        NEXT_CHECK.store(crate::monotonic_ms() + 60_000, Relaxed);
+        if REQUESTED.swap(false, AcqRel) {
+            EVENT.store(UNAVAILABLE, Release);
+        }
+    }
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +210,7 @@ impl Startup {
                     } else {
                         "update.install.failed"
                     });
+                    INSTALLED.store(result, Release);
                     EVENT.store(if result { DONE } else { FAILED }, Release);
                 })
                 .is_err()
@@ -236,17 +296,145 @@ pub(crate) fn geometry(w: i32) -> (Rect, [Rect; 3]) {
 }
 
 pub(crate) fn poll(s: &mut MenyooState, now: Instant) -> bool {
+    if due() && !crate::coop::loading::visible() {
+        check();
+    }
     if !active() {
         return false;
     }
     let busy = s.is_open || crate::coop::loading::visible() || s.driver_focused();
+    let event = EVENT.load(Acquire);
+    if matches!(event, CURRENT | UNAVAILABLE)
+        && EVENT.compare_exchange(event, 0, AcqRel, Acquire).is_ok()
+    {
+        let msg = if event == CURRENT {
+            "Spofy is up to date"
+        } else {
+            "GitHub unavailable. Retrying in one minute"
+        };
+        s.push_toast(
+            "Spofy",
+            &crate::i18n::tr(msg),
+            "",
+            Duration::from_secs(4),
+            false,
+        );
+        s.dirty = true;
+    }
     if s.startup.poll(now, busy) {
+        if s.cfg.auto_install_updates && s.startup.automatic() {
+            s.startup.choose(0);
+        }
         s.dirty = true;
         if modal() {
             s.panel.pointer = None;
         }
     }
     s.startup.page != Page::Hidden
+}
+
+// Updating a DLL does not replace existing language packs.
+pub(crate) fn translated(lang: &str, key: &str) -> Option<&'static str> {
+    let n = match key {
+        "Check for updates" => 0,
+        "Check GitHub for a stable release" => 1,
+        "Install updates automatically" => 2,
+        "Install stable Spofy releases from GitHub. Restart the game to apply." => 3,
+        "Checking for updates..." => 4,
+        "Spofy is up to date" => 5,
+        "GitHub unavailable. Retrying in one minute" => 6,
+        _ => return None,
+    };
+    let code = if lang.starts_with("zh-") {
+        lang
+    } else {
+        lang.split('-').next()?
+    };
+    let labels = match code {
+        "ru" => [
+            "Проверить обновления",
+            "Найти стабильную версию на GitHub",
+            "Автоустановка обновлений",
+            "Устанавливать стабильные версии Spofy с GitHub. Нужен перезапуск игры.",
+            "Проверка обновлений...",
+            "Установлена последняя версия",
+            "GitHub недоступен. Повторим через минуту",
+        ],
+        "de" => [
+            "Nach Updates suchen",
+            "Auf GitHub nach einer stabilen Version suchen",
+            "Automatische Updates",
+            "Stabile Spofy-Versionen von GitHub installieren. Spiel danach neu starten.",
+            "Suche nach Updates...",
+            "Spofy ist aktuell",
+            "GitHub nicht erreichbar. Neuer Versuch in einer Minute",
+        ],
+        "es" => [
+            "Buscar actualizaciones",
+            "Buscar una versión estable en GitHub",
+            "Actualización automática",
+            "Instalar versiones estables de Spofy desde GitHub. Reinicia el juego para aplicarlas.",
+            "Buscando actualizaciones...",
+            "Spofy está al día",
+            "GitHub no responde. Se reintentará en un minuto",
+        ],
+        "fr" => [
+            "Vérifier les mises à jour",
+            "Rechercher une version stable sur GitHub",
+            "Mises à jour automatiques",
+            "Installer les versions stables de Spofy depuis GitHub. Redémarrez ensuite le jeu.",
+            "Recherche de mises à jour...",
+            "Spofy est à jour",
+            "GitHub indisponible. Nouvel essai dans une minute",
+        ],
+        "it" => [
+            "Cerca aggiornamenti",
+            "Cerca una versione stabile su GitHub",
+            "Aggiornamenti automatici",
+            "Installa le versioni stabili di Spofy da GitHub. Riavvia il gioco per applicarle.",
+            "Ricerca aggiornamenti...",
+            "Spofy è aggiornato",
+            "GitHub non disponibile. Nuovo tentativo tra un minuto",
+        ],
+        "pt" => [
+            "Verificar atualizações",
+            "Buscar uma versão estável no GitHub",
+            "Atualizações automáticas",
+            "Instalar versões estáveis do Spofy pelo GitHub. Reinicie o jogo para aplicar.",
+            "Buscando atualizações...",
+            "O Spofy está atualizado",
+            "GitHub indisponível. Nova tentativa em um minuto",
+        ],
+        "tr" => [
+            "Güncellemeleri denetle",
+            "GitHub'da kararlı sürüm ara",
+            "Otomatik güncelleme",
+            "GitHub'dan kararlı Spofy sürümlerini yükle. Ardından oyunu yeniden başlat.",
+            "Güncellemeler denetleniyor...",
+            "Spofy güncel",
+            "GitHub'a erişilemiyor. Bir dakika sonra tekrar denenecek",
+        ],
+        "zh-CN" => [
+            "检查更新",
+            "在 GitHub 上检查稳定版本",
+            "自动安装更新",
+            "从 GitHub 安装 Spofy 稳定版。重启游戏后生效。",
+            "正在检查更新...",
+            "Spofy 已是最新版本",
+            "无法连接 GitHub，将在一分钟后重试",
+        ],
+        "zh-TW" => [
+            "檢查更新",
+            "在 GitHub 上檢查穩定版本",
+            "自動安裝更新",
+            "從 GitHub 安裝 Spofy 穩定版。重新啟動遊戲後生效。",
+            "正在檢查更新...",
+            "Spofy 已是最新版本",
+            "無法連線到 GitHub，將於一分鐘後重試",
+        ],
+        _ => return None,
+    };
+    Some(labels[n])
 }
 
 #[cfg(test)]

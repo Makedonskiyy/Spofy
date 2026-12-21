@@ -1,6 +1,15 @@
 use super::*;
 
 #[test]
+fn automatic_install_requires_an_explicit_persisted_preference() {
+    use crate::config::MenyooConfig;
+    assert!(!MenyooConfig::parse_ini("[settings]").auto_install_updates);
+    let cfg = MenyooConfig::parse_ini("[settings]\nauto_install_updates = true\n");
+    assert!(cfg.auto_install_updates);
+    assert!(MenyooConfig::parse_ini(&cfg.format_ini()).auto_install_updates);
+}
+
+#[test]
 fn prompt_waits_while_busy_and_defaults_to_skip() {
     let _guard = crate::TEST_INPUT_LOCK
         .lock()

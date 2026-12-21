@@ -1501,6 +1501,7 @@ pub struct MenyooConfig {
     pub mouse_support: bool,
     pub category_banners: bool,
     pub show_previews: bool,
+    pub auto_install_updates: bool,
     pub fps_cap_idx: usize,
 
     // Customizable FreeCam / No-Clip keybinds (Win32 VK codes; 0 = unbound).
@@ -1981,6 +1982,7 @@ impl Default for MenyooConfig {
             mouse_support: true,
             category_banners: true,
             show_previews: true,
+            auto_install_updates: false,
             fps_cap_idx: 0,
             freecam_fwd_vk: 0x57,    // W
             freecam_back_vk: 0x53,   // S
@@ -2384,6 +2386,7 @@ impl MenyooConfig {
                 ("settings", "mouse_support") => cfg.mouse_support = b(),
                 ("settings", "category_banners") => cfg.category_banners = b(),
                 ("settings", "show_previews") => cfg.show_previews = b(),
+                ("settings", "auto_install_updates") => cfg.auto_install_updates = b(),
                 ("colours", "gradients") => cfg.gradients = b(),
                 ("colours", "rainbow_mode") => cfg.rainbow_mode = b(),
                 ("colours", "thin_line_over_footer") => cfg.thin_line_over_footer = b(),
@@ -3498,6 +3501,7 @@ impl MenyooConfig {
              mouse_support = {}\n\
              category_banners = {}\n\
              show_previews = {}\n\
+             auto_install_updates = {}\n\
              quick_hotkeys = {}\n\
              keep_spawned_vehicles = {}\n\
              spawn_inside_vehicle = {}\n\
@@ -3810,6 +3814,7 @@ impl MenyooConfig {
             b(self.mouse_support),
             b(self.category_banners),
             b(self.show_previews),
+            b(self.auto_install_updates),
             b(self.quick_hotkeys),
             b(self.keep_spawned_vehicles),
             b(self.spawn_inside_vehicle),
