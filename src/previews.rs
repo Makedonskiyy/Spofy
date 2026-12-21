@@ -630,8 +630,7 @@ impl PreviewCache {
         stuff_dir: &Path,
         spec: &PreviewSpec,
     ) -> Option<ResolvedPreview<'_>> {
-        if let Some(id) = vehicles::model_id(spec)
-            && self.vehicles.resolve(stuff_dir, id).is_some()
+        if self.vehicles.resolve(stuff_dir, spec.kind, &spec.hash_hex, &spec.exact_slug).is_some()
         {
             let (width, height, pixels) = self.vehicles.image()?;
             return Some(ResolvedPreview::PortraitCard { width, height, pixels });

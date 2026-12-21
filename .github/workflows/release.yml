@@ -72,7 +72,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: vehicle-art
-          path: target/spofy-art/vehicles.bin
+          path: |
+            target/spofy-art/vehicles.bin
+            target/spofy-art/weapons.bin
           retention-days: 1
           if-no-files-found: error
           overwrite: true
@@ -224,11 +226,14 @@ jobs:
               return names
 
           art = pathlib.Path('target/spofy-art/vehicles.bin').read_bytes()
-          assert len(art) == 4658816
+          weapons = pathlib.Path('target/spofy-art/weapons.bin').read_bytes()
+          assert len(art) == 4658816 and len(weapons) == 707722
           for edition in ('trainer', 'online', 'both'):
               for dll in ('Spofy.dll', 'dxgi.dll', 'version.dll'):
                   path = f'target/release/variants/{edition}/{dll}'
-                  assert (art in pathlib.Path(path).read_bytes()) == (edition != 'online'), path
+                  data = pathlib.Path(path).read_bytes()
+                  for table in (art, weapons):
+                      assert (table in data) == (edition != 'online'), path
                   exports = read_pe_exports(path)
                   assert ('CreateDXGIFactory1' in exports) == (dll == 'dxgi.dll'), path
                   assert ('GetFileVersionInfoW' in exports) == (dll == 'version.dll'), path
@@ -236,7 +241,6 @@ jobs:
           '@ | python -
 
       - name: Test all nine DLLs with the packaged updater
-        if: github.ref != 'refs/tags/v4.6.2'
         shell: pwsh
         run: |
           $env:MENYOO_EMBED_RVAS_PATH = (Resolve-Path config/rvas.json).Path
@@ -479,18 +483,11 @@ jobs:
           cat > ../notes.md <<EOF
           **[Download Trainer + Online for Windows x64]($url/releases/download/$TAG/Spofy-$TAG-Windows-x64.zip)**
 
-          **Co-op and controller hotfix** — Spofy retries the first exchange with a relay-announced player, checks the direct path before gameplay, and reports when the host leaves during loading. Update both PCs and create a fresh room.
-
-          Navigate with the left stick or D-pad. Use LB/RB (L1/R1) for Online tabs or keyboard layouts. In a text field use A/Cross to type, X/Square to delete, Y/Triangle to submit, and B/Circle to cancel.
-          EOF
-          if [[ "$TAG" == v4.6.2 ]]; then
-            echo 'This hotfix skips automated tests. Package integrity checks remain enabled.' >> ../notes.md
-          fi
-          cat >> ../notes.md <<EOF
+          Update everyone in the party to the same version and start a fresh room.
 
           **Compatibility fix for GTA VI 1.0.2.1** — Includes the Menyoo DX12 v4.3.2 game map and names catalog, with release DLL fallback for older installations. Game integration still depends on the loaded build. If the menu reports **Overlay only**, check the diagnostics before playing. Live gameplay has not been verified.
 
-          Larger single-line notices, updated password visibility controls and exact-ID WebP previews. **Trainer** and **Both** include [afkarxyz’s Menyoo studio previews](https://github.com/joeplenty/menyoo-dx12/pull/170) for all 327 vehicle IDs. Open **Vehicle → Spawner** and highlight a model. No extra download is needed. Press **F9** for the refreshed object editor and its contextual controls. Selected base models include [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings.
+          Larger single-line notices, updated password visibility controls and exact-ID WebP previews. **Trainer** and **Both** include [afkarxyz’s Menyoo studio previews](https://github.com/joeplenty/menyoo-dx12/pull/170) for 327 vehicle IDs and 113 weapon and inventory IDs. Open **Vehicle → Spawner** and highlight a model. No extra download is needed. Press **F9** for the refreshed object editor and its contextual controls. Selected base models include [GTABase](https://www.gtabase.com/gta-6/vehicles/) ratings.
 
           Choose **Trainer**, **Online** or **Both** in Install-Spofy.cmd. The full ZIP includes each edition for mods, DXGI and version loaders. The agent can also install a specific stable tag. Existing clients can choose **Install** and restart.
 

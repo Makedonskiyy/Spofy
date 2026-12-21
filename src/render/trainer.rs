@@ -653,7 +653,7 @@ impl MenyooRenderer {
         // Size the actual photo first. Insetting an already 16:9 frame on
         // both axes changes the aspect ratio and leaves two wider gutters.
         const PAD: i32 = 6;
-        let photo = spec.kind == PreviewKind::Vehicle && data.is_some();
+        let photo = data.is_some();
         let inner_w = w - 2 * PAD;
         let inner_h = (inner_w * sh as i32 + sw as i32 / 2) / sw.max(1) as i32;
         let fit_photo = photo && (1..=600 - 2 * PAD).contains(&inner_h);

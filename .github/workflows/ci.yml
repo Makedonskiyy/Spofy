@@ -72,7 +72,6 @@ jobs:
           }
 
       - name: Test Spofy installer with temporary folders
-        if: github.event_name != 'push' || github.event.before != '7a1d77fe0888de5275afd8742d3bafd25cbf20d9' || !startsWith(github.event.head_commit.message, 'Fix room admission and controller navigation for v4.6.2')
         shell: powershell
         run: .\scripts\test-spofy-install.ps1
 
@@ -95,12 +94,10 @@ jobs:
           cargo check --workspace
 
       - name: Run full workspace tests
-        if: github.event_name != 'push' || github.event.before != '7a1d77fe0888de5275afd8742d3bafd25cbf20d9' || !startsWith(github.event.head_commit.message, 'Fix room admission and controller navigation for v4.6.2')
         shell: pwsh
         run: cargo test --workspace -- --test-threads=1
 
   linux-server-test:
-    if: github.event_name != 'push' || github.event.before != '7a1d77fe0888de5275afd8742d3bafd25cbf20d9' || !startsWith(github.event.head_commit.message, 'Fix room admission and controller navigation for v4.6.2')
     name: Linux Server & Relay Tests
     runs-on: ubuntu-latest
     steps:

@@ -28,37 +28,60 @@ if ((Get-FileHash -LiteralPath $Archive).Hash -ne $sha) {
     throw 'Menyoo vehicle artwork digest mismatch.'
 }
 # Fixed-size sorted index (little endian u64 ID, u32 offset, u32 length).
-# Only the exact catalog IDs are used. No inventory, code or extraction.
+# Only the exact catalog IDs are used. No executable files or extraction.
 $catalog = [IO.File]::ReadAllText((Join-Path $root 'config\names.json'))
 $ids = [string[]]@(($catalog | ConvertFrom-Json).vehicles.PSObject.Properties.Name | ForEach-Object { $_.Substring(2).ToLowerInvariant() })
 [Array]::Sort($ids, [StringComparer]::Ordinal)
 if ($ids.Count -ne 327) { throw "Unexpected vehicle catalog size $($ids.Count)" }
 $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
-$stream = [IO.MemoryStream]::new()
-$writer = [IO.BinaryWriter]::new($stream)
+function Write-PreviewTable($kind, $ids, $files, $expected) {
+    $stream = [IO.MemoryStream]::new()
+    $writer = [IO.BinaryWriter]::new($stream)
+    try {
+        $seen = @{}
+        $offset = 16 * $ids.Count
+        for ($i = 0; $i -lt $ids.Count; $i++) {
+            $id = $ids[$i]
+            $name = $files[$id]
+            $entry = $zip.GetEntry("menyooStuff/Previews/$kind/$name")
+            if (!$entry -or !$entry.Length) { throw "Missing $kind $id" }
+            $stream.Position = 16 * $i
+            $writer.Write([Convert]::ToUInt64($id, 16))
+            if (!$seen.ContainsKey($name)) { $seen[$name] = $offset }
+            $writer.Write([uint32]$seen[$name])
+            $writer.Write([uint32]$entry.Length)
+            if ($seen[$name] -ne $offset) { continue }
+            $stream.Position = $offset
+            $source = $entry.Open()
+            try { $source.CopyTo($stream) } finally { $source.Dispose() }
+            $offset = $stream.Position
+        }
+        $dest = Join-Path $out "$kind.bin"
+        [IO.File]::WriteAllBytes($dest, $stream.ToArray())
+        if ((Get-FileHash -LiteralPath $dest).Hash -ne $expected) { throw "Invalid embedded $kind data" }
+        Write-Host "Prepared $($ids.Count) embedded $kind previews ($offset bytes)."
+    } finally {
+        $writer.Dispose()
+        $stream.Dispose()
+    }
+}
 try {
-    $offset = 16 * $ids.Count
-    for ($i = 0; $i -lt $ids.Count; $i++) {
-        $id = $ids[$i]
-        $entry = $zip.GetEntry("menyooStuff/Previews/vehicles/$id.webp")
-        if (!$entry -or !$entry.Length) { throw "Missing vehicle $id" }
-        $stream.Position = 16 * $i
-        $writer.Write([Convert]::ToUInt64($id, 16))
-        $writer.Write([uint32]$offset)
-        $writer.Write([uint32]$entry.Length)
-        $stream.Position = $offset
-        $source = $entry.Open()
-        try { $source.CopyTo($stream) } finally { $source.Dispose() }
-        $offset = $stream.Position
-    }
-    $dest = Join-Path $out 'vehicles.bin'
-    [IO.File]::WriteAllBytes($dest, $stream.ToArray())
-    if ((Get-FileHash -LiteralPath $dest).Hash -ne '927e7abe667a1eebf85d8aeb3a52fa2c8b1ecd016a144d7343e6313deb81ffee') {
-        throw 'Unexpected embedded vehicle data.'
-    }
-    Write-Host "Prepared $($ids.Count) embedded vehicle images ($offset bytes)."
+    $vehicles = @{}
+    foreach ($id in $ids) { $vehicles[$id] = "$id.webp" }
+    Write-PreviewTable vehicles $ids $vehicles '927e7abe667a1eebf85d8aeb3a52fa2c8b1ecd016a144d7343e6313deb81ffee'
+    $weapons = @{}
+    $reader = [IO.StreamReader]::new($zip.GetEntry('menyooStuff/Previews/weapons/index.txt').Open())
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            if (!$line.Trim()) { continue }
+            if ($line -cnotmatch '^([0-9a-f]{8})=([0-9a-f]{8}\.webp)$') { throw "Invalid weapon index: $line" }
+            $weapons.Add($Matches[1], $Matches[2])
+        }
+    } finally { $reader.Dispose() }
+    $keys = [string[]]@($weapons.Keys)
+    [Array]::Sort($keys, [StringComparer]::Ordinal)
+    if ($keys.Count -ne 113) { throw 'Incomplete weapon index.' }
+    Write-PreviewTable weapons $keys $weapons '7f4c9b0348cec08c0ed426509c832fc5bd21ba5f1ca8d8b0e5cc3e254e5ac6e1'
 } finally {
-    $writer.Dispose()
-    $stream.Dispose()
     $zip.Dispose()
 }

@@ -22,7 +22,7 @@ pub(super) fn model_id(spec: &PreviewSpec) -> Option<u64> {
 pub(super) struct VehicleImages {
     root: PathBuf,
     pack: Option<Pack>,
-    current: Option<(u64, Option<Image>)>,
+    current: Option<(PreviewKind, String, String, Option<Image>)>,
 }
 
 fn read_pack(root: &Path) -> Option<Pack> {
@@ -34,18 +34,25 @@ fn read_pack(root: &Path) -> Option<Pack> {
     (pack.len() <= 2048).then_some(pack)
 }
 
-// Only the selected image is decoded. The 327-entry index stays in read-only DLL data.
+// Only the selected image is decoded. Each sorted index stays in read-only DLL data.
 static VEHICLE_ART: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vehicles.bin"));
 
-fn embedded_image(id: u64) -> Option<&'static [u8]> {
-    let index = VEHICLE_ART.get(..327 * 16)?.as_chunks::<16>().0;
+static WEAPON_ART: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/weapons.bin"));
+
+fn embedded_image(kind: PreviewKind, id: u64) -> Option<&'static [u8]> {
+    let (art, count) = match kind {
+        PreviewKind::Vehicle => (VEHICLE_ART, 327),
+        PreviewKind::Weapon => (WEAPON_ART, 113),
+        _ => return None,
+    };
+    let index = art.get(..count * 16)?.as_chunks::<16>().0;
     let pos = index
         .binary_search_by_key(&id, |row| u64::from_le_bytes(row[..8].try_into().unwrap()))
         .ok()?;
     let row = index[pos];
     let start = u32::from_le_bytes(row[8..12].try_into().ok()?) as usize;
     let size = u32::from_le_bytes(row[12..].try_into().ok()?) as usize;
-    VEHICLE_ART.get(start..start.checked_add(size)?)
+    art.get(start..start.checked_add(size)?)
 }
 
 fn decode(input: impl Read) -> Option<Image> {
@@ -74,22 +81,26 @@ fn decode(input: impl Read) -> Option<Image> {
 }
 
 impl VehicleImages {
-    fn load(&mut self, id: u64) -> Option<Image> {
-        self.local_image(id).or_else(|| decode(embedded_image(id)?))
-    }
-
-    fn local_image(&mut self, id: u64) -> Option<Image> {
-        let name = format!("{id:016x}.webp");
-        if let Ok(file) = std::fs::File::open(self.root.join("Previews/vehicles").join(&name))
+    fn local_image(&mut self, kind: PreviewKind, stem: &str) -> Option<Image> {
+        if stem.is_empty()
+            || !stem
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        {
+            return None;
+        }
+        let name = format!("{stem}.webp");
+        let relative = format!("Previews/{}/{name}", kind.folder());
+        if let Ok(file) = std::fs::File::open(self.root.join(&relative))
             && let Some(img) = decode(file)
         {
             return Some(img);
         }
         let pack = self.pack.as_mut()?;
         // Never extract archive members or execute any files from a pack.
-        let mut matches = pack
-            .file_names()
-            .filter(|s| s.rsplit('/').next() == Some(name.as_str()));
+        let mut matches = pack.file_names().filter(|s| {
+            *s == relative || s.strip_suffix(&relative).is_some_and(|p| p.ends_with('/'))
+        });
         let path = matches.next()?.to_owned();
         if matches.next().is_some() {
             return None;
@@ -102,20 +113,49 @@ impl VehicleImages {
         decode(entry)
     }
 
-    pub(super) fn resolve(&mut self, root: &Path, id: u64) -> Option<(usize, usize, &[u32])> {
+    pub(super) fn resolve(
+        &mut self,
+        root: &Path,
+        kind: PreviewKind,
+        hash: &str,
+        slug: &str,
+    ) -> Option<(usize, usize, &[u32])> {
         if self.root != root || self.current.is_none() {
             self.pack = read_pack(root);
             self.root = root.to_path_buf();
             self.current = None;
         }
-        if self.current.as_ref().map(|v| v.0) != Some(id) {
-            self.current = Some((id, self.load(id)));
+        if !self
+            .current
+            .as_ref()
+            .is_some_and(|(k, h, s, _)| *k == kind && h == hash && s == slug)
+        {
+            let hex = hash
+                .strip_prefix("0x")
+                .or_else(|| hash.strip_prefix("0X"))
+                .unwrap_or(hash)
+                .to_ascii_lowercase();
+            let image = self
+                .local_image(kind, &hex)
+                .or_else(|| self.local_image(kind, slug))
+                .or_else(|| {
+                    let digits = match kind {
+                        PreviewKind::Vehicle => 16,
+                        PreviewKind::Weapon => 8,
+                        _ => return None,
+                    };
+                    if hex.len() != digits || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return None;
+                    }
+                    decode(embedded_image(kind, u64::from_str_radix(&hex, 16).ok()?)?)
+                });
+            self.current = Some((kind, hash.into(), slug.into(), image));
         }
         self.image()
     }
 
     pub(super) fn image(&self) -> Option<(usize, usize, &[u32])> {
-        let (w, h, pixels) = self.current.as_ref()?.1.as_ref()?;
+        let (w, h, pixels) = self.current.as_ref()?.3.as_ref()?;
         Some((*w, *h, pixels))
     }
 }
@@ -128,8 +168,8 @@ fn all_embedded_catalog_images_decode_without_user_files() {
     }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    assert!(embedded_image(0).is_none());
-    assert!(embedded_image(u64::MAX).is_none());
+    assert!(embedded_image(PreviewKind::Vehicle, 0).is_none());
+    assert!(embedded_image(PreviewKind::Vehicle, u64::MAX).is_none());
     let catalog: serde_json::Value =
         serde_json::from_slice(include_bytes!("../../config/names.json")).unwrap();
     let mut images = VehicleImages::default();
@@ -138,11 +178,19 @@ fn all_embedded_catalog_images_decode_without_user_files() {
     for name in names.keys() {
         let id = u64::from_str_radix(name.trim_start_matches("0x"), 16).unwrap();
         let (w, h, pixels) = images
-            .resolve(root, id)
+            .resolve(root, PreviewKind::Vehicle, &format!("{id:016x}"), "")
             .unwrap_or_else(|| panic!("Missing image for {name}"));
         assert_eq!(pixels.len(), w * h);
     }
-    println!("Verified {} vehicle previews", names.len());
+    for row in WEAPON_ART[..113 * 16].chunks_exact(16) {
+        let id = u64::from_le_bytes(row[..8].try_into().unwrap());
+        let hash = format!("{id:08x}");
+        let (w, h, px) = images
+            .resolve(root, PreviewKind::Weapon, &hash, "")
+            .unwrap();
+        assert_eq!(px.len(), w * h);
+        assert!(images.resolve(root, PreviewKind::Prop, &hash, "").is_none());
+    }
 }
 
 // Numerical observations for unambiguous base models only.
@@ -252,8 +300,14 @@ mod tests {
         pack.write_all(&image).unwrap();
         pack.finish().unwrap();
         let mut cache = VehicleImages::default();
-        assert!(cache.resolve(dir.path(), 1).is_none());
-        let img = cache.resolve(dir.path(), 0x1234567890abcdef).unwrap();
+        assert!(
+            cache
+                .resolve(dir.path(), PreviewKind::Vehicle, "0000000000000001", "")
+                .is_none()
+        );
+        let img = cache
+            .resolve(dir.path(), PreviewKind::Vehicle, "1234567890abcdef", "")
+            .unwrap();
         assert_eq!(img, (1, 1, &[0xff0a141e][..]));
         assert!(!dir.path().join("Previews").exists());
         assert!(decode(&b"bad"[..]).is_none());
