@@ -4834,7 +4834,9 @@ fn map_client_point_to_canvas(pt_x: i32, pt_y: i32, cw: i32, ch: i32) -> Option<
 /// even if DirectX 12 is currently loading or running at low FPS.
 #[inline]
 fn ensure_input_thread() {
-    if INPUT_THREAD_STARTED.load(Ordering::Relaxed) {
+    // Unit tests drive input synchronously. A live OS poll can otherwise
+    // consume a synthetic focus reset between two steps of a pad chord.
+    if cfg!(test) || INPUT_THREAD_STARTED.load(Ordering::Relaxed) {
         return;
     }
     static STARTED: std::sync::Once = std::sync::Once::new();
@@ -11546,6 +11548,8 @@ mod tests {
                     PAD_KIND_PLAYSTATION,
                 );
                 notify_focus_lost();
+                assert!(PENDING_FOCUS_RESET.swap(false, Ordering::AcqRel));
+                reset_focus_input_state(false);
                 assert_eq!(raw_hid_right_stick(), (0.0, 0.0));
                 assert_eq!(RAW_HID_PAD_MASK.load(Ordering::Relaxed), 0);
                 assert!(!PAD_TOGGLE_CHORD_ACTIVE.load(Ordering::Relaxed));
