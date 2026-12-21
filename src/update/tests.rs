@@ -10,6 +10,26 @@ fn automatic_install_requires_an_explicit_persisted_preference() {
 }
 
 #[test]
+fn first_present_preserves_an_offer_that_arrived_during_runner_startup() {
+    let _guard = crate::TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut ui = Startup::default();
+    let now = Instant::now();
+    START_PENDING.store(true, Release);
+    EVENT.store(AVAILABLE, Release);
+    assert!(active());
+    assert!(!ui.poll(now, true));
+    assert!(ui.poll(now, false));
+    assert_eq!(ui.page, Page::Loaded);
+    assert!(!ui.poll(now + Duration::from_millis(500), false));
+    assert!(!ui.poll(now + Duration::from_secs(1), true));
+    assert!(ui.poll(now + Duration::from_secs(2), false));
+    assert_eq!(ui.page, Page::Offer);
+    assert_eq!(EVENT.load(Acquire), 0);
+    ui.show(Page::Hidden, now);
+    assert!(!active());
+}
+
+#[test]
 fn prompt_waits_while_busy_and_defaults_to_skip() {
     let _guard = crate::TEST_INPUT_LOCK
         .lock()

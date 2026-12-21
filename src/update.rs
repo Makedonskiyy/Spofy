@@ -34,7 +34,9 @@ static OFFER: OnceLock<package::Offer> = OnceLock::new();
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static MODAL: AtomicBool = AtomicBool::new(false);
 static EVENT: AtomicU8 = AtomicU8::new(0);
-const START: u8 = 1;
+// The worker can finish before the first present. Keep the two events independent.
+static START_PENDING: AtomicBool = AtomicBool::new(false);
+const LOADED_FOR: Duration = Duration::from_secs(5);
 const AVAILABLE: u8 = 2;
 const DONE: u8 = 3;
 const FAILED: u8 = 4;
@@ -52,11 +54,13 @@ fn due() -> bool {
 
 pub fn arm_startup(dll: &'static str, wine: bool) {
     if CLIENT.set(Client { dll, wine }).is_ok() {
-        EVENT.store(START, Release);
+        START_PENDING.store(true, Release);
+        // Called once from DX12 proxy initialization, outside DllMain.
+        check();
     }
 }
 pub(crate) fn active() -> bool {
-    ACTIVE.load(Acquire) || EVENT.load(Acquire) != 0 || due()
+    ACTIVE.load(Acquire) || START_PENDING.load(Acquire) || EVENT.load(Acquire) != 0 || due()
 }
 pub(crate) fn modal() -> bool {
     MODAL.load(Acquire)
@@ -160,7 +164,7 @@ impl Startup {
     fn show(&mut self, page: Page, now: Instant) {
         self.page = page;
         self.deadline = match page {
-            Page::Loaded => Some(now + Duration::from_secs(5)),
+            Page::Loaded => Some(now + LOADED_FOR),
             Page::Restart => Some(now + Duration::from_secs(9)),
             _ => None,
         };
@@ -173,12 +177,14 @@ impl Startup {
     }
     pub fn poll(&mut self, now: Instant, busy: bool) -> bool {
         let before = self.page;
-        if !busy && EVENT.load(Acquire) != 0 {
+        if !busy && START_PENDING.swap(false, AcqRel) {
+            self.show(Page::Loaded, now);
+            return true;
+        }
+        let showing_intro = self.page == Page::Loaded && self.deadline.is_some_and(|end|
+            end.saturating_duration_since(now) > LOADED_FOR - Duration::from_millis(850));
+        if !busy && !showing_intro && EVENT.load(Acquire) != 0 {
             match EVENT.swap(0, AcqRel) {
-                START => {
-                    self.show(Page::Loaded, now);
-                    check();
-                }
                 AVAILABLE => self.show(Page::Offer, now),
                 DONE => self.show(Page::Restart, now),
                 FAILED => self.show(Page::Error, now),
