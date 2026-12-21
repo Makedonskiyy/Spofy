@@ -2,6 +2,7 @@
 use super::*;
 
 // Keep the 160-byte core intact, including all three extended action bits.
+#[cfg(test)]
 pub(super) fn host_state(
     core: &[u8; COOP_PACKET_SIZE],
     traffic: bool,
@@ -18,6 +19,11 @@ pub(super) fn traffic(raw: &[u8]) -> Option<bool> {
     }
     match raw.get(COOP_PACKET_SIZE..)? {
         [b'S', b'P', 1, flag @ 0..=1] => Some(*flag != 0),
+        [b'S', b'P', 2, flag @ 0..=1, tail @ ..]
+            if tail.len() % 8 == 0 && tail.len() <= 8 * usize::from(MAX_LOBBY_PLAYERS) =>
+        {
+            Some(*flag != 0)
+        }
         _ => None,
     }
 }
@@ -97,7 +103,12 @@ impl Baseline {
 pub(crate) enum Stage {
     Connect,
     Host,
+    Engine,
     Position,
+    Streaming,
+    Characters,
+    Vehicles,
+    Confirm,
     Traffic,
     Apply,
     Ready,
@@ -131,12 +142,16 @@ impl JoinMove {
     // Only a subsequent local frame acknowledges arrival. Never chase a
     // moving host once inside the streaming radius after a request.
     pub(super) fn step(&mut self, now: u64, pos: [f32; 3], host: [f32; 3]) -> Move {
-        if !is_valid_world_pos(pos) || !is_valid_world_pos(host) { return Move::Wait; }
+        if !is_valid_world_pos(pos) || !is_valid_world_pos(host) {
+            return Move::Wait;
+        }
         let d = dist3(pos, host);
         if d <= 8. || (self.requested.is_some() && d <= WORLD_SYNC_PROXIMITY_M) {
             return Move::Reached;
         }
-        if host[0].hypot(host[1]) <= 10. || self.requested.is_some_and(|t| now.saturating_sub(t) < 2000) {
+        if host[0].hypot(host[1]) <= 10.
+            || self.requested.is_some_and(|t| now.saturating_sub(t) < 2000)
+        {
             return Move::Wait;
         }
         self.requested = Some(now);
@@ -145,6 +160,14 @@ impl JoinMove {
 }
 
 struct Join {
+    restore_env: bool,
+    traffic_progress: Option<u8>,
+    stage_since: Instant,
+    echoed: bool,
+    blocked: bool,
+    nonce: u32,
+    v2: bool,
+    host_id: u32,
     traffic_since: Option<Instant>,
     require_host_entity: bool,
     started: Instant,
@@ -194,6 +217,14 @@ pub(super) fn notify(title: String, body: String) {
 pub(super) fn spawn(work: impl FnOnce() + Send + 'static) {
     CANCEL.store(false, Ordering::Release);
     *JOIN.lock().unwrap() = Some(Join {
+        restore_env: false,
+        traffic_progress: None,
+        stage_since: Instant::now(),
+        echoed: false,
+        blocked: false,
+        nonce: 0,
+        v2: false,
+        host_id: 0,
         traffic_since: None,
         require_host_entity: false,
         started: Instant::now(),
@@ -230,8 +261,7 @@ pub(super) fn published() -> Result<(), String> {
     }
     if let Some(j) = lock.as_mut() {
         j.generation = Some(generation);
-        j.stage = Stage::Host;
-        j.percent = 25;
+        j.phase(Stage::Host, 25);
         j.first_progress = Some(Instant::now());
     }
     Ok(())
@@ -277,30 +307,81 @@ pub(crate) fn view() -> Option<View> {
     })
 }
 
-// Only the game thread acknowledges a frame, after applying the tick's actions.
-pub(crate) fn applied(generation: u64, pending_models: bool, host_live: bool) {
-    if !visible() {
-        return;
+impl Join {
+    fn phase(&mut self, stage: Stage, percent: u8) {
+        if stage != self.stage {
+            self.stage_since = Instant::now();
+            self.stage = stage;
+            crate::diagnostics::event(match stage {
+                Stage::Connect => "net.join_connect",
+                Stage::Host => "net.join_host",
+                Stage::Engine => "net.join_local_player",
+                Stage::Position => "net.join_position",
+                Stage::Streaming => "net.join_streaming",
+                Stage::Characters => "net.join_character",
+                Stage::Vehicles => "net.join_vehicle",
+                Stage::Traffic => "net.join_traffic",
+                Stage::Apply => "net.join_apply",
+                Stage::Confirm => "net.join_confirm",
+                Stage::Ready => "net.world_applied",
+            });
+        }
+        self.percent = percent;
     }
-    if let Some(j) = JOIN.lock().unwrap().as_mut()
-        && j.generation == Some(generation)
-        && j.stage == Stage::Apply
-    {
-        if j.require_host_entity && !host_live {
-            return;
-        }
-        // Never block a session indefinitely on an unavailable cosmetic model.
-        let since = j.applying.get_or_insert_with(Instant::now);
-        if pending_models && since.elapsed() < Duration::from_secs(3) {
-            return;
-        }
-        crate::diagnostics::event("net.world_applied");
-        j.stage = Stage::Ready;
-        j.percent = 100;
-        j.ready_at = Some(Instant::now());
+
+    fn invalidate(&mut self, stage: Stage, percent: u8) {
+        self.nonce = 0;
+        self.echoed = false;
+        self.applying = None;
+        self.phase(stage, percent);
+    }
+
+    fn expired(&self) -> bool {
+        let budget = match self.stage {
+            Stage::Connect | Stage::Host | Stage::Position => 35,
+            Stage::Engine | Stage::Streaming => 75,
+            Stage::Characters | Stage::Vehicles | Stage::Confirm => 25,
+            Stage::Traffic | Stage::Apply => 12,
+            Stage::Ready => return false,
+        };
+        self.stage_since.elapsed() >= Duration::from_secs(budget)
+            || self.started.elapsed() >= Duration::from_secs(150)
     }
 }
-pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
+
+// Also called by the UDP worker. Never wait for the UI or touch engine memory there.
+pub(crate) fn waiting_for_engine() {
+    if visible()
+        && let Ok(mut lock) = JOIN.try_lock()
+        && let Some(j) = lock.as_mut()
+        && j.generation == Some(current_session_gen())
+        && j.ready_at.is_none()
+    {
+        j.restore_env = true;
+        j.invalidate(Stage::Engine, 30);
+    }
+}
+
+pub(super) fn ticket(host: u32) -> Option<u32> {
+    if !visible() {
+        return None;
+    }
+    let lock = JOIN.lock().unwrap();
+    let j = lock.as_ref()?;
+    (j.generation == Some(current_session_gen())
+        && j.host_id == host
+        && j.stage == Stage::Confirm
+        && j.nonce != 0)
+        .then_some(j.nonce)
+}
+
+// Observe transport state first. Only the matching game frame may advance admission.
+pub(super) fn observe(
+    rt: &CoopRuntime,
+    pos: [f32; 3],
+    streaming: bool,
+    actions: &mut CoopTickActions,
+) {
     if !visible() || rt.mode == COOP_MODE_OFF {
         return;
     }
@@ -309,62 +390,159 @@ pub(super) fn observe(rt: &CoopRuntime, pos: [f32; 3], paused: bool) {
     if j.generation != Some(current_session_gen()) || j.ready_at.is_some() {
         return;
     }
-    // Never let an earlier Apply frame survive a disappearing host.
-    if j.stage == Stage::Apply && (paused || !is_valid_world_pos(pos)) {
-        j.stage = Stage::Position;
-        j.percent = 50;
+
+    let host_id = if rt.mode == COOP_MODE_CLIENT && !rt.is_dedicated_server {
+        rt.host_peer_id
+    } else {
+        0
+    };
+    if j.host_id != host_id {
+        j.host_id = host_id;
+        j.v2 = false;
+        j.traffic_since = None;
+        j.invalidate(Stage::Host, 25);
     }
+    let paused = streaming || actions.cutscene_paused || actions.auto_teleport_pos.is_some();
     j.require_host_entity = false;
+    j.traffic_progress = None;
     if rt.mode == COOP_MODE_HOST {
-        // The relay elected us while the join screen was open. Our own world
-        // is authoritative now. Do not report a successful join to an empty room.
         if !rt.peers.iter().any(|p| p.has_valid_pose) {
-            j.stage = Stage::Host;
-            j.percent = 25;
+            j.invalidate(Stage::Host, 25);
             return;
         }
     } else if !rt.is_dedicated_server {
+        // The game can reset time and weather while loading a different cell.
+        // Consume host deltas on the wire, then reapply the latest values once.
+        if paused || rt.pending_auto_tp_to_host {
+            actions.sync_clock = None;
+            actions.sync_weather = None;
+            actions.world_env_sync = None;
+            j.restore_env = true;
+        }
+        let now = coop_now_ms();
         let Some(host) = rt.peers.iter().find(|p| {
-            rt.host_state_seen && p.peer_id == rt.host_peer_id && p.has_valid_pose
+            rt.host_state_seen && p.peer_id == host_id && p.has_valid_pose && p.arrival.fresh(now)
         }) else {
-            j.stage = Stage::Host;
-            j.percent = 25;
+            j.invalidate(Stage::Host, 25);
             j.traffic_since = None;
-            j.applying = None;
             return;
         };
+        j.v2 |= host.arrival.capable;
+        j.echoed = host.arrival.acknowledged(j.nonce, now);
         let hp = if host.in_vehicle {
-            host.interp_veh_pos
+            host.last_veh_pos
         } else {
-            host.interp_pos
+            host.last_pos
         };
-        let near = is_valid_world_pos(pos) && is_valid_world_pos(hp) && dist3(hp, pos) <= WORLD_SYNC_PROXIMITY_M;
-        j.require_host_entity = near;
-        if paused
-            || rt.pending_auto_tp_to_host
-            || !is_valid_world_pos(hp)
-        {
-            j.stage = Stage::Position;
-            j.percent = 50;
+        if rt.pending_auto_tp_to_host || !is_valid_world_pos(hp) {
+            j.invalidate(Stage::Position, 45);
             return;
         }
-        // Ambient traffic continues to stream after admission. A missing
-        // keyframe must not discard a live player session.
-        if near && rt.host_traffic == Some(true) && !rt.baseline.complete()
+        if j.restore_env && !paused && is_valid_world_pos(pos) && effective_sync_world() {
+            let (h, m) = rt.last_world_sync_hour_min;
+            if h < 24 && m < 60 {
+                actions.sync_clock = Some((i32::from(h), i32::from(m)));
+            }
+            if rt.last_world_sync_weather >= 0 {
+                actions.sync_weather = Some(rt.last_world_sync_weather);
+            }
+            if let Some(mut env) = rt.last_world_env_state {
+                if h < 24 && m < 60 {
+                    env.hour = h;
+                    env.minute = m;
+                }
+                if let Some(weather) = actions.sync_weather {
+                    env.weather_id = weather;
+                }
+                actions.world_env_sync = Some(env);
+            }
+            j.restore_env = false;
+        }
+        let distance = dist3(hp, pos);
+        let nearby = should_spawn_peer_in_bubble(distance, false);
+        if !nearby && COOP_AUTO_TP_HOST.load(Ordering::Relaxed) {
+            j.invalidate(Stage::Position, 45);
+            return;
+        }
+        j.require_host_entity = nearby;
+        if j.nonce != 0 && ready::distant_join(j.nonce) == nearby {
+            j.invalidate(Stage::Characters, 65);
+        }
+        if distance <= WORLD_SYNC_PROXIMITY_M
+            && rt.host_traffic == Some(true)
+            && !rt.baseline.complete()
+        {
+            j.traffic_progress =
+                Some(75 + (15 * rt.baseline.seen.count_ones() as u8) / rt.baseline.count.max(1));
+        }
+    }
+    j.blocked = paused || !is_valid_world_pos(pos);
+    if j.blocked {
+        j.invalidate(Stage::Streaming, 55);
+    } else if matches!(j.stage, Stage::Host | Stage::Engine | Stage::Position) {
+        j.phase(Stage::Characters, 65);
+    }
+}
+
+pub(crate) fn applied(
+    generation: u64,
+    pending_models: bool,
+    host_live: bool,
+    vehicle_ready: bool,
+    streaming: bool,
+) {
+    if !visible() {
+        return;
+    }
+    let mut lock = JOIN.lock().unwrap();
+    let Some(j) = lock.as_mut() else { return };
+    if j.generation != Some(generation)
+        || generation != current_session_gen()
+        || matches!(
+            j.stage,
+            Stage::Connect | Stage::Host | Stage::Engine | Stage::Position | Stage::Ready
+        )
+    {
+        return;
+    }
+    if streaming || j.blocked {
+        j.invalidate(Stage::Streaming, 55);
+        return;
+    }
+    if j.require_host_entity && !host_live {
+        j.invalidate(Stage::Characters, 65);
+        return;
+    }
+    if j.require_host_entity && !vehicle_ready {
+        j.invalidate(Stage::Vehicles, 72);
+        return;
+    }
+    // A missing cosmetic or ambient delta must never eject a connected guest.
+    if j.nonce == 0 {
+        if let Some(percent) = j.traffic_progress
             && j.traffic_since.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3)
         {
-            j.stage = Stage::Traffic;
-            j.percent = 65 + (25 * rt.baseline.seen.count_ones() as u8) / rt.baseline.count.max(1);
+            j.phase(Stage::Traffic, percent);
             return;
         }
-    }
-    if !paused && is_valid_world_pos(pos) {
-        if j.stage != Stage::Apply {
-            crate::diagnostics::event("net.world_applying");
+        if pending_models
+            && j.applying.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3)
+        {
+            j.phase(Stage::Apply, 92);
+            return;
         }
-        j.stage = Stage::Apply;
-        j.percent = 95;
+        if j.v2 {
+            j.nonce = ready::new_ticket(!j.require_host_entity);
+            j.phase(Stage::Confirm, 96);
+            return;
+        }
+        crate::diagnostics::event("net.join_local_confirmation_only");
     }
+    if j.v2 && !j.echoed {
+        return;
+    }
+    j.phase(Stage::Ready, 100);
+    j.ready_at = Some(Instant::now());
 }
 
 pub(crate) fn cancel() {
@@ -384,7 +562,12 @@ fn end(error: Option<(&'static str, &'static str)>) {
         queue_despawns(leave_lobby_if_gen(g));
     }
     if let Some((en, ru)) = error {
-        let msg = if crate::i18n::active_language().starts_with("ru") { ru } else { en }.to_owned();
+        let msg = if crate::i18n::active_language().starts_with("ru") {
+            ru
+        } else {
+            en
+        }
+        .to_owned();
         set_conn_error(Some(msg.clone()));
         push_async_toast("Spofy Online".into(), msg);
     }
@@ -411,22 +594,71 @@ pub(crate) fn poll() -> bool {
         VISIBLE.store(false, Ordering::Release);
         return true;
     }
-    if j.generation.is_some() && j.ready_at.is_none()
+    if j.generation.is_some()
+        && j.ready_at.is_none()
         && COOP_MODE.load(Ordering::Acquire) == COOP_MODE_HOST
         && COOP_PEER_COUNT.load(Ordering::Acquire) == 0
     {
         drop(lock);
         crate::diagnostics::event("net.join_host_left");
-        end(Some(("Host left during join. Ask for a new code.", "Хост вышел при входе. Запросите новый код.")));
-    } else if j.started.elapsed() > Duration::from_secs(40) {
+        end(Some((
+            "Host left during join. Ask for a new code.",
+            "Хост вышел при входе. Запросите новый код.",
+        )));
+    } else if j.expired() {
         let stage = j.stage;
         drop(lock);
         let (code, en, ru) = match stage {
-            Stage::Connect => ("net.join_relay_timeout", "Relay did not answer", "Релей не ответил"),
-            Stage::Host => ("net.join_host_timeout", "No game data from host", "Нет игровых данных от хоста"),
-            Stage::Position => ("net.join_position_timeout", "Failed to reach host", "Не удалось переместиться к хосту"),
-            Stage::Traffic => ("net.join_traffic_timeout", "Incomplete traffic snapshot", "Не все данные трафика получены"),
-            Stage::Apply | Stage::Ready => ("net.join_apply_timeout", "World could not be applied", "Не удалось применить данные мира"),
+            Stage::Engine => (
+                "net.join_engine_timeout",
+                "Local character unavailable",
+                "Игра не загрузила вашего персонажа",
+            ),
+            Stage::Streaming => (
+                "net.join_stream_timeout",
+                "Area still loading",
+                "Локация не загрузилась",
+            ),
+            Stage::Characters => (
+                "net.join_character_timeout",
+                "Host character missing",
+                "Персонаж хоста не появился",
+            ),
+            Stage::Vehicles => (
+                "net.join_vehicle_timeout",
+                "Host vehicle missing",
+                "Транспорт хоста не появился",
+            ),
+            Stage::Confirm => (
+                "net.join_confirm_timeout",
+                "Host did not confirm your character",
+                "Хост не подтвердил появление игрока",
+            ),
+            Stage::Connect => (
+                "net.join_relay_timeout",
+                "Relay did not answer",
+                "Релей не ответил",
+            ),
+            Stage::Host => (
+                "net.join_host_timeout",
+                "No game data from host",
+                "Нет игровых данных от хоста",
+            ),
+            Stage::Position => (
+                "net.join_position_timeout",
+                "Failed to reach host",
+                "Не удалось переместиться к хосту",
+            ),
+            Stage::Traffic => (
+                "net.join_traffic_timeout",
+                "Incomplete traffic snapshot",
+                "Не все данные трафика получены",
+            ),
+            Stage::Apply | Stage::Ready => (
+                "net.join_apply_timeout",
+                "World could not be applied",
+                "Не удалось применить данные мира",
+            ),
         };
         crate::diagnostics::event(code);
         end(Some((en, ru)));
@@ -443,11 +675,11 @@ mod tests {
         let mut m = JoinMove::default();
         let host = [500., 200., 5.];
         let far = [20., 30., 5.];
-        assert_eq!(m.step(1, [0.;3], host), Move::Wait);
+        assert_eq!(m.step(1, [0.; 3], host), Move::Wait);
         assert!(matches!(m.step(2, far, host), Move::Request(_)));
         assert_eq!(m.step(5, far, host), Move::Wait);
         assert!(matches!(m.step(2002, far, host), Move::Request(_)));
-        assert_eq!(m.step(2010, [504.,200.,5.], host), Move::Reached);
+        assert_eq!(m.step(2010, [504., 200., 5.], host), Move::Reached);
     }
 
     #[test]
@@ -562,6 +794,15 @@ mod tests {
 
     #[test]
     fn guest_waits_for_host_snapshot_and_game_thread_and_can_cancel() {
+        exercise_join(true);
+    }
+
+    #[test]
+    fn legacy_hosts_still_require_a_live_character() {
+        exercise_join(false);
+    }
+
+    fn exercise_join(v2: bool) {
         let _guard = crate::TEST_INPUT_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -588,6 +829,9 @@ mod tests {
             peer_id: 42,
             flags: FLAG_IS_HOST | FLAG_WORLD_POLICY_AUTH | FLAG_SYNC_WORLD,
             name: "Host".into(),
+            hour: 15,
+            minute: 24,
+            weather_id: 3,
             seq: 1,
             pos: [43., 50., 5.],
             ext_action_flags: EXT_ACT_MASK,
@@ -612,13 +856,16 @@ mod tests {
             tick_network_and_peers(&local)
         };
         tick();
+        let generation = current_session_gen();
+        let frame = |live| applied(generation, false, live, true, false);
+        frame(true);
         assert_eq!(view().unwrap().stage, Stage::Traffic);
-        // Simulate an empty/lost ambient baseline without sleeping in the test.
-        JOIN.lock().unwrap().as_mut().unwrap().traffic_since = Some(Instant::now() - Duration::from_secs(4));
+        // Missing ambient data doesn't gate legacy sessions forever.
+        JOIN.lock().unwrap().as_mut().unwrap().traffic_since =
+            Some(Instant::now() - Duration::from_secs(4));
         tick_network_and_peers(&local);
-        assert_eq!(view().unwrap().stage, Stage::Apply);
-        applied(current_session_gen(), false, false);
-        assert_eq!(view().unwrap().percent, 95);
+        frame(false);
+        assert_eq!(view().unwrap().stage, Stage::Characters);
         JOIN.lock().unwrap().as_mut().unwrap().traffic_since = None;
         for id in [88, 42] {
             let mut ws = encode_world_sync_chunks(id, &[], &[]).remove(0);
@@ -626,17 +873,76 @@ mod tests {
             sock.send_to(&ws, dst).unwrap();
             tick();
             if id == 88 {
+                frame(true);
                 assert_eq!(view().unwrap().stage, Stage::Traffic);
             }
         }
+        applied(generation, true, true, true, false);
         assert_eq!(view().unwrap().stage, Stage::Apply);
-        applied(current_session_gen(), false, false);
-        assert_eq!(view().unwrap().percent, 95);
-        applied(current_session_gen(), true, true);
-        applied(current_session_gen().wrapping_sub(1), false, true);
-        assert_eq!(view().unwrap().percent, 95);
-        applied(current_session_gen(), false, true);
+        applied(generation.wrapping_sub(1), false, true, true, false);
+        assert_ne!(view().unwrap().percent, 100);
+
+        if !v2 {
+            frame(false);
+            assert_eq!(view().unwrap().stage, Stage::Characters);
+            frame(true);
+            assert_eq!(view().unwrap().stage, Stage::Ready);
+            cancel();
+            set_auto_tp_host(old_auto);
+            return;
+        }
+
+        let guest = COOP_RUNTIME.lock().unwrap().local_peer_id;
+        let send = |seq, echo| {
+            let mut pkt = CoopPacket::decode(&raw).unwrap();
+            pkt.seq = seq;
+            let mut state = ready::State::host(&pkt.encode(), true, &[], 0);
+            if echo != 0 {
+                state.append(guest, echo);
+            }
+            sock.send_to(state.bytes(), dst).unwrap();
+            tick();
+        };
+        send(2, 0);
+        // Delayed packets must not roll the applied world back.
+        let mut old = CoopPacket::decode(&raw).unwrap();
+        old.hour = 7;
+        old.weather_id = 1;
+        old.pos = [800., 400., 5.];
+        set_auto_tp_host(true);
+        sock.send_to(&old.encode(), dst).unwrap();
+        let stale = tick();
+        assert_eq!(stale.auto_teleport_pos, None);
+        assert_eq!(stale.sync_clock, None);
+        assert!(dist3(stale.peers[0].interp_pos, local.pos) < 10.0);
+        let during_load = tick_game_network(&local, true);
+        assert_eq!(during_load.sync_clock, None);
+        applied(generation, false, true, true, true);
+        assert_eq!(view().unwrap().stage, Stage::Streaming);
+        let after = tick_network_and_peers(&local);
+        assert_eq!(after.sync_clock, Some((15, 24)));
+        assert_eq!(after.sync_weather, Some(3));
+        assert_eq!(tick_network_and_peers(&local).sync_clock, None);
+        applied(generation, false, true, false, false);
+        assert_eq!(view().unwrap().stage, Stage::Vehicles);
+        assert_eq!(ticket(42), None);
+        frame(true);
+        assert_eq!(view().unwrap().stage, Stage::Confirm);
+        let first = ticket(42).unwrap();
+        assert_eq!(ticket(43), None);
+        waiting_for_engine();
+        assert_eq!(ticket(42), None);
+        send(3, first);
+        frame(true);
+        let second = ticket(42).unwrap();
+        assert_ne!(first, second);
+        send(4, first);
+        frame(true);
+        assert_eq!(view().unwrap().stage, Stage::Confirm);
+        send(5, second);
+        frame(true);
         assert_eq!(view().unwrap().percent, 100);
+        assert_eq!(ticket(42), None);
         cancel();
         assert!(!visible() && !is_active());
         set_auto_tp_host(old_auto);

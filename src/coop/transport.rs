@@ -83,6 +83,98 @@ pub(super) struct Transport {
     worker: Option<JoinHandle<()>>,
 }
 
+// A paused engine must not publish synthetic movement. Maintain membership
+// while the usual game thread is waiting for a character or a new map.
+fn service_paused(io: &Arc<Shared>, heartbeat: bool) {
+    use super::*;
+    // Session teardown can join this worker with COOP_RUNTIME held.
+    let Ok(rt) = COOP_RUNTIME.try_lock() else {
+        return;
+    };
+    if !rt
+        .transport
+        .as_ref()
+        .is_some_and(|t| Arc::ptr_eq(&t.shared, io))
+        || rt.mode == COOP_MODE_OFF
+        || rt.is_dedicated_server
+        || rt
+            .last_step
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(350))
+    {
+        return;
+    }
+    loading::waiting_for_engine();
+    if heartbeat {
+        let hello = CoopPacket {
+            kind: PKT_HELLO,
+            peer_id: rt.local_peer_id,
+            room_code: rt.room_code,
+            name: rt.player_name.clone(),
+            platform: PlatformTag::PcWindows,
+            tx_stamp_ms: coop_now_ms() as u32,
+            ..Default::default()
+        }
+        .encode();
+        send_raw_to_all_locked(&rt, &hello);
+    }
+    drop(rt);
+    if let Ok(mut q) = io.input.try_lock() {
+        q.compact_motion();
+    }
+}
+
+impl Queue {
+    // Coalesce only validated full snapshots from the same route, room and
+    // actor. Never discard a control message or bypass game-thread validation.
+    fn compact_motion(&mut self) {
+        use super::{COOP_PACKET_SIZE, CoopPacket, RelayMessage};
+        if self.0.len() < 2 {
+            return;
+        }
+        let mut latest = std::collections::HashMap::new();
+        let mut stale = [false; 512];
+        for (i, f) in self.0.iter().enumerate().take(stale.len()) {
+            if f.lane != Lane::Motion {
+                continue;
+            }
+            let data = &*f.data;
+            let (route, payload) = if data.starts_with(&RELAY_MAGIC) {
+                let Some((room, sender, target, len)) = RelayMessage::peek_relay_forward(data)
+                else {
+                    continue;
+                };
+                (Some((*room.as_bytes(), sender, target)), &data[24..len])
+            } else {
+                (None, data)
+            };
+            if payload.len() < COOP_PACKET_SIZE {
+                continue;
+            }
+            let Some(state) = CoopPacket::decode(payload) else {
+                continue;
+            };
+            if route.is_some_and(|(_, sender, _)| sender != state.peer_id) {
+                continue;
+            }
+            let key = (f.addr, route, *state.room_code.as_bytes(), state.peer_id);
+            let current = latest.entry(key).or_insert((i, state.seq));
+            if current.0 != i {
+                if (state.seq.wrapping_sub(current.1) as i16) > 0 {
+                    stale[current.0] = true;
+                    *current = (i, state.seq);
+                } else {
+                    stale[i] = true;
+                }
+            }
+        }
+        let mut index = 0;
+        self.0.retain(|_| {
+            index += 1;
+            !stale.get(index - 1).copied().unwrap_or(false)
+        });
+    }
+}
+
 impl Transport {
     pub(super) fn start(main: &UdpSocket, v4: Option<&UdpSocket>) -> io::Result<Self> {
         let main = main.try_clone()?;
@@ -97,7 +189,17 @@ impl Transport {
             .name("menyoo-udp".into())
             .spawn(move || {
                 let mut buf = [0u8; MAX_UDP_PAYLOAD + 64];
+                let mut last_service = std::time::Instant::now();
+                let mut last_hello = last_service;
                 while !io.stop.load(Ordering::Acquire) {
+                    if last_service.elapsed() >= Duration::from_millis(250) {
+                        last_service = std::time::Instant::now();
+                        let heartbeat = last_hello.elapsed() >= Duration::from_secs(1);
+                        if heartbeat {
+                            last_hello = last_service;
+                        }
+                        service_paused(&io, heartbeat);
+                    }
                     let mut busy = false;
                     for socket in std::iter::once(&main).chain(v4.iter()) {
                         for _ in 0..64 {
@@ -244,6 +346,37 @@ impl Drop for Transport {
 mod tests {
     use super::*;
     #[test]
+    fn paused_motion_keeps_newest_per_peer_and_preserves_control_order() {
+        let addr = "127.0.0.1:4040".parse().unwrap();
+        let mut q = Queue::default();
+        for (peer_id, seq) in [(1, 65535), (2, 8), (1, 0), (1, 65534)] {
+            if peer_id == 2 {
+                q.push(b"control", addr, 1, 512);
+            }
+            let state = super::super::CoopPacket {
+                kind: PKT_STATE,
+                peer_id,
+                seq,
+                ..Default::default()
+            };
+            q.push(&state.encode(), addr, 2, 512);
+        }
+        q.compact_motion();
+        assert_eq!(q.0.len(), 3);
+        assert_eq!(&*q.0[0].data, b"control");
+        assert_eq!(
+            super::super::CoopPacket::decode(&q.0[1].data)
+                .unwrap()
+                .peer_id,
+            2
+        );
+        assert_eq!(
+            super::super::CoopPacket::decode(&q.0[2].data).unwrap().seq,
+            0
+        );
+    }
+
+    #[test]
     fn congestion_keeps_control_and_new_motion() {
         let a = "127.0.0.1:1234".parse().unwrap();
         let mut q = Queue::default();
@@ -289,7 +422,9 @@ mod tests {
         let mut buf = [0; 128];
         for count in [2, 7, 1] {
             for seq in 0..count {
-                other.send_to(&[seq as u8; 8], sock.local_addr().unwrap()).unwrap();
+                other
+                    .send_to(&[seq as u8; 8], sock.local_addr().unwrap())
+                    .unwrap();
             }
             worker.wait_for_input(count);
             for seq in 0..count {

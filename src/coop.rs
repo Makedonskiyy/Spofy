@@ -18,6 +18,7 @@ mod probes;
 mod routes;
 mod schedule;
 pub(crate) mod loading;
+pub(crate) mod ready;
 mod transport;
 use std::io::{Read, Write};
 use std::net::{
@@ -675,6 +676,7 @@ impl Default for LocalCoopFrame {
 /// Interpolated pose, vehicle controls, stance & entity binding instruction emitted to `hook.rs` at 60 Hz.
 #[derive(Clone, Debug)]
 pub struct RemotePeerRenderState {
+    pub(crate) join_ticket: Option<u32>,
     pub peer_id: u32,
     pub name: String,
     pub platform: PlatformTag,
@@ -1501,6 +1503,7 @@ pub struct CoopStatus {
 }
 
 struct RemotePeer {
+    arrival: ready::Peer,
     peer_id: u32,
     addr: SocketAddr,
     direct_verified: bool,
@@ -17027,6 +17030,10 @@ fn stabilize_remote_action_flags(
 /// Non-blocking main-tick network pump + `SnapshotJitterBuffer<8>` interpolation + Story Co-Op + Party Modes.
 /// Never blocks; returns `Default` in `0.00 ms` when Co-Op is OFF and no despawns/toasts are queued.
 pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
+    tick_game_network(local, false)
+}
+
+pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> CoopTickActions {
     #[cfg(not(test))]
     if !COOP_AUTO_JOIN_CONSUMED.load(Ordering::Relaxed)
         && is_valid_world_pos(local.pos)
@@ -17150,6 +17157,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
     //    so IPv6 traffic can never starve the paired IPv4 LAN/VPN socket and post-teleport bursts drain cleanly!
     #[derive(Clone, Copy, Default)]
     struct RxPacketExt {
+        readiness: ready::Message,
         chunk: Option<loading::Chunk>,
         traffic: Option<bool>,
         damage_hit_seq: Option<u16>,
@@ -17157,10 +17165,12 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         cutscene_sync_ext: Option<(u32, [f32; 3], f32)>,
         veh_type_icon: u8,
     }
+    let recipient = rt.local_peer_id;
     let extract_rx_ext = |raw: &[u8]| -> RxPacketExt {
         RxPacketExt {
             chunk: loading::Chunk::read(raw),
             traffic: loading::traffic(raw),
+            readiness: ready::read(raw, recipient),
             damage_hit_seq: CoopEvent::peek_damage_hit_seq(raw),
             world_npc_damage_seq: CoopEvent::peek_world_npc_damage_seq(raw),
             cutscene_sync_ext: CoopEvent::peek_cutscene_sync_ext(raw),
@@ -17545,6 +17555,9 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         && new_host_id != rt.host_peer_id
     {
         rt.host_peer_id = new_host_id;
+        rt.last_world_env_state = None;
+        rt.last_world_sync_hour_min = (255, 255);
+        rt.last_world_sync_weather = -999;
         rt.pending_punch_targets.retain(|p| p.peer_id != prev_host_id);
         crate::diagnostics::event("net.host_migrated");
         rt.baseline = Default::default();
@@ -17992,7 +18005,13 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     let srv_fp = (pkt.flags & FLAG_FAIR_PLAY_NO_GODMODE) != 0;
                     COOP_HOST_FAIR_PLAY.store(srv_fp, Ordering::Release);
                 }
-                if rt.mode == COOP_MODE_CLIENT && is_host_sender {
+                // Old frames may fill interpolation gaps, but must never trigger
+                // another teleport or roll back the host clock or room policy.
+                let fresh_host = pkt.kind == PKT_STATE && is_host_sender
+                    && rt.peers.iter().find(|peer| peer.peer_id == pkt.peer_id)
+                        .and_then(|peer| peer.last_seq)
+                        .is_none_or(|last| (pkt.seq.wrapping_sub(last) as i16) > 0);
+                if rt.mode == COOP_MODE_CLIENT && is_host_sender && (pkt.kind != PKT_STATE || fresh_host) {
                     if rt.host_peer_id == 0
                         || (rt.is_dedicated_server && (pkt.flags & FLAG_IS_HOST) != 0)
                     {
@@ -18110,8 +18129,16 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                             }
                         }
                     }
-                    if pkt.kind == PKT_STATE && !actions.cutscene_paused && rt.pending_auto_tp_to_host {
-                        let hpos = if pkt.flags & FLAG_IN_VEHICLE != 0 { pkt.veh_pos } else { pkt.pos };
+                    let hpos = if pkt.flags & FLAG_IN_VEHICLE != 0 { pkt.veh_pos } else { pkt.pos };
+                    // A world transition can move the local actor back after a successful warp.
+                    let displaced = loading::visible() && !rt.is_dedicated_server
+                        && COOP_AUTO_TP_HOST.load(Ordering::Relaxed)
+                        && is_valid_world_pos(hpos) && is_valid_world_pos(local.pos)
+                        && !should_spawn_peer_in_bubble(dist3(local.pos, hpos), false);
+                    if fresh_host && !streaming && !actions.cutscene_paused
+                        && (rt.pending_auto_tp_to_host || displaced)
+                    {
+                        rt.pending_auto_tp_to_host = true;
                         if !COOP_AUTO_TP_HOST.load(Ordering::Relaxed)
                             || COOP_RIDING_PEER_ID.load(Ordering::Relaxed) != 0
                         {
@@ -18129,7 +18156,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                             }
                         }
                     }
-                    if effective_sync_world() && (pkt.flags & FLAG_SYNC_WORLD) != 0 {
+                    if fresh_host && effective_sync_world() && (pkt.flags & FLAG_SYNC_WORLD) != 0 {
                         if (pkt.hour, pkt.minute) != rt.last_world_sync_hour_min {
                             rt.last_world_sync_hour_min = (pkt.hour, pkt.minute);
                             actions.sync_clock =
@@ -18291,6 +18318,11 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                                     && pose_valid
                                     && peer.has_valid_pose
                                     && in_veh == peer.in_vehicle
+                                    // Match the teleport reset below. A delayed pre-warp
+                                    // sample must not repopulate the cleared pose buffer.
+                                    && dist3(peer.last_pos, eff_ped_pos) <= 50.0
+                                    && (!in_veh || ((pkt.veh_model == 0 || peer.veh_model == pkt.veh_model)
+                                        && dist3(peer.last_veh_pos, eff_veh_pos) <= 50.0))
                                 {
                                     let snap_stamp = peer
                                         .clock_mapper
@@ -18673,6 +18705,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                         .cloned();
                     let join_banner = format!("{} {} joined!", pkt.platform.badge(), pkt.name);
                     rt.peers.push(RemotePeer {
+                        arrival: Default::default(),
                         peer_id: pkt.peer_id,
                         addr: src,
                         direct_verified: !via_relay && (!has_relay || bootstrap_rtt.is_some()),
@@ -18823,6 +18856,11 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
                     }
                     need_immediate_state_tx = true;
                     actions.toasts.push(("Multiplayer v4".to_owned(), join_banner));
+                }
+                if pkt.kind == PKT_STATE && pose_valid
+                    && let Some(p) = rt.peers.iter_mut().find(|p| p.peer_id == pkt.peer_id && p.last_seq == Some(pkt.seq))
+                {
+                    p.arrival.receive(rx_ext.readiness, arrival_ms);
                 }
             }
             MycpPacket::Event(evt) => {
@@ -21583,8 +21621,13 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         .encode();
         let extended;
         let pkt: &[u8] = if rt.mode == COOP_MODE_HOST {
-            extended = loading::host_state(&pkt, proximity_traffic_sync_enabled());
-            &extended
+            let peers = if streaming || actions.cutscene_paused { &[][..] } else { &rt.peers[..] };
+            extended = ready::State::host(&pkt, proximity_traffic_sync_enabled(), peers, now_ms);
+            extended.bytes()
+        } else if !rt.is_dedicated_server && !streaming && !actions.cutscene_paused
+            && let Some(nonce) = loading::ticket(rt.host_peer_id) {
+            extended = ready::State::guest(&pkt, rt.host_peer_id, nonce);
+            extended.bytes()
         } else { &pkt };
         let mut sent_any = false;
         let mut relay_ids = Vec::new();
@@ -22289,6 +22332,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
             ^ u64::from(peer.peer_id);
 
         actions.peers.push(RemotePeerRenderState {
+            join_ticket: peer.arrival.request(now_ms),
             peer_id: peer.peer_id,
             name: peer.name.clone(),
             platform: peer.platform,
@@ -22425,7 +22469,7 @@ pub fn tick_network_and_peers(local: &LocalCoopFrame) -> CoopTickActions {
         COOP_NAMETAGS_DIRTY.store(true, Ordering::Release);
     }
 
-    loading::observe(&rt, local.pos, actions.cutscene_paused || actions.auto_teleport_pos.is_some());
+    loading::observe(&rt, local.pos, streaming, &mut actions);
     actions
 }
 
@@ -30633,6 +30677,7 @@ mod tests {
         //    while stripping on-foot LOCO_MASK | ACT_MELEE | ACT_JUMP!
         let now_inst = Instant::now();
         let mut fake_peer = RemotePeer {
+            arrival: Default::default(),
             peer_id: 0xB001,
             addr: SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 27015)),
             direct_verified: true,

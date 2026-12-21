@@ -90911,10 +90911,12 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         crate::coop::update_camera_cache(cp, cr, cf, cu, vfov);
         cached_cam = Some((cp, cf));
     }
-    let Some(ped) = read_local_ped(base, rvas) else {
-        return;
-    };
-    let Some((_, fwd, _, pos)) = trainer::read_entity_basis_and_pos(ped, rvas) else {
+    let Some((ped, (_, fwd, _, pos))) = read_local_ped(base, rvas)
+        .and_then(|ped| trainer::read_entity_basis_and_pos(ped, rvas).map(|basis| (ped, basis)))
+        .filter(|(_, (_, _, _, pos))| pos.iter().all(|v| v.is_finite()))
+    else {
+        #[cfg(feature = "coop")]
+        crate::coop::loading::waiting_for_engine();
         return;
     };
     let cur_veh = read_current_vehicle(base, rvas).filter(|&v| {
@@ -91663,8 +91665,6 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
 
     #[cfg(feature = "coop")]
     let join_gen = crate::coop::current_session_gen();
-    let mut actions = crate::coop::tick_network_and_peers(&local_frame);
-    let tick_dt_s = clamp_coop_tick_dt_s(actions.tick_dt_s);
     // `v4.3.1` (`#1862` / `#1863` Bug #1): Suspend Co-Op entity/vehicle spawning, model streaming
     // pins, hot-upgrades, world-sync spawns, and `StoryPartnerBridge` writes during cross-chapter
     // loads, 2D loading screens, protagonist swaps, black fades, and pending Replay transitions
@@ -91675,6 +91675,12 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         COOP_TRANSITION_SETTLE_TICKS.load(Ordering::Relaxed),
     );
     COOP_TRANSITION_SETTLE_TICKS.store(next_settle, Ordering::Relaxed);
+    #[cfg(feature = "coop")]
+    let mut actions = crate::coop::tick_game_network(&local_frame,
+        coop_world_suspended || HAS_PENDING_WP_SETTLE.load(Ordering::Acquire));
+    #[cfg(not(feature = "coop"))]
+    let mut actions = crate::coop::tick_network_and_peers(&local_frame);
+    let tick_dt_s = clamp_coop_tick_dt_s(actions.tick_dt_s);
     if world_transition_now {
         if !COOP_TRANSITION_PINS_RELEASED.swap(true, Ordering::AcqRel) || tick % 30 == 0 {
             release_coop_streaming_pins_for_transition(base, rvas);
@@ -92385,6 +92391,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     // `coop.rs` already applies the single clean `(+2.5, 0.0, +0.3)` offset and origin guard.
     if !actions.cutscene_paused
         && !coop_world_suspended
+        && !HAS_PENDING_WP_SETTLE.load(Ordering::Acquire)
         && let Some((_, hpos)) = actions.auto_teleport_pos
         && hpos[0].is_finite()
         && hpos[1].is_finite()
@@ -93014,7 +93021,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     }
 
     let cutscene_paused = actions.cutscene_paused;
-    let spawn_and_bridge_suspended = cutscene_paused || coop_world_suspended;
+    let spawn_and_bridge_suspended = cutscene_paused || coop_world_suspended
+        || (crate::coop::loading::visible() && HAS_PENDING_WP_SETTLE.load(Ordering::Acquire));
     if spawn_and_bridge_suspended {
         release_story_partner_ped_control(base, rvas);
     }
@@ -93263,10 +93271,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
     let connected_peer_count = actions.peers.len();
     let mut live_anchors: Vec<(u32, [f32; 3])> = Vec::with_capacity(connected_peer_count);
     #[cfg(feature = "coop")]
-    let host_live = crate::coop::loading::visible() && actions.peers.iter().any(|peer| {
-        peer.is_host && peer.has_valid_pose && peer.spawned_ped_ptr > 0x10000
-            && trainer::is_entity_live_in_pool(base, rvas, rvas.ped_pool, peer.spawned_ped_ptr)
-    });
+    let mut host_entities = (false, false);
+    let mut created_peer = false;
     let mut peer_veh_targets: Vec<(u32, u64)> = Vec::with_capacity(actions.peers.len());
     let mut pvp_proxy_peds: Vec<u64> = Vec::with_capacity(actions.peers.len().min(64));
     let mut peer_live_info: Vec<(u32, u64, u64, u64, u32, bool)> =
@@ -93282,7 +93288,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         let mut applied_wep = peer.applied_weapon_hash;
         let mut state_dirty = false;
 
-        let (bridge_p_ptr, bridge_skip_pose) = if coop_world_suspended {
+        let (bridge_p_ptr, bridge_skip_pose) = if spawn_and_bridge_suspended {
             (p_ptr, true)
         } else {
             step_host_story_partner_bridge_for_peer(
@@ -93338,6 +93344,33 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             + (peer_anchor[1] - pos[1]).powi(2)
             + (peer_anchor[2] - pos[2]).powi(2))
         .sqrt();
+
+        // Validate existing entities on a subsequent engine tick. A nonzero
+        // spawn return value alone cannot prove streaming or seating succeeded.
+        #[cfg(feature = "coop")]
+        if (peer.is_host && crate::coop::loading::visible()) || peer.join_ticket.is_some() {
+            let at_anchor = |ptr| trainer::read_entity_basis_and_pos(ptr, rvas)
+                .is_some_and(|(_, _, _, here)| {
+                    (here[0] - peer_anchor[0]).powi(2) + (here[1] - peer_anchor[1]).powi(2)
+                        + (here[2] - peer_anchor[2]).powi(2) <= 25.0_f32.powi(2)
+                });
+            let actor = !spawn_and_bridge_suspended && p_live && at_anchor(p_ptr);
+            let vehicle = !peer.in_vehicle || (actor && read_ped_vehicle_ptr(base, rvas, p_ptr)
+                .is_some_and(|car| car > 0x10000 && ((v_live && car == v_ptr)
+                    || (peer.ride_host_peer_id != 0
+                        && trainer::is_entity_live_in_pool(base, rvas, rvas.vehicle_pool, car)))
+                    && at_anchor(car)));
+            if peer.is_host {
+                host_entities = (actor, vehicle);
+            }
+            if let Some(ticket) = peer.join_ticket {
+                // A distant player outside the streaming bubble has no local clone by design.
+                let distant = crate::coop::ready::distant_join(ticket) && peer_dist.is_finite()
+                    && peer_dist > crate::coop::PEER_SPAWN_BUBBLE_RADIUS_M;
+                crate::coop::ready::confirm(join_gen, peer.peer_id, ticket,
+                    !spawn_and_bridge_suspended && (distant || (actor && vehicle)));
+            }
+        }
 
         // 250 m Streaming Bubble (260 m despawn / 245 m spawn hysteresis via `coop::should_spawn_peer_in_bubble`):
         // never spawn proxies into unloaded map cells where missing collision / streaming churn causes falls!
@@ -93445,7 +93478,8 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                 applied_wep = 0;
                 state_dirty = true;
             }
-            if tick % 10 == 0
+            if tick % 10 < connected_peer_count.clamp(1, 5) as u64
+                && !created_peer
                 && !spawn_and_bridge_suspended
                 && crate::coop::should_spawn_peer_in_bubble(peer_dist, false)
             {
@@ -93464,6 +93498,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     spawn_hdg,
                     tick,
                 );
+                created_peer = p_ptr > 0x10000;
                 applied_wep = 0;
                 state_dirty = true;
             }
@@ -97887,10 +97922,10 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         }
     }
     #[cfg(feature = "coop")]
-    if crate::coop::loading::visible() && !spawn_and_bridge_suspended {
-        let pending = COOP_WORLD_SYNC_ENTS.try_lock().map_or(true, |ws| ws.iter().any(|slot|
+    if crate::coop::loading::visible() {
+        let pending = !spawn_and_bridge_suspended && COOP_WORLD_SYNC_ENTS.try_lock().map_or(true, |ws| ws.iter().any(|slot|
             slot.ent_ptr <= 0x10000 && slot.model_hash != 0 && !slot.pending_dead));
-        crate::coop::loading::applied(join_gen, pending, host_live);
+        crate::coop::loading::applied(join_gen, pending, host_entities.0, host_entities.1, spawn_and_bridge_suspended);
     }
 }
 
