@@ -235,7 +235,8 @@ fn verified_archive(mut input: impl Read, size: u64, digest: &str) -> Result<Fil
 
 fn extract(archive: File, member: &str, output: &mut File) -> Result<()> {
     let mut zip = zip::ZipArchive::new(archive)?;
-    let mut entry = zip.by_name(member)?;
+    let options = zip::read::ZipReadOptions::new().enforce_header_consistency(true);
+    let mut entry = zip.by_name_with_options(member, options)?;
     let len = entry.size();
     if !entry.is_file()
         || !(1..=MAX_DLL).contains(&len)
@@ -339,7 +340,8 @@ fn stage_data(
     }
     let mut pending = Vec::new();
     for (name, max) in [("rvas.json", 1 << 20), ("names.json", 16 << 20)] {
-        let mut entry = zip.by_name(&format!("{root}/Spofy/{name}"))?;
+        let options = zip::read::ZipReadOptions::new().enforce_header_consistency(true);
+        let mut entry = zip.by_name_with_options(&format!("{root}/Spofy/{name}"), options)?;
         let len = entry.size();
         if !entry.is_file() || !(1..=max).contains(&len) {
             return Err("Invalid companion file".into());

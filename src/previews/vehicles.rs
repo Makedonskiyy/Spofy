@@ -98,15 +98,17 @@ impl VehicleImages {
         }
         let pack = self.pack.as_mut()?;
         // Never extract archive members or execute any files from a pack.
-        let mut matches = pack.file_names().filter(|s| {
-            *s == relative || s.strip_suffix(&relative).is_some_and(|p| p.ends_with('/'))
+        let relative = relative.as_bytes();
+        let mut matches = pack.file_names_raw().enumerate().filter(|(_, s)| {
+            *s == relative || s.strip_suffix(relative).is_some_and(|p| p.ends_with(b"/"))
         });
-        let path = matches.next()?.to_owned();
+        let (index, _) = matches.next()?;
         if matches.next().is_some() {
             return None;
         }
         drop(matches);
-        let entry = pack.by_name(&path).ok()?;
+        let options = zip::read::ZipReadOptions::new().enforce_header_consistency(true);
+        let entry = pack.by_index_with_options(index, options).ok()?;
         if !entry.is_file() || entry.size() > 4 << 20 {
             return None;
         }
@@ -137,7 +139,7 @@ impl VehicleImages {
                 .to_ascii_lowercase();
             let image = self
                 .local_image(kind, &hex)
-                .or_else(|| self.local_image(kind, slug))
+                .or_else(|| if hex.contains('_') || (kind == PreviewKind::Prop && !hex.is_empty()) {None} else {self.local_image(kind, slug)})
                 .or_else(|| {
                     let digits = match kind {
                         PreviewKind::Vehicle => 16,
@@ -311,5 +313,19 @@ mod tests {
         assert_eq!(img, (1, 1, &[0xff0a141e][..]));
         assert!(!dir.path().join("Previews").exists());
         assert!(decode(&b"bad"[..]).is_none());
+        drop(cache);
+
+        // Change just the local header, keeping the central directory intact.
+        let path = dir.path().join("previews.zip");
+        let mut bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[30..38], b"Previews");
+        bytes[30] = b'X';
+        std::fs::write(path, bytes).unwrap();
+        let mut cache = VehicleImages::default();
+        assert!(
+            cache
+                .resolve(dir.path(), PreviewKind::Vehicle, "1234567890abcdef", "")
+                .is_none()
+        );
     }
 }

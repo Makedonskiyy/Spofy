@@ -1139,6 +1139,7 @@ pub struct RemotePeerRenderState {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct IncomingGunshotCmd {
+    pub shot_id: u32,
     pub peer_id: u32,
     pub origin: [f32; 3],
     pub target: [f32; 3],

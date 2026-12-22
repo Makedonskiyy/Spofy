@@ -204,3 +204,58 @@ mod tests {
         );
     }
 }
+
+pub(super) fn ambient_due(now: u64, next: u64, elapsed_us: u128, crowded: bool) -> bool {
+    now >= next && ((!crowded && elapsed_us < 2800) || now - next >= 55)
+}
+
+// Fixed game-thread cache, with no heap allocation or locks on steering updates.
+pub(super) fn wheel_angle(
+    vehicle: u64,
+    tick: u64,
+    dt: f32,
+    input: f32,
+    speed: f32,
+    yaw: f32,
+) -> f32 {
+    thread_local! { static LAST:std::cell::Cell<[(u64,u64,f32);8]>=const{std::cell::Cell::new([(0,0,0.);8])}; }
+    let raw = if input.is_finite() {
+        input.clamp(-1., 1.)
+    } else {
+        0.
+    };
+    let ang_vel = [0., 0., yaw.to_radians()];
+    // Yaw fallback adapted from larp-gta6-coop 34ff2a8, coop-mod/src/world_sync.rs.
+    let goal = if raw.abs() < 0.003 && speed > 0.4 && ang_vel[2].is_finite() {
+        (ang_vel[2] * 0.50).clamp(-1.0, 1.0)
+    } else {
+        raw
+    };
+    LAST.with(|cache| {
+        let mut rows = cache.get();
+        let idx = rows
+            .iter()
+            .position(|v| v.0 == vehicle)
+            .unwrap_or_else(|| rows.iter().enumerate().min_by_key(|(_, v)| v.1).unwrap().0);
+        let (id, then, prev) = rows[idx];
+        let value = if id == vehicle && tick.wrapping_sub(then) < 6 && dt.is_finite() {
+            prev + (goal - prev) * (1. - (-dt.clamp(0.001, 0.08) * 24.).exp())
+        } else {
+            goal
+        };
+        rows[idx] = (vehicle, tick, value);
+        cache.set(rows);
+        value
+    })
+}
+#[test]
+fn latency_sensitive_controls() {
+    assert!(!ambient_due(103, 100, 5000, false));
+    assert!(ambient_due(155, 100, 5000, true));
+    assert!(!ambient_due(100, 115, 0, false));
+    assert_eq!(wheel_angle(1, 1, 0.03, 0., 0., 0.), 0.);
+    let mid = wheel_angle(1, 2, 0.03, 0.5, 12., 15.);
+    assert!(mid > 0. && mid < 0.5);
+    assert_eq!(wheel_angle(2, 2, 0.03, -0.5, 12., 15.), -0.5);
+    assert!(wheel_angle(3, 3, 0.03, 0., 10., 20.) > 0.);
+}

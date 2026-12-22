@@ -853,6 +853,7 @@ pub enum MainThreadCmd {
     RefreshActivePedMetaType,
     SetGhostPreviewTarget {
         hash64: u64,
+        preset: u32,
     },
     ClearGhostVehiclePreview,
     // Wave 9 (`v2.9.0`): Cinema FreeCam Roll, Multi-Point Keyframe Dolly Cam & Wave Survival Arena
@@ -4010,6 +4011,7 @@ static GHOST_PREVIEW_CTRL: Mutex<GhostPreviewController> = Mutex::new(GhostPrevi
     spawned_hash64: 0,
     in_flight_hash64: 0,
 });
+static GHOST_PREVIEW_PRESET: AtomicU32 = AtomicU32::new(0);
 static GHOST_PREVIEW_ACTIVE_VEH: AtomicU64 = AtomicU64::new(0);
 static GHOST_PREVIEW_ACTIVE_HASH64: AtomicU64 = AtomicU64::new(0);
 static GHOST_PREVIEW_YAW_BITS: AtomicU32 = AtomicU32::new(0);
@@ -21759,7 +21761,10 @@ fn run_cmd_on_main_thread(base: u64, rvas: &RvaTable, cmd: MainThreadCmd) {
         MainThreadCmd::RefreshActivePedMetaType => {
             refresh_active_ped_metaped_type(base, rvas);
         }
-        MainThreadCmd::SetGhostPreviewTarget { hash64 } => {
+        MainThreadCmd::SetGhostPreviewTarget { hash64, preset } => {
+            if GHOST_PREVIEW_PRESET.swap(preset,Ordering::Relaxed) != preset {
+                clear_ghost_vehicle_preview(base,rvas);
+            }
             set_ghost_preview_target(base, rvas, hash64);
         }
         MainThreadCmd::ClearGhostVehiclePreview => {
@@ -74752,6 +74757,12 @@ fn apply_ghost_preview_vehicle(base: u64, rvas: &RvaTable, veh: u64, hash64: u64
         return;
     }
 
+    let preset=GHOST_PREVIEW_PRESET.load(Ordering::Relaxed);
+    if preset!=0 && !factory::apply(base,rvas,veh,hash64,preset) {
+        clear_ghost_vehicle_preview(base,rvas);
+        destroy_vehicle_safe(base,rvas,veh);
+        return;
+    }
     // Guarantee strictly 1 ghost vehicle exists at any time.
     destroy_ghost_preview_now(base, rvas);
 
@@ -84600,7 +84611,7 @@ fn apply_remote_ped_ragdoll(base: u64, rvas: &RvaTable, ped: u64, ragdoll: bool)
     }
 }
 
-/// Reads the local player's aimed world coordinate: aimed-at entity center first, else 40 m camera ray!
+/// Prefer the crosshair ray. Fall back to the targeted entity without a valid camera.
 fn read_local_aim_pos_v4(
     base: u64,
     rvas: &RvaTable,
@@ -84609,6 +84620,11 @@ fn read_local_aim_pos_v4(
     fwd: [f32; 3],
     cam_pair: Option<([f32; 3], [f32; 3])>,
 ) -> [f32; 3] {
+    if let Some((origin,forward))=cam_pair
+        && origin.iter().chain(forward.iter()).all(|v|v.is_finite())
+        && (0.8..1.2).contains(&(forward[0].hypot(forward[1]).hypot(forward[2]))) {
+        return std::array::from_fn(|i| origin[i]+forward[i]*40.);
+    }
     if ped > 0x10000
         && rvas.fn_get_player_info_comp != 0
         && let Some(ent_id) = trainer::safe_read::<u32>((ped + rvas.ped_entity_id) as usize)
@@ -84637,9 +84653,7 @@ fn read_local_aim_pos_v4(
             return [apos[0], apos[1], apos[2] + 0.4];
         }
     }
-    if let Some((cp, cf)) = cam_pair {
-        return [cp[0] + cf[0] * 40.0, cp[1] + cf[1] * 40.0, cp[2] + cf[2] * 40.0];
-    }
+
     [pos[0] + fwd[0] * 18.0, pos[1] + fwd[1] * 18.0, pos[2] + 1.35]
 }
 
@@ -84916,7 +84930,7 @@ pub(crate) fn should_refresh_remote_aim_task(
     if !was_aiming || fire_changed {
         return true;
     }
-    if ticks_since_aim < 25 {
+    if ticks_since_aim < 4 {
         return false;
     }
     let ax = prev_aim_pos[0] - cur_pos[0];
@@ -84931,7 +84945,7 @@ pub(crate) fn should_refresh_remote_aim_task(
         return false;
     }
     let dot = ((ax * bx + ay * by + az * bz) / (al * bl)).clamp(-1.0, 1.0);
-    dot < 0.9703 // > 14.0 deg angular shift
+    dot < 0.9703 || (ticks_since_aim >= 8 && dot < 0.994 && (ax-bx).hypot(ay-by).hypot(az-bz)>0.65)
 }
 
 /// Invokes zero-TLS `TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD` (`ScriptTaskTypes = 0x54`, 100%
@@ -86378,7 +86392,9 @@ fn move_coop_vehicle_with_correction(
         cur_right, cur_fwd, cur_up, right, fwd_v, up_v, cur_ang_vel,
     );
     if yaw_rate_deg_s.is_finite() && yaw_rate_deg_s.abs() > 0.5 {
-        let ff_z = (yaw_rate_deg_s.to_radians() * 0.35).clamp(-3.5, 3.5);
+        // Feed the desired angular velocity into the PD controller. Damping acts on rate error.
+        let rate=yaw_rate_deg_s.to_radians().clamp(-2.5,2.5);
+        let ff_z=if ang_err_rad<1e-4 {rate-pd_ang_vel[2]}else{rate*1.35};
         pd_ang_vel[2] = (pd_ang_vel[2] + ff_z).clamp(-6.0, 6.0);
     }
     let has_native_ang_vel =
@@ -88843,9 +88859,9 @@ fn drive_coop_peer_ped_locomotion(
         let lead_dist = if aim_while_moving {
             (horiz_speed * 0.45).clamp(0.6, 1.5)
         } else if sprinting {
-            (horiz_speed * 1.85).clamp(6.0, 14.0)
+            (horiz_speed * 0.60).clamp(2.4, 5.0)
         } else {
-            (horiz_speed * 1.40).clamp(3.0, 9.0)
+            (horiz_speed * 0.75).clamp(1.6, 3.8)
         };
         let lead_pos = [
             target_pos[0] + vel_dir[0] * lead_dist,
@@ -88868,9 +88884,9 @@ fn drive_coop_peer_ped_locomotion(
                 let dir_dot = (entry.last_vel_dir[0] * vel_dir[0] + entry.last_vel_dir[1] * vel_dir[1])
                     .clamp(-1.0, 1.0);
                 let gait_changed = entry.last_blend_tier != eff_tier && elapsed_ms >= if aim_while_moving { 100 } else { 220 };
-                let sharp_turn = dir_dot < 0.82 && elapsed_ms >= 300;
+                let sharp_turn = dir_dot < 0.96 && elapsed_ms >= 165;
                 let near_goal = ped_to_goal_d2 < 2.5 * 2.5 && elapsed_ms >= 250;
-                let periodic_refresh = elapsed_ms >= if aim_while_moving { 200 } else { 2500 };
+                let periodic_refresh = elapsed_ms >= if aim_while_moving { 200 } else if horiz_dist>1.0 { 350 } else { 1100 };
                 if !entry.was_moving || gait_changed || sharp_turn || near_goal || periodic_refresh {
                     tier_changed = entry.last_blend_tier != eff_tier;
                     entry.goal_pos = lead_pos;
@@ -88964,18 +88980,15 @@ fn drive_coop_peer_ped_locomotion(
             set_blend(ped_ptr, eff_blend);
         }
         // `v4.2.8` (`P1-5`) Smooth Per-Tick Foot Drift Catch-Up:
-        // Move-blend speed (`1.0..=3.0` via `compute_coop_foot_catchup_blend`) closes <= 2.5 m gaps
-        // through genuine native footstep root motion (zero physics-velocity stomps!). When drift
-        // exceeds `2.5 m`, apply smooth `dt_s`-scaled per-tick position convergence (no `tick % 6`
-        // jerky steps!) so running/sprinting peers glide seamlessly.
-        if dist > 2.5
+        // Correct persistent horizontal lag early without disturbing airborne movement.
+        if horiz_dist>0.85 && !jumping_air && !crouched && dz_abs<1.2
             && let Some(raw_nudge) = eval_coop_ped_walk_nudge_pos(cur_pos, target_pos, dt_s, dist)
             && let Some(vtable) = trainer::safe_read::<u64>(ped_ptr as usize)
             && vtable > 0x10000
             && let Some(set_pos_addr) = trainer::safe_read::<u64>((vtable + 0x178) as usize)
             && set_pos_addr > 0x10000
         {
-            let max_step = (if sprinting { 0.14f32 } else { 0.18f32 }) * (dt_s * 60.0).clamp(0.4, 2.0);
+            let max_step = ((horiz_dist-0.65)*3.2).min(if sprinting {5.0}else{3.4})*dt_s.clamp(0.004,0.05);
             let nx = cur_pos[0] + (raw_nudge[0] - cur_pos[0]).clamp(-max_step, max_step);
             let ny = cur_pos[1] + (raw_nudge[1] - cur_pos[1]).clamp(-max_step, max_step);
             let nz = if dz_abs > 1.20 { raw_nudge[2] } else { cur_pos[2] };
@@ -90868,6 +90881,7 @@ fn apply_remote_ped_emote_action(base: u64, rvas: &RvaTable, remote_ped: u64, an
 
 /// Main-thread 60 Hz tick pump for Multiplayer v4 (`0.00 ms` when OFF!).
 fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
+    let frame_start = Instant::now();
     COOP_LAST_MAIN_TICK.store(tick, Ordering::Relaxed);
 
     // Process deferred main-thread session-reset cleanup armed by `appearance_session_reset_detour` (`v4.2.6`).
@@ -93326,6 +93340,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         }
     }
     let connected_peer_count = actions.peers.len();
+    let peer_timer=crate::diagnostics::PEERS_US.time();
     let mut live_anchors: Vec<(u32, [f32; 3])> = Vec::with_capacity(connected_peer_count);
     #[cfg(feature = "coop")]
     let mut host_entities = (false, false);
@@ -95359,7 +95374,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
                     rvas,
                     peer.peer_id,
                     v_ptr,
-                    peer.veh_steer_rad,
+                    world_frame::wheel_angle(v_ptr,tick,tick_dt_s,peer.veh_steer_rad,veh_speed,peer.veh_yaw_rate_deg_s),
                     peer.veh_throttle_brake,
                     merged_veh_flags,
                     peer.veh_settled,
@@ -96278,6 +96293,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         ws_protected_zones.push((eff_p, 2.6));
     }
 
+    drop(peer_timer);
     // Host-Authoritative Proximity NPC & Traffic Sync (user-configurable `0..=64` vehs + `0..=64` NPCs!):
     // Enumerates Story partner/deuteragonist + named Story companions (`PedSkinGroup::StoryMission`) +
     // active `CScriptEntityExtension` mission actors/vehicles FIRST with Priority 0 (`WORLD_ENT_FLAG_MISSION`).
@@ -96314,7 +96330,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         step_host_mission_objects_sync(base, rvas, &all_anchors, tick);
     }
     if authority && connected_peer_count != 0
-        && (story_mission_now || hook_monotonic_ms() >= NEXT_AMBIENT_SCAN_MS.load(Ordering::Relaxed))
+        && (story_mission_now || world_frame::ambient_due(hook_monotonic_ms(),NEXT_AMBIENT_SCAN_MS.load(Ordering::Relaxed),frame_start.elapsed().as_micros(),tick%12==0))
         && let Some(midpoint) = crate::coop::proximity_world_sync_midpoint(pos)
     {
         let scan_start = Instant::now();
@@ -96344,13 +96360,15 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
             .unwrap_or_default();
         let mut next_host_net_map: Vec<(u32, bool, u64)> = Vec::with_capacity(max_ws_vehs + max_ws_peds + 24);
         let mut seated_mission_occs: Vec<crate::coop::WorldSyncSeatedOccupant> = Vec::new();
-        let (mission_vehs, mission_peds) = enumerate_mission_script_entities(
+        // Free roam already enumerates nearby traffic. Avoid a second 4096-slot
+        // script pool pass unless mission replication is active.
+        let (mission_vehs, mission_peds) = if story_mission_now || crate::coop::is_story_coop_mode() || crate::coop::story_sync_enabled() {enumerate_mission_script_entities(
             base,
             rvas,
             midpoint,
             crate::coop::WORLD_SYNC_RADIUS_M,
             &ws_ped_exclusions,
-        );
+        )}else{(Vec::new(),Vec::new())};
         let mut ws_vehs = Vec::with_capacity(max_ws_vehs);
         if max_ws_vehs > 0 {
             let mut nearby_vehs = mission_vehs;
@@ -96816,6 +96834,7 @@ fn step_coop_main_tick(base: u64, rvas: &RvaTable, tick: u64) {
         }
         let _ = crate::coop::submit_host_world_sync_prioritized(pos, &ws_vehs, &ws_ped_candidates);
         let cost = scan_start.elapsed();
+        crate::diagnostics::AMBIENT_US.add(cost.as_micros() as u64);
         let delay = world_frame::scan_delay_ms(cost.as_micros(), tick_dt_s, connected_peer_count);
         NEXT_AMBIENT_SCAN_MS.store(hook_monotonic_ms().saturating_add(delay.saturating_sub(cost.as_millis() as u64)), Ordering::Relaxed);
     }
@@ -106427,24 +106446,25 @@ fn enumerate_mission_script_entities(
         return (vehs, peds);
     }
     let max_d2 = max_dist_m * max_dist_m;
+    let mut reader=trainer::FastSafeReader::new();
     let cap = max_count.min(4096);
     for idx in 0..cap {
-        let Some(fl) = trainer::safe_read::<u32>((flags_ptr + u64::from(idx) * 4) as usize) else {
+        let Some(fl) = reader.read::<u32>((flags_ptr + u64::from(idx) * 4) as usize) else {
             break;
         };
         if !is_fw_pool_slot_active(fl, valid_mask) {
             continue;
         }
         let ext = storage + u64::from(idx) * u64::from(elem_size);
-        let handler = trainer::safe_read::<u64>((ext + 0x60) as usize).unwrap_or(0);
+        let handler = reader.read::<u64>((ext + 0x60) as usize).unwrap_or(0);
         if handler <= 0x10000 {
             continue;
         }
-        let ent = trainer::safe_read::<u64>((ext + 0x68) as usize).unwrap_or(0);
+        let ent = reader.read::<u64>((ext + 0x68) as usize).unwrap_or(0);
         if ent <= 0x10000 || exclusions.contains(&ent) {
             continue;
         }
-        let ent_type = trainer::safe_read::<u8>((ent + rvas.entity_type) as usize).unwrap_or(0);
+        let ent_type = reader.read::<u8>((ent + rvas.entity_type) as usize).unwrap_or(0);
         if ent_type != 2 && ent_type != 3 {
             continue;
         }

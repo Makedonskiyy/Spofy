@@ -882,6 +882,7 @@ pub enum CoopEventKind {
         veh_net_id: u32,
     },
     Gunshot {
+        shot_id: u32, // Optional trailing sequence. Zero is the original packet.
         origin: [f32; 3],
         target: [f32; 3],
         weapon_hash: u32,
@@ -1171,6 +1172,7 @@ impl CoopEvent {
                 w.write_u32(*veh_net_id);
             }
             CoopEventKind::Gunshot {
+                shot_id,
                 origin,
                 target,
                 weapon_hash,
@@ -1186,6 +1188,7 @@ impl CoopEvent {
                     0.0
                 };
                 w.write_f32(dmg);
+                if *shot_id != 0 { w.write_u32(*shot_id); }
             }
             CoopEventKind::ExplosionEx {
                 pos,
@@ -1685,6 +1688,7 @@ impl CoopEvent {
                     return None;
                 }
                 CoopEventKind::Gunshot {
+                    shot_id: match r.remaining() { 0 => 0, 4 => r.read_u32()?, _ => return None },
                     origin,
                     target,
                     weapon_hash,

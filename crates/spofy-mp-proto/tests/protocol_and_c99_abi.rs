@@ -2095,6 +2095,7 @@ fn v410_combat_vehicle_flags_tire_mask_and_mission_objective_c99_parity() {
     let ev_gun = CoopEvent {
         peer_id: 0xAA11_2233,
         kind: CoopEventKind::Gunshot {
+            shot_id: 0,
             origin: [100.5, -200.25, 14.75],
             target: [145.0, -180.0, 15.25],
             weapon_hash: 0x1B06_D571,
@@ -2645,4 +2646,28 @@ fn v420_master_list_and_server_rpc_events_wire_roundtrip() {
         }
     }
     assert_eq!(reconstructed, entries);
+}
+
+#[test]
+fn gunshots_preserve_legacy_and_numbered_events_and_reject_partial_ids() {
+    for id in [0, 1, 2, u32::MAX] {
+        let shot = CoopEvent {
+            peer_id: 17,
+            kind: CoopEventKind::Gunshot {
+                shot_id: id,
+                origin: [5., 12., 1.4],
+                target: [5., 26., 0.6],
+                weapon_hash: 0x7f02_43fe,
+                damage: 22.,
+            },
+        };
+        let mut wire = shot.encode();
+        let event = CoopEvent::decode(&wire).expect("gunshot decoded");
+        assert_eq!(event.peer_id, 17);
+        assert!(matches!(event.kind, CoopEventKind::Gunshot { shot_id, .. } if shot_id == id));
+        if id != 0 {
+            wire.pop();
+            assert!(CoopEvent::decode(&wire).is_none());
+        }
+    }
 }

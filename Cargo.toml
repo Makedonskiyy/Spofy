@@ -17,7 +17,7 @@ resolver = "3"
 name = "spofy-trainer"
 version = "4.5.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license-file = "LICENSE"
 description = "Native DirectX 12 in-game mod menu overlay, floating 320x180 visual preview card engine, real-time Post-FX studio, and cleanroom trainer framework in pure Rust."
 keywords = ["directx12", "dx12", "overlay", "mod-menu", "gamedev"]
@@ -45,7 +45,7 @@ image-webp = "0.2.5"
 semver = "1"
 sha2 = "0.10"
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
-zip = { version = "4.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 spofy-mp-proto = { path = "crates/spofy-mp-proto", optional = true }
 spofy-relay = { path = "crates/spofy-relay", optional = true }
 tracing = "0.1"

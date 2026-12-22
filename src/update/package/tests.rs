@@ -87,6 +87,22 @@ fn archive(member: &str, bytes: &[u8]) -> File {
 }
 
 #[test]
+fn mismatched_local_header_is_rejected_before_copying() {
+    let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
+    writer
+        .start_file("Spofy.dll", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    writer.write_all(&[0; 96]).unwrap();
+    let mut file = writer.finish().unwrap();
+    file.seek(io::SeekFrom::Start(30)).unwrap();
+    file.write_all(b"X").unwrap();
+    file.rewind().unwrap();
+    let mut out = tempfile::tempfile().unwrap();
+    assert!(extract(file, "Spofy.dll", &mut out).is_err());
+    assert_eq!(out.metadata().unwrap().len(), 0);
+}
+
+#[test]
 fn only_the_loaded_variant_changes_and_previous_file_stays_readable() {
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("Spofy.dll");

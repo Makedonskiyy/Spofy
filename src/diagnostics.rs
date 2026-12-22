@@ -128,6 +128,8 @@ metrics!(
     POLL_US,
     TRAINER_US,
     COOP_US,
+    PEERS_US,
+    AMBIENT_US,
     NETWORK_US,
     FG_PASS,
     NET_BUSY,

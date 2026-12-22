@@ -714,7 +714,7 @@ impl<const N: usize> SnapshotJitterBuffer<N> {
         } else {
             dt_s * (1.0 - (1.0 - damp) / 3.0)
         };
-        let pos = vec3_add(latest.pos, vec3_scale(latest.vel, travel));
+        let (pos,eff_vel)=predict_turn(latest.pos,latest.vel,eff_vel,latest.yaw_rate_deg_s,travel);
         let yaw_deg = wrap_angle_deg(latest.yaw_deg + latest.yaw_rate_deg_s * travel);
         let pitch_deg = wrap_angle_deg(latest.pitch_deg);
         let roll_deg = wrap_angle_deg(latest.roll_deg);
@@ -2065,4 +2065,29 @@ mod tests {
             last_pos[0]
         );
     }
+}
+
+// Integrate horizontal velocity along a constant-rate arc during short gaps.
+// Use the same damped travel time as orientation so tires and body stay aligned.
+fn predict_turn(base:[f32;3],v:[f32;3],damped:[f32;3],yaw:f32,t:f32)->([f32;3],[f32;3]){
+    let straight=vec3_add(base,vec3_scale(v,t));
+    if !yaw.is_finite() || !(0.5..=150.).contains(&yaw.abs()) || v[0].hypot(v[1])<0.4 || t<0.001 {
+        return (straight,damped)
+    }
+    let omega=yaw.to_radians();
+    let a=omega*t;
+    let (s,c)=a.sin_cos();
+    let across=2.*(a*0.5).sin().powi(2)/omega;
+    let along=s/omega;
+    ([base[0]+v[0]*along-v[1]*across,base[1]+v[1]*along+v[0]*across,straight[2]],
+    [damped[0]*c-damped[1]*s,damped[0]*s+damped[1]*c,damped[2]])
+}
+#[test]
+fn turn_prediction_is_symmetric_and_preserves_vertical_speed(){
+    let v=[0.,20.,2.];
+    let (a,b)=predict_turn([0.;3],v,v,60.,0.15);
+    let (right,_)=predict_turn([0.;3],v,v,-60.,0.15);
+    assert!(a[0]<0. && a[0]==-right[0] && a[2]==0.3);
+    assert!((b[0].hypot(b[1])-20.).abs()<0.001);
+    assert_eq!(predict_turn([0.;3],v,v,0.,0.15),([0.,3.,0.3],v));
 }

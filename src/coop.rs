@@ -778,6 +778,7 @@ pub struct RemotePeerRenderState {
 /// `v4.1.0` (`#1355`): Incoming 1:1 remote gunshot (`EVT_GUNSHOT = 14`) with real weapon damage.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct IncomingGunshotCmd {
+    pub shot_id: u32,
     pub peer_id: u32,
     pub origin: [f32; 3],
     pub target: [f32; 3],
@@ -1896,6 +1897,7 @@ struct CoopRuntime {
     // `v4.1.0` (`#1355`) 1:1 Combat Gunshots, Anti-Echo Explosions & Host Live Mission Objective Sync
     last_gunshot_tx_ms: Option<u64>,
     last_gunshot_tx_sig: u64,
+    local_shot_seq: u32,
     recent_rx_gunshots: Vec<(u32, u64, u64)>,
     last_explosion_tx_ms: Option<u64>,
     recent_local_explosions: Vec<([f32; 3], i32, u64)>,
@@ -2113,6 +2115,7 @@ impl CoopRuntime {
             last_synced_radio_emit_ms: 0,
             last_gunshot_tx_ms: None,
             last_gunshot_tx_sig: 0,
+            local_shot_seq: 0,
             recent_rx_gunshots: Vec::new(),
             last_explosion_tx_ms: None,
             recent_local_explosions: Vec::new(),
@@ -7470,9 +7473,13 @@ pub fn report_local_gunshot(
     }
     rt.last_gunshot_tx_ms = Some(now_ms);
     rt.last_gunshot_tx_sig = sig;
+    // Short sequence counter from larp-gta6-coop 34ff2a8, coop-mod/src/engine.rs.
+    // Zero stays reserved for peers using the original 32-byte event body.
+    rt.local_shot_seq = rt.local_shot_seq.wrapping_add(1).max(1);
     let evt = CoopEvent {
         peer_id: rt.local_peer_id,
         kind: CoopEventKind::Gunshot {
+            shot_id: rt.local_shot_seq,
             origin,
             target,
             weapon_hash,
@@ -18645,6 +18652,7 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                             yaw_rate_deg_s: 0.0,
                         };
                         let ped_teleported = !peer.has_valid_pose
+                            || was_in_veh != in_veh
                             || dist3(peer.last_pos, eff_ped_pos) > 50.0;
                         peer.has_valid_pose = true;
                         peer.last_pos = eff_ped_pos;
@@ -19249,24 +19257,26 @@ pub(crate) fn tick_game_network(local: &LocalCoopFrame, streaming: bool) -> Coop
                         }
                     }
                     CoopEventKind::Gunshot {
+                        shot_id,
                         origin,
                         target,
                         weapon_hash,
                         damage,
                     } => {
                         rt.recent_rx_gunshots
-                            .retain(|entry| now_ms.saturating_sub(entry.2) < 35);
-                        let sig = gunshot_dedup_sig(*origin, *target, *weapon_hash);
+                            .retain(|entry| now_ms.saturating_sub(entry.2) < 1500);
+                        let sig = if *shot_id == 0 {gunshot_dedup_sig(*origin, *target, *weapon_hash)} else {u64::from(*shot_id)};
                         let dup = rt
                             .recent_rx_gunshots
                             .iter()
-                            .any(|e| e.0 == evt.peer_id && e.1 == sig);
+                            .any(|e| e.0 == evt.peer_id && e.1 == sig && (*shot_id != 0 || now_ms.saturating_sub(e.2) < 35));
                         if !dup && actions.incoming_gunshots.len() < 16 {
-                            if rt.recent_rx_gunshots.len() >= 32 {
+                            if rt.recent_rx_gunshots.len() >= 128 {
                                 rt.recent_rx_gunshots.remove(0);
                             }
                             rt.recent_rx_gunshots.push((evt.peer_id, sig, now_ms));
                             actions.incoming_gunshots.push(IncomingGunshotCmd {
+                                shot_id: *shot_id,
                                 peer_id: evt.peer_id,
                                 origin: *origin,
                                 target: *target,
@@ -28785,6 +28795,7 @@ mod tests {
         let rx_gun = CoopEvent {
             peer_id: guest_id,
             kind: CoopEventKind::Gunshot {
+                shot_id: 0,
                 origin: [220.0, 310.0, 19.0],
                 target: [230.0, 315.0, 19.2],
                 weapon_hash: 0x05FC_3C11,
