@@ -26190,14 +26190,14 @@ mod tests {
         assert!(s.cfg.keep_weapons_on_model_change);
         assert!(hook::keep_weapons_on_swap());
 
-        // The local test is available from Play without developer mode.
+        // Normal builds must not expose the diagnostic guest.
         #[cfg(feature = "coop")]
         {
             s.enter_sub(SubmenuId::CoopAdvancedNet);
             assert!(s.build_items().iter().any(|it| it.label.contains("Direct LAN / VPN Host")));
             s.cfg.developer_mode = false;
             s.enter_sub(SubmenuId::CoopOnline);
-            assert!(s.build_items().iter().any(|it| it.action == Action::CoopToggleLoopbackPeer));
+            assert_eq!(s.build_items().iter().any(|it| it.action == Action::CoopToggleLoopbackPeer), cfg!(feature="live-verify"));
             s.execute(Action::CoopToggleNametags, 1);
             assert!(!crate::coop::status().show_nametags);
             s.execute(Action::CoopToggleNametags, 1);
@@ -29823,6 +29823,15 @@ mod tests {
             _ => None,
         }).collect();
         assert_eq!(police.len(),42);
+        let mut keys = std::collections::HashSet::new();
+        for row in &cars {
+            if let Action::SpawnLiveVehicle(i)=row.action {
+                let v=&s.live_vehicles[i];
+                let key=&row.preview_spec.as_ref().unwrap().hash_hex;
+                assert_eq!(key,&format!("{:016x}_{:08x}",v.hash64,v.preset));
+                assert!(keys.insert(key));
+            }
+        }
         assert!(police.iter().all(|v| v.preset!=0 && v.category=="Police"));
         s.veh_spawner_folder = None;
         s.vehicle_search = "Полиция".into();

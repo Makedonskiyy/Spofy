@@ -240,6 +240,10 @@ jobs:
                   print(f'PE exports verified: {path}')
           '@ | python -
 
+      - name: Require Microsoft Defender to scan both Windows packages
+        shell: pwsh
+        run: ./scripts/scan-windows-release.ps1 -Directory release-dist
+
       - name: Test all nine DLLs with the packaged updater
         shell: pwsh
         run: |
@@ -484,6 +488,8 @@ jobs:
           **[Download Trainer + Online for Windows x64]($url/releases/download/$TAG/Spofy-$TAG-Windows-x64.zip)**
 
           Update everyone in the party to the same version and start a fresh room.
+
+          This release improves co-op aiming, movement and vehicle prediction. Player indicators now stack along the sides of the screen. Vehicle presets use separate preview keys and the in-game 3D preview applies the selected trim. A missing preset photo no longer displays a civilian model.
 
           **Compatibility fix for GTA VI 1.0.2.1** — Includes the Menyoo DX12 v4.3.2 game map and names catalog, with release DLL fallback for older installations. Game integration still depends on the loaded build. If the menu reports **Overlay only**, check the diagnostics before playing. Live gameplay has not been verified.
 

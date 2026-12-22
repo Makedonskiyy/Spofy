@@ -303,11 +303,11 @@ impl MenyooState {
                         )
                         .with_tag(roam_tag),
                     );
-                    #[cfg(feature = "coop")]
+                    #[cfg(all(feature = "coop", feature = "live-verify"))]
                     if !crate::coop::is_connecting() {
                         items.push(MenuItem::option(
                             "Solo co-op test", Action::CoopToggleLoopbackPeer,
-                            "Start on an open street. A simulated player moves around the starting point and switches between walking and driving every 12 seconds if a vehicle is available.",
+                            "Start on a clear street to test walking and driving with a simulated guest.",
                             true,
                         ));
                     }
@@ -1968,6 +1968,7 @@ impl MenyooState {
                 crate::coop::practice::pause();
             }
             Action::CoopToggleLoopbackPeer => {
+                if !cfg!(feature="live-verify") { return; }
                 let cmd = if crate::coop::status().loopback_active {
                     MainThreadCmd::CoopStopLoopbackPeer
                 } else {

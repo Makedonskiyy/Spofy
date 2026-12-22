@@ -36,15 +36,9 @@ You need a compatible x64 runner with mod support and a supported game build. Th
 
 The code helps players find each other. Spofy tries a direct connection and can use a relay when the network requires it. Open **Online → Network** to check the route and ping. Story co-op is experimental. Keep a backup of your saves.
 
-## 🧪 Try co-op on one PC
+## Play with friends
 
-**Available in source builds from main.** The current release may have different controls. Press **F5** or hold **RB/R1** and press **D-pad right** to open Online directly.
-
-1. Load a save, stand on a clear, flat street and leave any active session.
-2. Choose **Play → Solo co-op test**. A simulated player moves around your starting point. With a vehicle available, the player switches between running and driving every 12 seconds.
-3. Select **Pause packets for 4 s**. Watch the status on that row, then check whether the player moves again. Choose **Stop solo test** to leave.
-
-The session runs on this PC over local UDP. Your game creates the remote character and checks the driving seat. This checks one game instance. To measure internet latency or see what a friend sees on their screen, use two PCs.
+Press **F5** or hold **RB/R1** and press **D-pad right**. Choose **Play → Host Free Roam**, then share the invite code. Friends on the same version can select **Play → Join by Code**. Wait for world synchronization to finish before driving together.
 
 ## Trainer controls
 

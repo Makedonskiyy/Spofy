@@ -1,4 +1,4 @@
-#![cfg(all(windows, target_arch = "x86_64"))]
+#![cfg(all(windows, target_arch = "x86_64", feature = "proxy-dxgi"))]
 
 use std::ffi::c_void;
 use std::path::PathBuf;
@@ -40,21 +40,60 @@ fn flush_queue(device: &ID3D12Device, queue: &ID3D12CommandQueue) {
     }
 }
 
+// All three Cargo roles output dxgi.dll. Never load a plugin or version proxy
+// merely because another invocation left it in the target directory.
+fn profile_dll(out: &std::path::Path) -> PathBuf {
+    out.ancestors()
+        .find(|p| p.file_name().is_some_and(|s| s == "build"))
+        .and_then(std::path::Path::parent)
+        .expect("Cargo profile directory")
+        .join("dxgi.dll")
+}
+
+#[cfg(target_env = "msvc")]
+fn matches_dxgi_resource(image: &[u8]) -> bool {
+    // build.rs emits a 64-byte .res header followed by the role-specific
+    // VS_VERSION_INFO. Compare before LoadLibraryW can run any entry point.
+    let res = include_bytes!(concat!(env!("OUT_DIR"), "/version_info.res"));
+    let len = u32::from_le_bytes(res[32..36].try_into().unwrap()) as usize;
+    let expected = &res[64..64 + len];
+    image.windows(expected.len()).any(|part| part == expected)
+}
+
+#[test]
+fn dxgi_fixture_stays_in_the_current_cargo_profile() {
+    for suffix in ["build/proxy-hash/out", "build/proxy/hash/out"] {
+        let profile = PathBuf::from("custom/target/x86_64-pc-windows-msvc/debug");
+        assert_eq!(profile_dll(&profile.join(suffix)), profile.join("dxgi.dll"));
+    }
+}
+
+#[cfg(target_env = "msvc")]
+#[test]
+fn dxgi_fixture_rejects_another_proxy_role() {
+    let mut res = include_bytes!(concat!(env!("OUT_DIR"), "/version_info.res")).to_vec();
+    assert!(matches_dxgi_resource(&res));
+    let name: Vec<_> = "dxgi.dll".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let pos = res.windows(name.len()).position(|s| s == name).unwrap();
+    res[pos] = b'x';
+    assert!(!matches_dxgi_resource(&res));
+}
+
 #[test]
 fn live_dxgi_proxy_loads_forwards_and_presents_dx12_swapchain() {
-    // Locate the built `dxgi.dll` in target/{release,debug}.
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let root = manifest_dir.parent().unwrap();
-    let dll_path = [
-        root.join("target").join("release").join("dxgi.dll"),
-        root.join("target").join("debug").join("dxgi.dll"),
-    ]
-    .into_iter()
-    .find(|p| p.is_file());
-    let Some(dll_path) = dll_path else {
-        eprintln!("Skipping live dxgi.dll test (build proxy first with `cargo build`).");
+    let requested = std::env::var_os("SPOFY_TEST_DXGI_DLL").map(PathBuf::from);
+    let dll_path = requested.clone().unwrap_or_else(|| {
+        profile_dll(std::path::Path::new(env!("OUT_DIR")))
+    });
+    if requested.is_none() && !dll_path.try_exists().expect("check DXGI fixture") {
+        eprintln!("No DXGI fixture in this profile. Build the proxy-dxgi role first.");
         return;
-    };
+    }
+    let dll_path = dll_path.canonicalize().expect("resolve DXGI fixture");
+    #[cfg(target_env = "msvc")]
+    if !matches_dxgi_resource(&std::fs::read(&dll_path).expect("read DXGI fixture")) {
+        panic!("Wrong role or version at {dll_path:?}. Supply the matching proxy-dxgi build via SPOFY_TEST_DXGI_DLL.");
+    }
 
     // Point MENYOO_DX12_DIR to a temp folder with `display_fps = true` + `display_telemetry = true`
     // + `vision_preset = 2` (Thermal FLIR) so BOTH Vision Hax Post-FX and the Spofy overlay

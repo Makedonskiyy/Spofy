@@ -21,6 +21,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Report Windows release scanner readiness
+        shell: pwsh
+        run: |
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, AntivirusSignatureAge, AMEngineVersion
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 

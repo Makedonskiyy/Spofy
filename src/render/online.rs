@@ -325,7 +325,7 @@ impl MenyooRenderer {
             let margin=(cw/84).clamp(16,36);
             let cx=m.screen_x.clamp(0.,cw as f32).round() as i32;
             let right=cx>cw/2;
-            let x=if peer {if right {cw-margin-w}else{margin}} else {(cx-w/2).clamp(margin,cw-margin-w)};
+            let mut x=if peer {if right {cw-margin-w}else{margin}} else {(cx-w/2).clamp(margin,cw-margin-w)};
             let bottom=CANVAS_H as i32-h-76;
             let top=if right {pills_bottom_y.saturating_add(12).max(86)}else{96};
             let max_y=if right {bottom}else{left_clear_y.saturating_sub(h+10).min(bottom)};
@@ -333,7 +333,10 @@ impl MenyooRenderer {
             let mut cy=m.screen_y.clamp(0.,CANVAS_H as f32);
             if peer {
                 let id=super::tracking::key(&m.label,0) ^ ((right as u64)<<63);
-                cy=self.edge_history.track(id,[0.,cy],cw,true,std::time::Instant::now())[1];
+                let animated=self.edge_history.track(id,[0.,cy],cw,true,std::time::Instant::now());
+                cy=animated[1];
+                let offset=animated[0].round() as i32;
+                x+=if right {offset}else{-offset};
             }
             let base=(cy.round() as i32-h/2).clamp(top,max_y);
             let Some(y)=super::tracking::slot(base,[top,max_y],x,w,h,&occupied[..used]) else {continue};

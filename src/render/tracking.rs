@@ -42,6 +42,15 @@ impl History {
                 result = std::array::from_fn(|j| old.point[j] + (point[j] - old.point[j]) * alpha);
             }
         }
+        if edge
+            && self.0[i].is_none_or(|s| {
+                s.key != key
+                    || s.width != width
+                    || now.saturating_duration_since(s.time).as_secs_f32() >= 0.24
+            })
+        {
+            result[0] = 10.;
+        }
         self.0[i] = Some(Sample {
             key,
             time: now,
