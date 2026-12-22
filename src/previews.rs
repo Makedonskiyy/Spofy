@@ -635,6 +635,10 @@ impl PreviewCache {
             let (width, height, pixels) = self.vehicles.image()?;
             return Some(ResolvedPreview::PortraitCard { width, height, pixels });
         }
+        // A preset has its own photo or no photo. Never alias it to the base model.
+        if spec.hash_hex.contains('_') {
+            return self.resolve(stuff_dir, spec).map(ResolvedPreview::Landscape);
+        }
         if let Some(card_path) = self.resolve_portrait_card_path(stuff_dir, spec) {
             if let Some((_, Some((cw, ch, px)))) = self.card_entries.get(&card_path) {
                 return Some(ResolvedPreview::PortraitCard {
@@ -658,9 +662,11 @@ impl PreviewCache {
     pub fn resolve(&mut self, stuff_dir: &Path, spec: &PreviewSpec) -> Option<&[u32]> {
         let base = stuff_dir.join("Previews").join(spec.kind.folder());
         let mut candidates = Vec::<PathBuf>::with_capacity(3);
-        if !spec.exact_slug.is_empty() {
+        if !spec.exact_slug.is_empty() && !spec.hash_hex.contains('_')
+            && (spec.hash_hex.is_empty() || spec.kind != PreviewKind::Prop) {
             candidates.push(base.join(format!("{}.png", spec.exact_slug)));
         }
+
         if !spec.hash_hex.is_empty() {
             let clean_hex = spec
                 .hash_hex
@@ -670,7 +676,6 @@ impl PreviewCache {
             candidates.push(base.join(format!("{clean_hex}.png")));
             candidates.push(base.join(format!("0x{clean_hex}.png")));
         }
-
         let mut chosen: Option<PathBuf> = None;
         for cand in candidates {
             if let Some((_, cached)) = self.entries.get(&cand) {
@@ -1003,4 +1008,14 @@ mod tests {
         assert!(!cache.cards.loaded);
         assert!(cache.card_entries.is_empty());
     }
+}
+
+pub(crate) fn vehicle_key(model:u64,preset:u32)->String{
+    if preset==0 {format!("{model:016x}")} else {format!("{model:016x}_{preset:08x}")}
+}
+#[test]
+fn police_and_civilian_cards_do_not_share_keys(){
+    assert_eq!(vehicle_key(1,0),"0000000000000001");
+    assert_ne!(vehicle_key(1,2),vehicle_key(1,3));
+    assert_ne!(vehicle_key(1,0),vehicle_key(1,3));
 }

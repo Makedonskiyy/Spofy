@@ -13,6 +13,7 @@ mod trainer;
 mod trainer_tests;
 #[cfg(test)]
 use super::previews::{CARD_H,CARD_W};
+mod tracking;
 mod online;
 mod online_menu;
 
@@ -4699,6 +4700,8 @@ pub struct MenyooRenderer {
     custom_header: CustomHeaderBannerCache,
     modern_card_cache: Option<trainer::Ramp>,
     prompt_tail: Option<(u64, usize)>,
+    tags_history: tracking::History,
+    edge_history: tracking::History,
     panel_cache: online_menu::PanelCache,
     prev_dirty_rect: Option<[usize; 4]>,
     last_upload_rect: Option<[usize; 4]>,
@@ -4720,6 +4723,8 @@ impl MenyooRenderer {
             custom_header: CustomHeaderBannerCache::default(),
             modern_card_cache: None,
             prompt_tail: None,
+            tags_history: Default::default(),
+            edge_history: Default::default(),
             panel_cache: Default::default(),
             prev_dirty_rect: None,
             last_upload_rect: None,
@@ -6176,9 +6181,10 @@ impl MenyooRenderer {
             let name = fit_text_ellipsis(&mut self.text, name, FONT, SIZE, true, cw / 4 - fixed);
             let (nw, nh) = self.text.measure(&name, FONT, SIZE, true);
             let width = fixed + nw;
-            let x = (tag.screen_x.round() as i32 - width / 2).clamp(8, cw - width - 8);
+            let [px,py]=self.tags_history.track(tracking::key(&tag.label,tag.peer_id),[tag.screen_x,tag.screen_y],cw,false,std::time::Instant::now());
+            let x = (px.round() as i32 - width / 2).clamp(8, cw - width - 8);
             let bottom = CANVAS_H as i32 - HEIGHT - 8;
-            let anchor = (tag.screen_y.round() as i32 - HEIGHT - 6).clamp(8, bottom);
+            let anchor = (py.round() as i32 - HEIGHT - 6).clamp(8, bottom);
             // Passengers can share the same vehicle anchor. Prefer a free slot above it.
             let Some(y) = (0..=occupied.len() as i32)
                 .flat_map(|row| [anchor - row * (HEIGHT + 4), anchor + row * (HEIGHT + 4)])

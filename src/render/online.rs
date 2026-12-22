@@ -316,41 +316,27 @@ impl MenyooRenderer {
                 CompassMarkerKind::StoryObjective => l.objective,
                 CompassMarkerKind::RaceFinish => l.finish,
             };
-            let name = fit_text_ellipsis(&mut self.text, name, TITLE, 18, true, (cw / 5).min(260));
-            let (tw, th) = self.text.measure(&name, TITLE, 18, true);
-            let w = tw + 52;
-            let h = 40;
-            let cx = m.screen_x.clamp(0., cw as f32).round() as i32;
-            let cy = m.screen_y.clamp(0., CANVAS_H as f32).round() as i32;
-            let x = (cx - w / 2).clamp(24, cw - 24 - w);
-            let bottom = CANVAS_H as i32 - h - 24;
-            let top = if x < 520 {
-                96
-            } else if x + w > cw - 420 {
-                pills_bottom_y.saturating_add(12).clamp(24, bottom)
-            } else {
-                108
-            };
-            let max_y = if x < 520 {
-                left_clear_y.saturating_sub(h + 10).min(bottom)
-            } else {
-                bottom
-            };
-            if max_y < top {
-                continue;
+            let peer=matches!(m.kind,CompassMarkerKind::Peer|CompassMarkerKind::PeerItCrown);
+            let size=if peer {16}else{18};
+            let name = fit_text_ellipsis(&mut self.text,name,TITLE,size,true,(cw/5).min(212));
+            let (tw, th) = self.text.measure(&name,TITLE,size,true);
+            let w=tw+44;
+            let h=if peer {32}else{40};
+            let margin=(cw/84).clamp(16,36);
+            let cx=m.screen_x.clamp(0.,cw as f32).round() as i32;
+            let right=cx>cw/2;
+            let x=if peer {if right {cw-margin-w}else{margin}} else {(cx-w/2).clamp(margin,cw-margin-w)};
+            let bottom=CANVAS_H as i32-h-76;
+            let top=if right {pills_bottom_y.saturating_add(12).max(86)}else{96};
+            let max_y=if right {bottom}else{left_clear_y.saturating_sub(h+10).min(bottom)};
+            if max_y<top {continue}
+            let mut cy=m.screen_y.clamp(0.,CANVAS_H as f32);
+            if peer {
+                let id=super::tracking::key(&m.label,0) ^ ((right as u64)<<63);
+                cy=self.edge_history.track(id,[0.,cy],cw,true,std::time::Instant::now())[1];
             }
-            let base = (cy - h / 2).clamp(top, max_y);
-            let Some(y) = (0..=used as i32)
-                .flat_map(|i| [base + i * 46, base - i * 46])
-                .find(|&y| {
-                    (top..=max_y).contains(&y)
-                        && occupied[..used]
-                            .iter()
-                            .all(|&[a, b, t]| x + w + 6 <= a || x >= b + 6 || (t - y).abs() >= 46)
-                })
-            else {
-                continue;
-            };
+            let base=(cy.round() as i32-h/2).clamp(top,max_y);
+            let Some(y)=super::tracking::slot(base,[top,max_y],x,w,h,&occupied[..used]) else {continue};
             if let Some([a, b, c, d]) = avoid_rect
                 && x < c + 6
                 && x + w > a - 6
@@ -362,8 +348,7 @@ impl MenyooRenderer {
             occupied[used] = [x, x + w, y];
             used += 1;
             self.capsule(x, y, w, h, GLASS);
-            let right = cx > cw / 2;
-            let angle = if m.arrow_angle_rad.is_finite() {
+            let angle = if !peer && m.arrow_angle_rad.is_finite() {
                 m.arrow_angle_rad
             } else if right {
                 0.
@@ -371,7 +356,7 @@ impl MenyooRenderer {
                 std::f32::consts::PI
             };
             let (s, c) = angle.sin_cos();
-            let ax = if right { x + w - 23 } else { x + 23 };
+            let ax = if right { x + w - 16 } else { x + 16 };
             let ay = y + h / 2;
             let point = |u: f32, v: f32| (ax as f32 + u * c - v * s, ay as f32 + u * s + v * c);
             let tip = point(4.5, 0.);
@@ -386,10 +371,10 @@ impl MenyooRenderer {
             self.text.draw(
                 &mut self.canvas,
                 &name,
-                x + if right { 18 } else { 34 },
+                x + if right { 14 } else { 29 },
                 ay - th / 2,
                 TITLE,
-                18,
+                size,
                 true,
                 WHITE,
                 None,

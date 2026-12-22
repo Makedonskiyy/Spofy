@@ -16,8 +16,8 @@ impl MenyooState {
                 rows.push(MenuItem::option(part.name,Action::GiveWeaponVariant(i),&w.name,true)
                     .with_preview_spec(PreviewSpec {
                         kind: PreviewKind::Weapon, title: part.name.into(), subtitle: w.name.clone(),
-                        badge: "VARIANT".into(), exact_slug: slugify(&w.name),
-                        hash_hex:format!("{:08x}",w.hash32),category_slug:weapon_category_slug(&w.category).into(),
+                        badge: "VARIANT".into(), exact_slug: slugify(part.name),
+                        hash_hex:format!("{:08x}_{:08x}",w.hash32,part.item),category_slug:weapon_category_slug(&w.category).into(),
                     }));
             }
         }

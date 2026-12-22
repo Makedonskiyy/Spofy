@@ -372,7 +372,7 @@ impl MenyooState {
                                         },
                                         badge: cat_slug.to_ascii_uppercase(),
                                         exact_slug: slugify(&v.name),
-                                        hash_hex: format!("{:016x}", v.hash64),
+                                        hash_hex: crate::previews::vehicle_key(v.hash64, v.preset),
                                         category_slug: cat_slug.into(),
                                     }),
                             );
@@ -551,7 +551,7 @@ impl MenyooState {
                                             },
                                             badge: cat_slug.to_ascii_uppercase(),
                                             exact_slug: slugify(&v.name),
-                                            hash_hex: format!("{:016x}", v.hash64),
+                                            hash_hex: crate::previews::vehicle_key(v.hash64, v.preset),
                                             category_slug: cat_slug.into(),
                                         }),
                                 );
@@ -601,7 +601,7 @@ impl MenyooState {
                                             subtitle: v.category.clone(),
                                             badge: cat_slug.to_ascii_uppercase(),
                                             exact_slug: slugify(&v.name),
-                                            hash_hex: format!("{:016x}", v.hash64),
+                                            hash_hex: crate::previews::vehicle_key(v.hash64, v.preset),
                                             category_slug: cat_slug.into(),
                                         }),
                                 );

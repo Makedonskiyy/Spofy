@@ -4312,6 +4312,7 @@ pub struct MenyooState {
     /// Wave 8G opt-in live 3D ghost vehicle preview (default OFF!).
     pub veh_ghost_preview: bool,
     pub last_ghost_preview_hash64: u64,
+    last_ghost_preset: u32,
     /// Wave 9A/9D/9E state: Saved Outfit/Vehicle delete modes, Teleport Bookmarks + Atlas, Cinema Roll & Dolly Cam.
     pub saved_outfit_delete_mode: bool,
     pub saved_vehicle_delete_mode: bool,
@@ -5017,6 +5018,7 @@ impl MenyooState {
             last_observed_metaped_type: 0xFF,
             veh_ghost_preview: false,
             last_ghost_preview_hash64: 0,
+            last_ghost_preset: 0,
             saved_outfit_delete_mode: false,
             saved_vehicle_delete_mode: false,
             teleport_bookmarks,
@@ -10266,6 +10268,7 @@ impl MenyooState {
     fn clear_ghost_vehicle_preview(&mut self) {
         if self.last_ghost_preview_hash64 != 0 || hook::wave8_status().ghost_active_veh_ptr != 0 {
             self.last_ghost_preview_hash64 = 0;
+            self.last_ghost_preset = 0;
             let _ = hook::enqueue(MainThreadCmd::ClearGhostVehiclePreview);
         }
     }
@@ -10365,12 +10368,17 @@ impl MenyooState {
                 .unwrap_or(0),
             _ => 0,
         };
-        if desired != self.last_ghost_preview_hash64 {
-            self.last_ghost_preview_hash64 = desired;
-            if desired == 0 {
-                let _ = hook::enqueue(MainThreadCmd::ClearGhostVehiclePreview);
-            } else {
-                let _ = hook::enqueue(MainThreadCmd::SetGhostPreviewTarget { hash64: desired });
+        let preset = match items.get(self.current_op).map(|it| it.action) {
+            Some(Action::SpawnLiveVehicle(i)) => self.live_vehicles.get(i).map_or(0, |v| v.preset),
+            Some(Action::SpawnBuiltInVehicle(i)) => self.rvas.builtin_vehicles.get(i).map_or(0, |v| v.preset),
+            _ => 0,
+        };
+        if (desired,preset) != (self.last_ghost_preview_hash64,self.last_ghost_preset) {
+            let cmd=if desired == 0 {MainThreadCmd::ClearGhostVehiclePreview}
+                else {MainThreadCmd::SetGhostPreviewTarget { hash64: desired, preset }};
+            if hook::enqueue(cmd) {
+                self.last_ghost_preview_hash64 = desired;
+                self.last_ghost_preset = preset;
             }
         }
     }
