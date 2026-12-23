@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="247" height="28" role="img" aria-label="Release downloads: 357">
-  <title>Release downloads: 357</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="247" height="28" role="img" aria-label="Release downloads: 365">
+  <title>Release downloads: 365</title>
   <path fill="#111827" d="M0 0h175v28H0z"/>
   <path fill="#1878ed" d="M175 0h72v28h-72z"/>
   <path d="M16 7v9m-4-4 4 4 4-4m-10 5v3h12v-3" stroke="white" fill="none" stroke-width="1.6"/>
   <g fill="white" text-anchor="middle" font-family="Verdana, sans-serif" font-size="10" font-weight="bold" letter-spacing="1">
     <text x="99" y="18">RELEASE DOWNLOADS</text>
-    <text x="211" y="18">357</text>
+    <text x="211" y="18">365</text>
   </g>
 </svg>
